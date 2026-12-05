@@ -8,5 +8,12 @@ export default defineConfig({
   resolve: {
     alias: { "@": path.resolve(__dirname, "src") },
   },
-  server: { port: 5173 },
+  server: {
+    port: 5173,
+    // The Rust API (docker compose up) — same-origin in dev so the session cookie just works.
+    proxy: { "/api": { target: process.env.VITE_API_PROXY ?? "http://localhost:8080", changeOrigin: false } },
+  },
+  preview: {
+    proxy: { "/api": { target: process.env.VITE_API_PROXY ?? "http://localhost:8080", changeOrigin: false } },
+  },
 });

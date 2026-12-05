@@ -279,9 +279,9 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
         {app.status === "Prepared" && (
           <Button
             className="w-full"
-            onClick={() => {
-              setApplicationStatus(app.id, "Awaiting Approval");
-              notify({ title: "Moved to Awaiting Approval", description: "Review the package and approve when ready." });
+            onClick={async () => {
+              if (await setApplicationStatus(app.id, "Awaiting Approval"))
+                notify({ title: "Moved to Awaiting Approval", description: "Review the package and approve when ready." });
             }}
           >
             Mark package ready for review
@@ -296,10 +296,10 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
           <Select
             aria-label="Update status"
             value={app.status}
-            onChange={(e) => {
+            onChange={async (e) => {
               const s = e.target.value as ApplicationStatus;
-              setApplicationStatus(app.id, s, `Status updated manually to “${s}”.`);
-              notify({ tone: "success", title: `Status updated to ${s}` });
+              if (await setApplicationStatus(app.id, s, `Status updated manually to “${s}”.`))
+                notify({ tone: "success", title: `Status updated to ${s}` });
             }}
             className="h-9 flex-1 text-[13px]"
           >
@@ -323,9 +323,8 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
               <Button
                 size="sm"
                 variant="danger"
-                onClick={() => {
-                  removeApplication(app.id);
-                  notify({ title: "Removed from tracker", description: job.title });
+                onClick={async () => {
+                  if (await removeApplication(app.id)) notify({ title: "Removed from tracker", description: job.title });
                 }}
               >
                 <Check className="size-3.5" /> Remove
@@ -372,10 +371,10 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
               Cancel
             </Button>
             <Button
-              onClick={() => {
-                setApplicationStatus(app.id, "Submitted", "You marked this as applied on the official career page.");
+              onClick={async () => {
                 setApproveOpen(false);
-                notify({ tone: "success", title: "Marked as submitted", description: "Tracked in your pipeline. MATRIX did not send anything." });
+                if (await setApplicationStatus(app.id, "Submitted", "You marked this as applied on the official career page."))
+                  notify({ tone: "success", title: "Marked as submitted", description: "Tracked in your pipeline. MATRIX did not send anything." });
               }}
             >
               I applied myself — mark submitted

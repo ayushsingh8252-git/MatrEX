@@ -18,11 +18,11 @@ const ICONS: Record<Activity["kind"], typeof Bell> = {
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const navigate = useNavigate();
-  const { candidate } = useAppState();
+  const { candidate, applications } = useAppState();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [readAt, setReadAt] = useState<number>(() => Number(localStorage.getItem("matrix.notif.readAt") ?? 0));
-  const { data: activities = [] } = useAsync(api.listActivities, []);
+  const { data: activities = [] } = useAsync(api.listActivities, [applications]);
   const ref = useRef<HTMLDivElement>(null);
   const unread = activities.filter((a) => new Date(a.at).getTime() > readAt).length;
 

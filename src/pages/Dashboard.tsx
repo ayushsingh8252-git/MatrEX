@@ -34,7 +34,7 @@ export default function Dashboard() {
   useDocumentTitle("Overview");
   const { candidate, applications, savedJobIds } = useAppState();
   const { catalog, loading, error, reload } = useCatalog();
-  const activities = useAsync(api.listActivities, []);
+  const activities = useAsync(api.listActivities, [applications, candidate]);
   const completion = profileCompletion(candidate);
   const firstName = candidate.fullName.split(" ")[0] || "there";
 

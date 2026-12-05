@@ -1,0 +1,38 @@
+# Local development stack: PostgreSQL + the MATRIX Rust API.
+#   docker compose up --build -d     → API on http://localhost:8080
+#   npm run dev                      → frontend on http://localhost:5173 (proxies /api)
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: matrix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-matrix-dev-only}
+      POSTGRES_DB: matrix
+    # No host port: only the API talks to the database.
+    # Use `docker compose exec db psql -U matrix` for a SQL shell.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U matrix -d matrix"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./server
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://matrix:${POSTGRES_PASSWORD:-matrix-dev-only}@db:5432/matrix
+      CORS_ORIGIN: http://localhost:5173
+      COOKIE_SECURE: "false"
+      SEED_DEMO_JOBS: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - uploads:/data/uploads
+
+volumes:
+  pgdata:
+  uploads:

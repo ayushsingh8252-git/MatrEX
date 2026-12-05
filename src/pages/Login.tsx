@@ -1,53 +1,73 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
-import { ArrowRight, BadgeCheck, Info } from "lucide-react";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { ArrowRight, BadgeCheck, ShieldCheck } from "lucide-react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import { useAppState } from "@/store/AppState";
+import { ApiError, useAppState } from "@/store/AppState";
 import { Logo, LogoMark } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Form";
-import { Notice } from "@/components/ui/Feedback";
 import { Accent } from "@/components/ui/SectionHeading";
 import { cn } from "@/lib/cn";
 
-/**
- * Phase 1 sign-in / sign-up UI. There is no authentication backend yet:
- * submitting continues into the demo workspace and nothing is stored or sent.
- */
+/** Sign in / sign up against the MATRIX API (session cookie). */
 export default function Login() {
   const [params, setParams] = useSearchParams();
   const mode = params.get("mode") === "signup" ? "signup" : "signin";
   useDocumentTitle(mode === "signup" ? "Create account" : "Log in");
   const navigate = useNavigate();
-  const { notify, updateCandidate } = useAppState();
+  const { notify, signup, login, authStatus } = useAppState();
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  // only allow same-site relative redirects
+  const nextParam = params.get("next");
+  const next = nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : null;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const next: Record<string, string> = {};
-    if (mode === "signup" && !name.trim()) next.name = "Please enter your name.";
-    if (!/^\S+@\S+\.\S+$/.test(email)) next.email = "Enter a valid email address.";
-    if (password.length < 8) next.password = "Use at least 8 characters.";
-    setErrors(next);
-    if (Object.keys(next).length) return;
+    setFormError(null);
+    const fieldErrors: Record<string, string> = {};
+    if (mode === "signup" && !name.trim()) fieldErrors.name = "Please enter your name.";
+    if (!/^\S+@\S+\.\S+$/.test(email)) fieldErrors.email = "Enter a valid email address.";
+    if (password.length < 8) fieldErrors.password = "Use at least 8 characters.";
+    setErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length) return;
 
-    if (mode === "signup") {
-      updateCandidate({ fullName: name.trim(), email: email.trim() });
-      notify({ tone: "success", title: "Welcome to MATRIX", description: "Demo mode — complete your profile to improve matches." });
-      navigate("/profile");
-    } else {
-      notify({ title: "Signed in to the demo workspace", description: "Authentication arrives with the backend phase." });
-      navigate("/dashboard");
+    setBusy(true);
+    try {
+      if (mode === "signup") {
+        await signup(name.trim(), email.trim(), password);
+        notify({ tone: "success", title: "Welcome to MATRIX", description: "Complete your profile to get accurate match scores." });
+        navigate(next ?? "/profile", { replace: true });
+      } else {
+        await login(email.trim(), password);
+        navigate(next ?? "/dashboard", { replace: true });
+      }
+      // stay "busy" on success so this redirect wins over the
+      // already-signed-in <Navigate> below
+    } catch (err) {
+      if (err instanceof ApiError && Object.keys(err.fields).length) {
+        setErrors({ name: err.fields.fullName, email: err.fields.email, password: err.fields.password });
+      } else {
+        setFormError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      }
+      setBusy(false);
     }
   };
 
   const switchMode = (m: "signin" | "signup") => {
     setErrors({});
-    setParams(m === "signup" ? { mode: "signup" } : {}, { replace: true });
+    setFormError(null);
+    const p: Record<string, string> = m === "signup" ? { mode: "signup" } : {};
+    if (next) p.next = next;
+    setParams(p, { replace: true });
   };
+
+  // already signed in (and not mid-submit) → straight to the workspace
+  if (authStatus === "authenticated" && !busy) return <Navigate to={next ?? "/dashboard"} replace />;
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1.05fr]">
@@ -94,19 +114,20 @@ export default function Login() {
                 placeholder="At least 8 characters"
               />
             </Field>
-            <Button type="submit" size="lg" className="w-full" rightIcon={<ArrowRight className="size-4" />}>
-              {mode === "signup" ? "Create account" : "Log in"}
+            {formError && (
+              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700">
+                {formError}
+              </p>
+            )}
+            <Button type="submit" size="lg" className="w-full" disabled={busy} rightIcon={<ArrowRight className="size-4" />}>
+              {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Log in"}
             </Button>
           </form>
 
-          <Notice className="mt-5" icon={<Info className="size-4" />}>
-            Phase 1 preview: there is no authentication backend yet. Your password is not stored or sent anywhere.
-          </Notice>
-          <p className="mt-5 text-center text-[13px] text-ink-500">
-            Just looking?{" "}
-            <Link to="/dashboard" className="font-medium text-ink-900 underline-offset-4 hover:underline">
-              Explore the demo dashboard
-            </Link>
+          <p className="mt-5 flex items-start gap-2 text-[12.5px] leading-relaxed text-ink-500">
+            <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-signal-600" />
+            Passwords are hashed with Argon2 and never stored in plain text. MATRIX never contacts employers without
+            your approval.
           </p>
         </div>
       </div>

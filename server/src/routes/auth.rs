@@ -1,0 +1,191 @@
+use axum::{
+    extract::State,
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::{
+    auth,
+    error::{ApiResult, AppError, Validator},
+    AppState,
+};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionUser {
+    id: Uuid,
+    email: String,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignupBody {
+    full_name: String,
+    email: String,
+    password: String,
+}
+
+#[derive(Deserialize)]
+pub struct LoginBody {
+    email: String,
+    password: String,
+}
+
+pub fn valid_email(email: &str) -> bool {
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !email.chars().any(char::is_whitespace)
+        && email.len() <= 254
+}
+
+fn user_agent(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+}
+
+async fn audit(state: &AppState, user_id: Option<Uuid>, action: &str) -> ApiResult<()> {
+    sqlx::query("INSERT INTO audit_log (user_id, action) VALUES ($1, $2)")
+        .bind(user_id)
+        .bind(action)
+        .execute(&state.db)
+        .await?;
+    Ok(())
+}
+
+pub async fn signup(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<SignupBody>,
+) -> ApiResult<Response> {
+    let name = body.full_name.trim().to_string();
+    let email = body.email.trim().to_lowercase();
+    Validator::default()
+        .check(!name.is_empty(), "fullName", "Please enter your name.")
+        .check(name.chars().count() <= 120, "fullName", "Name is too long.")
+        .check(valid_email(&email), "email", "Enter a valid email address.")
+        .check(
+            body.password.chars().count() >= 8,
+            "password",
+            "Use at least 8 characters.",
+        )
+        .check(
+            body.password.len() <= 256,
+            "password",
+            "Password is too long.",
+        )
+        .finish()?;
+
+    let hash = auth::hash_password(body.password).await?;
+    let id = Uuid::new_v4();
+    let mut tx = state.db.begin().await?;
+    let inserted = sqlx::query("INSERT INTO users (id, email, password_hash) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING")
+        .bind(id)
+        .bind(&email)
+        .bind(&hash)
+        .execute(&mut *tx)
+        .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::Conflict(
+            "An account with this email already exists. Try logging in.".into(),
+        ));
+    }
+    sqlx::query(
+        "INSERT INTO candidate_profiles (user_id, full_name, contact_email) VALUES ($1, $2, $3)",
+    )
+    .bind(id)
+    .bind(&name)
+    .bind(&email)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("INSERT INTO user_settings (user_id) VALUES ($1)")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    audit(&state, Some(id), "signup").await?;
+
+    let cookie = auth::create_session(&state, id, user_agent(&headers)).await?;
+    let user = SessionUser {
+        id,
+        email,
+        created_at: Utc::now(),
+    };
+    Ok((
+        StatusCode::CREATED,
+        [(header::SET_COOKIE, cookie)],
+        Json(json!({ "user": user })),
+    )
+        .into_response())
+}
+
+pub async fn login(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<LoginBody>,
+) -> ApiResult<Response> {
+    let email = body.email.trim().to_lowercase();
+    state.limiter.check(&email)?;
+
+    let row: Option<(Uuid, String, DateTime<Utc>)> =
+        sqlx::query_as("SELECT id, password_hash, created_at FROM users WHERE email = $1")
+            .bind(&email)
+            .fetch_optional(&state.db)
+            .await?;
+    let ok = auth::verify_password(body.password, row.as_ref().map(|r| r.1.clone())).await?;
+    let Some((id, _, created_at)) = row.filter(|_| ok) else {
+        state.limiter.fail(&email);
+        return Err(AppError::InvalidCredentials(
+            "Incorrect email or password.".into(),
+        ));
+    };
+    state.limiter.reset(&email);
+    audit(&state, Some(id), "login").await?;
+
+    let cookie = auth::create_session(&state, id, user_agent(&headers)).await?;
+    let user = SessionUser {
+        id,
+        email,
+        created_at,
+    };
+    Ok((
+        [(header::SET_COOKIE, cookie)],
+        Json(json!({ "user": user })),
+    )
+        .into_response())
+}
+
+pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
+    let cookie = auth::destroy_session(&state, &headers).await?;
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
+}
+
+/// The current session's user, or `{ "user": null }` when signed out
+/// (a normal state, so not an error status).
+pub async fn me(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<serde_json::Value>> {
+    let Some(user) = auth::current_user(&state, &headers).await? else {
+        return Ok(Json(json!({ "user": null })));
+    };
+    let created_at: DateTime<Utc> =
+        sqlx::query_scalar("SELECT created_at FROM users WHERE id = $1")
+            .bind(user.id)
+            .fetch_one(&state.db)
+            .await?;
+    Ok(Json(
+        json!({ "user": SessionUser { id: user.id, email: user.email, created_at } }),
+    ))
+}

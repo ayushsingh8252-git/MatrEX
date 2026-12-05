@@ -1,0 +1,617 @@
+[
+  {
+    "id": "ltts",
+    "name": "L&T Technology Services",
+    "initials": "LT",
+    "tint": "#1d4ed8",
+    "website": "https://www.ltts.com/",
+    "careerPageUrl": "https://www.ltts.com/careers",
+    "careerPageStatus": "verified",
+    "industry": "Engineering R&D",
+    "tags": [
+      "Embedded",
+      "Digital Manufacturing",
+      "AI Engineering",
+      "Enterprise"
+    ],
+    "presence": "Headquarters",
+    "vadodaraAddress": "Head Office: L&T Knowledge City, Vadodara, Gujarat 390091",
+    "headquarters": "Vadodara, Gujarat",
+    "description": "Global engineering and R&D services company offering AI-led product engineering, embedded systems and digital manufacturing services. Its India careers page lists its head office at L&T Knowledge City, Vadodara.",
+    "sources": [
+      {
+        "label": "Official website",
+        "url": "https://www.ltts.com/"
+      },
+      {
+        "label": "Careers India — office list",
+        "url": "https://www.ltts.com/careers/india"
+      }
+    ],
+    "verifiedOn": "2026-12-05",
+    "featured": true
+  },
+  {
+    "id": "rishabh-software",
+    "name": "Rishabh Software",
+    "initials": "RS",
+    "tint": "#0f766e",
+    "website": "https://www.rishabhsoft.com/",
+    "careerPageUrl": "https://www.rishabhsoft.com/careers",
+    "careerPageStatus": "verified",
+    "industry": "IT Services",
+    "tags": [
+      "Cloud",
+      "Data & Analytics",
+      "Microsoft Stack",
+      "AI"
+    ],
+    "presence": "Headquarters",
+    "headquarters": "Vadodara, Gujarat",
+    "description": "Digital engineering and enterprise transformation firm delivering cloud, data and analytics, AI and application engineering services, with a strong Microsoft-stack practice. Its careers page markets IT jobs in Vadodara.",
+    "sources": [
+      {
+        "label": "Official website",
+        "url": "https://www.rishabhsoft.com/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://www.rishabhsoft.com/careers"
+      }
+    ],
+    "verifiedOn": "2026-12-05",
+    "featured": true
+  },
+  {
+    "id": "mastercard",
+    "name": "Mastercard",
+    "initials": "MC",
+    "tint": "#c2410c",
+    "website": "https://www.mastercard.co.in/",
+    "careerPageUrl": "https://careers.mastercard.com/us/en/vadodara-india",
+    "careerPageStatus": "verified",
+    "industry": "Fintech",
+    "tags": [
+      "Payments",
+      "Tokenization",
+      "Java",
+      "Enterprise"
+    ],
+    "presence": "Development Centre",
+    "vadodaraAddress": "Vadodara technology office (expanded in 2018, per Mastercard Careers)",
+    "headquarters": "Purchase, New York, USA",
+    "description": "Global payments technology company. Its Vadodara office works on payment technologies such as tokenization and next-generation payment systems.",
+    "sources": [
+      {
+        "label": "Mastercard Careers — Vadodara",
+        "url": "https://careers.mastercard.com/us/en/vadodara-india"
+      }
+    ],
+    "verifiedOn": "2026-12-05",
+    "featured": true
+  },
+  {
+    "id": "mri-software",
+    "name": "MRI Software",
+    "initials": "MRI",
+    "tint": "#0369a1",
+    "website": "https://www.mrisoftware.com/india/",
+    "careerPageUrl": "https://www.mrisoftware.com/about/careers/",
+    "careerPageStatus": "verified",
+    "industry": "PropTech",
+    "tags": [
+      ".NET",
+      "Angular",
+      "Real Estate Software",
+      "AI/ML"
+    ],
+    "presence": "Office",
+    "vadodaraAddress": "Baroda office — one of MRI India's technology hubs",
+    "headquarters": "Solon, Ohio, USA",
+    "description": "Real estate software company building property management, facilities and lease-accounting platforms. MRI India is a major technology hub with offices in Bangalore, Baroda and Gurgaon.",
+    "sources": [
+      {
+        "label": "MRI India page",
+        "url": "https://www.mrisoftware.com/india/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://www.mrisoftware.com/about/careers/"
+      }
+    ],
+    "verifiedOn": "2026-12-05",
+    "featured": true
+  },
+  {
+    "id": "civica",
+    "name": "Civica",
+    "initials": "CV",
+    "tint": "#7c2d12",
+    "website": "https://www.civica.com/",
+    "careerPageUrl": "https://www.civica.com/en-gb/about-us/careers/",
+    "careerPageStatus": "verified",
+    "industry": "GovTech",
+    "tags": [
+      "Public Sector",
+      ".NET",
+      "Salesforce",
+      "Cloud"
+    ],
+    "presence": "Development Centre",
+    "vadodaraAddress": "First Floor, Notus Pride, Sarabhai Campus, Bhailal Amin Marg, Vadodara 390007",
+    "headquarters": "London, United Kingdom",
+    "description": "Public-sector software provider serving local government, health and care, education and central government. Lists a Vadodara office in its official office locations.",
+    "sources": [
+      {
+        "label": "Official office locations",
+        "url": "https://www.civica.com/en-gb/about-us/office-locations/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://www.civica.com/en-gb/about-us/careers/"
+      }
+    ],
+    "verifiedOn": "2026-12-05",
+    "featured": true
+  },
+  {
+    "id": "matrix-comsec",
+    "name": "Matrix Comsec",
+    "initials": "MX",
+    "tint": "#1e3a8a",
+    "website": "https://www.matrixcomsec.com/",
+    "careerPageUrl": "https://www.matrixcomsec.com/about-us/career",
+    "careerPageStatus": "verified",
+    "industry": "Security & Telecom",
+    "tags": [
+      "Embedded",
+      "Video Surveillance",
+      "Access Control",
+      "Telecom"
+    ],
+    "presence": "Headquarters",
+    "vadodaraAddress": "Corporate Office: 394-GIDC, Makarpura, Vadodara 390010",
+    "headquarters": "Vadodara, Gujarat",
+    "founded": 1991,
+    "description": "Designs and manufactures IP video surveillance, access control, time-attendance and telecom systems for enterprises, with corporate office and R&D centre in Makarpura GIDC, Vadodara.",
+    "sources": [
+      {
+        "label": "Official contact page",
+        "url": "https://www.matrixcomsec.com/contact-us/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://www.matrixcomsec.com/about-us/career"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "etech-global",
+    "name": "Etech Global Services",
+    "initials": "EG",
+    "tint": "#155e75",
+    "website": "https://www.etechgs.com/",
+    "careerPageUrl": "https://www.etechgs.com/company/careers/",
+    "careerPageStatus": "verified",
+    "industry": "Digital Operations",
+    "tags": [
+      "Contact Centre",
+      "Voice AI",
+      "Analytics",
+      "BPO"
+    ],
+    "presence": "Office",
+    "vadodaraAddress": "Vadodara, Gujarat — established 2006, 600+ team members",
+    "headquarters": "Nacogdoches, Texas, USA",
+    "founded": 2003,
+    "description": "Customer-engagement and contact-centre company with an in-house AI and analytics division. Its Vadodara centre was established in 2006.",
+    "sources": [
+      {
+        "label": "Official locations page",
+        "url": "https://www.etechgs.com/company/locations/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://www.etechgs.com/company/careers/"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "atyantik",
+    "name": "Atyantik Technologies",
+    "initials": "AT",
+    "tint": "#047857",
+    "website": "https://atyantik.com/",
+    "careerPageUrl": "https://atyantik.com/careers/",
+    "careerPageStatus": "verified",
+    "industry": "Product Engineering",
+    "tags": [
+      "Custom Software",
+      "Full-Stack",
+      "Staff Augmentation"
+    ],
+    "presence": "Headquarters",
+    "vadodaraAddress": "Office 501, Privilege Avenue, Sarabhai Campus, Vadiwadi, Vadodara 390007",
+    "headquarters": "Vadodara, Gujarat",
+    "founded": 2015,
+    "description": "Custom and enterprise software development company building products and providing engineering teams for startups and enterprises. Founded in Vadodara in 2015.",
+    "sources": [
+      {
+        "label": "Official Vadodara location page",
+        "url": "https://atyantik.com/locations/vadodara/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://atyantik.com/careers/"
+      }
+    ],
+    "verifiedOn": "2026-12-05",
+    "featured": true
+  },
+  {
+    "id": "wovv",
+    "name": "WovV Technologies",
+    "initials": "WV",
+    "tint": "#9a3412",
+    "website": "https://www.wovvtech.com/",
+    "careerPageUrl": "https://www.wovvtech.com/careers/",
+    "careerPageStatus": "verified",
+    "industry": "SaaS",
+    "tags": [
+      "Retail Tech",
+      "Loyalty",
+      "Mobile Apps",
+      "AI"
+    ],
+    "presence": "Hiring location",
+    "headquarters": "Not stated on official site",
+    "description": "Business-productivity SaaS company with AI-powered products for malls, retail tenants, loyalty and workflow. Its careers page lists roles located in Vadodara.",
+    "sources": [
+      {
+        "label": "Official website",
+        "url": "https://www.wovvtech.com/"
+      },
+      {
+        "label": "Careers page (Vadodara roles)",
+        "url": "https://www.wovvtech.com/careers/"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "prakash-software",
+    "name": "Prakash Software Solutions",
+    "initials": "PS",
+    "tint": "#b45309",
+    "website": "https://www.prakashinfotech.com/",
+    "careerPageUrl": "https://prakashinfotech.com/culture-career",
+    "careerPageStatus": "verified",
+    "industry": "IT Services",
+    "tags": [
+      "Microsoft 365",
+      "Power Platform",
+      "AI Apps",
+      "Azure"
+    ],
+    "presence": "Headquarters",
+    "vadodaraAddress": "601, Ananta Stallion, Gotri–Sevasi Road, Vadodara 391101",
+    "headquarters": "Vadodara, Gujarat",
+    "description": "Software services company focused on AI application development and the Microsoft stack — SharePoint, Dynamics 365, Power Platform and Azure — plus custom software and UI/UX.",
+    "sources": [
+      {
+        "label": "Official contact page",
+        "url": "https://prakashinfotech.com/contact-us"
+      },
+      {
+        "label": "Culture & careers page",
+        "url": "https://prakashinfotech.com/culture-career"
+      }
+    ],
+    "verifiedOn": "2026-12-05",
+    "featured": true
+  },
+  {
+    "id": "spaculus",
+    "name": "Spaculus Software",
+    "initials": "SP",
+    "tint": "#4d7c0f",
+    "website": "https://spaculus.com/",
+    "careerPageUrl": "https://spaculus.com/career/",
+    "careerPageStatus": "verified",
+    "industry": "IT Services",
+    "tags": [
+      "AI Consulting",
+      "Mobile Apps",
+      "Web Development"
+    ],
+    "presence": "Headquarters",
+    "vadodaraAddress": "13th Floor, Vihav Supremus, Off Gotri Road, Gotri, Vadodara",
+    "headquarters": "Vadodara, Gujarat",
+    "description": "AI, custom software, web and mobile app development company offering offshore engineering and AI consulting services.",
+    "sources": [
+      {
+        "label": "Official contact page",
+        "url": "https://spaculus.com/contact/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://spaculus.com/career/"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "indapoint",
+    "name": "IndaPoint Technologies",
+    "initials": "IP",
+    "tint": "#0e7490",
+    "website": "https://www.indapoint.com/",
+    "careerPageUrl": "https://www.indapoint.com/careers",
+    "careerPageStatus": "verified",
+    "industry": "AI & Data",
+    "tags": [
+      "AI Engineering",
+      "LLM Apps",
+      "Staffing"
+    ],
+    "presence": "Headquarters",
+    "vadodaraAddress": "311–315, Third Floor, Ananta Stallion, Gotri–Sevasi Road, Vadodara 391101",
+    "headquarters": "Vadodara, Gujarat",
+    "founded": 2006,
+    "description": "AI consultancy and custom AI engineering firm that builds, trains and staffs AI projects for startups and growing businesses, with offices in Vadodara, San Francisco and Givatayim.",
+    "sources": [
+      {
+        "label": "Official website",
+        "url": "https://www.indapoint.com/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://www.indapoint.com/careers"
+      }
+    ],
+    "verifiedOn": "2026-12-05",
+    "featured": true
+  },
+  {
+    "id": "allata",
+    "name": "Allata",
+    "initials": "AL",
+    "tint": "#334155",
+    "website": "https://www.allata.com/",
+    "careerPageUrl": "https://www.allata.com/careers/",
+    "careerPageStatus": "verified",
+    "industry": "AI & Data",
+    "tags": [
+      "Data Engineering",
+      "Enterprise AI",
+      "Consulting"
+    ],
+    "presence": "Hiring location",
+    "headquarters": "United States",
+    "description": "AI and data consulting firm delivering enterprise AI strategy, data products and an AI platform deployed in clients' own cloud. Its official job board lists Vadodara-based roles.",
+    "sources": [
+      {
+        "label": "Careers page",
+        "url": "https://www.allata.com/careers/"
+      },
+      {
+        "label": "Official job board (Lever)",
+        "url": "https://jobs.lever.co/Allata"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "svaapta",
+    "name": "Svaapta IT-Ally Solutions",
+    "initials": "SV",
+    "tint": "#854d0e",
+    "website": "https://www.svaapta-it-ally.com/",
+    "careerPageUrl": "https://jobs.svaapta.com/careers/",
+    "careerPageStatus": "verified",
+    "industry": "IT Services",
+    "tags": [
+      "Product Engineering",
+      "CRM/ERP",
+      "AI Automation"
+    ],
+    "presence": "Headquarters",
+    "vadodaraAddress": "National Plaza, S7, RC Dutt Road, Alkapuri, Vadodara 390007",
+    "headquarters": "Vadodara, Gujarat",
+    "founded": 2011,
+    "description": "IT services firm offering custom software and product engineering, web and mobile development, CRM/ERP systems, AI automation and dedicated development teams.",
+    "sources": [
+      {
+        "label": "Official website",
+        "url": "https://www.svaapta-it-ally.com/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://jobs.svaapta.com/careers/"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "nivida",
+    "name": "Nivida Software",
+    "initials": "NV",
+    "tint": "#be123c",
+    "website": "https://www.nividasoftware.com/",
+    "careerPageUrl": "https://www.nividasoftware.com/career",
+    "careerPageStatus": "verified",
+    "industry": "IT Services",
+    "tags": [
+      "Web & Mobile",
+      "Laravel",
+      "React",
+      "AI"
+    ],
+    "presence": "Office",
+    "headquarters": "Vadodara, Gujarat",
+    "description": "Software development company (Nivida Web Solutions Pvt Ltd) building custom web, mobile and AI solutions across industries. Its careers page lists openings located in Vadodara.",
+    "sources": [
+      {
+        "label": "Official website",
+        "url": "https://www.nividasoftware.com/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://www.nividasoftware.com/career"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "megh",
+    "name": "Megh Technologies",
+    "initials": "MG",
+    "tint": "#0f172a",
+    "website": "https://www.meghtechnologies.com/",
+    "careerPageUrl": "https://www.meghtechnologies.com/careers/",
+    "careerPageStatus": "verified",
+    "industry": "AI & Data",
+    "tags": [
+      "Workflow Automation",
+      "Business Apps",
+      "Dashboards"
+    ],
+    "presence": "Headquarters",
+    "vadodaraAddress": "411, B Wing, Monalisa Business Center, Manjalpur, Vadodara 390011",
+    "headquarters": "Vadodara, Gujarat",
+    "description": "Digitisation and business-applications firm building workflow automation, custom web apps, AI assistants and data dashboards for manufacturers and enterprises.",
+    "sources": [
+      {
+        "label": "Official website",
+        "url": "https://www.meghtechnologies.com/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://www.meghtechnologies.com/careers/"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "pavans-group",
+    "name": "Pavans Group",
+    "initials": "PG",
+    "tint": "#a16207",
+    "website": "https://pavansgroup.com/",
+    "careerPageUrl": "https://pavansgroup.com/careers",
+    "careerPageStatus": "verified",
+    "industry": "IT Services",
+    "tags": [
+      "Custom Software",
+      "IoT",
+      "Mobile Apps",
+      "UI/UX"
+    ],
+    "presence": "Headquarters",
+    "vadodaraAddress": "502, Notus IT Park, Sarabhai Campus, Vadiwadi, Vadodara",
+    "headquarters": "Vadodara, Gujarat",
+    "founded": 2011,
+    "description": "Pavans Group Techsoft builds custom software, web and mobile apps, AI, IoT and UI/UX products for startups, SMEs and enterprises from its Vadodara headquarters.",
+    "sources": [
+      {
+        "label": "Official website",
+        "url": "https://pavansgroup.com/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://pavansgroup.com/careers"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "arth-technology",
+    "name": "Arth Technology",
+    "initials": "AR",
+    "tint": "#57534e",
+    "website": "https://www.arthtechnology.com/",
+    "careerPageUrl": "",
+    "careerPageStatus": "not_verified",
+    "industry": "IT Services",
+    "tags": [
+      "ERP",
+      "CRM",
+      "Business Automation"
+    ],
+    "presence": "Headquarters",
+    "vadodaraAddress": "SF-44, Earth Icon, New VIP Road, Kishanwadi, Vadodara 390019",
+    "headquarters": "Vadodara, Gujarat",
+    "founded": 2015,
+    "description": "Custom software development firm building ERP, CRM, mobile apps and business automation software for Indian businesses.",
+    "sources": [
+      {
+        "label": "Official website",
+        "url": "https://www.arthtechnology.com/"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "office-beacon",
+    "name": "Office Beacon",
+    "initials": "OB",
+    "tint": "#1e40af",
+    "website": "https://www.officebeacon.com/",
+    "careerPageUrl": "https://www.officebeacon.com/india/careers",
+    "careerPageStatus": "verified",
+    "industry": "Digital Operations",
+    "tags": [
+      "Remote Teams",
+      "AI + Human Ops",
+      "SaaS"
+    ],
+    "presence": "Office",
+    "vadodaraAddress": "Tower B, Mayfair Corporate Park, Kalali, Vadodara 390012",
+    "headquarters": "Redondo Beach, California, USA",
+    "description": "Remote staffing and operations company providing dedicated and hybrid AI-plus-human teams for finance, admin, sales, support and software work.",
+    "sources": [
+      {
+        "label": "Official website — office list",
+        "url": "https://www.officebeacon.com/"
+      },
+      {
+        "label": "India careers page",
+        "url": "https://www.officebeacon.com/india/careers"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  },
+  {
+    "id": "webmyne",
+    "name": "Webmyne Systems",
+    "initials": "WM",
+    "tint": "#15803d",
+    "website": "https://www.webmyne.com/",
+    "careerPageUrl": "https://www.webmyne.com/career",
+    "careerPageStatus": "verified",
+    "industry": "IT Services",
+    "tags": [
+      "Custom Software",
+      "ERP / SAP B1",
+      "AI/ML",
+      "QA"
+    ],
+    "presence": "Office",
+    "vadodaraAddress": "702, Ivory Terrace, Opp. Circuit House, R.C. Dutt Road, Vadodara",
+    "headquarters": "Vadodara, Gujarat",
+    "description": "IT services and software development firm offering custom software, web and mobile apps, UI/UX, ERP/SAP Business One and QA, with over 20 years of delivery experience.",
+    "sources": [
+      {
+        "label": "Official website",
+        "url": "https://www.webmyne.com/"
+      },
+      {
+        "label": "Careers page",
+        "url": "https://www.webmyne.com/career"
+      }
+    ],
+    "verifiedOn": "2026-12-05"
+  }
+]

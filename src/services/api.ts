@@ -1,60 +1,120 @@
 /**
- * Data access layer.
+ * Data access layer — talks to the MATRIX Rust API.
  *
- * Phase 1: every function resolves from local mock data with a small,
- * simulated latency so loading states are exercised.
- *
- * Phase 2: replace the bodies with `http()` calls to the Rust REST API
- * (e.g. GET /api/v1/companies). Components only depend on these signatures,
- * so no UI code needs to change.
+ * In development Vite proxies `/api` to the API (see vite.config.ts), so the
+ * session cookie is same-origin. Set `VITE_API_BASE_URL` to call an API on
+ * another origin (it must then list this site in CORS_ORIGIN).
  */
-import type { Activity, Application, Candidate, Company, Job } from "@/types";
-import { companies, companyById } from "@/data/companies";
-import { jobs, jobById } from "@/data/jobs";
-import { demoCandidate } from "@/data/candidates";
-import { demoApplications } from "@/data/applications";
-import { demoActivities } from "@/data/activities";
+import type { Activity, Application, ApplicationStatus, Candidate, Company, Job } from "@/types";
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  createdAt: string;
+}
+
+export interface Settings {
+  emailAlerts: boolean;
+  weeklyDigest: boolean;
+  minMatchForAlerts: number;
+  /** Always true: agents can prepare, only the candidate approves. */
+  requireApproval: boolean;
+}
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status = 500) {
+  /** Field-level validation messages, keyed by the request's field names. */
+  fields: Record<string, string>;
+  constructor(message: string, status = 500, fields: Record<string, string> = {}) {
     super(message);
     this.status = status;
+    this.fields = fields;
   }
 }
 
-/** Placeholder for the future backend base URL (unused in Phase 1). */
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
-const LATENCY_MS = 220;
-function mock<T>(value: T, ms = LATENCY_MS): Promise<T> {
-  return new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), ms));
+/** Called whenever the API reports the session is gone (401). */
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  onUnauthorized = fn;
 }
 
+async function http<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const init: RequestInit = { method, credentials: "include", headers: {} };
+  if (body instanceof FormData) init.body = body;
+  else if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    (init.headers as Record<string, string>)["content-type"] = "application/json";
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/api${path}`, init);
+  } catch {
+    throw new ApiError("Can't reach the MATRIX server. Check your connection and try again.", 0);
+  }
+
+  if (res.status === 204) return undefined as T;
+  const isJson = res.headers.get("content-type")?.includes("application/json");
+  const data = isJson ? await res.json().catch(() => null) : null;
+  if (!res.ok) {
+    if (res.status === 401 && !path.startsWith("/auth/")) onUnauthorized?.();
+    const err = data?.error;
+    throw new ApiError(err?.message ?? defaultMessage(res.status), res.status, err?.fields ?? {});
+  }
+  return data as T;
+}
+
+function defaultMessage(status: number) {
+  if (status === 413) return "That file is too large.";
+  if (status >= 500) return "Something went wrong on our side. Please try again.";
+  return "The request could not be completed.";
+}
+
+type ProfileInput = Omit<Candidate, "id" | "resume">;
+
 export const api = {
-  listCompanies(): Promise<Company[]> {
-    return mock(companies);
+  /* ---- public catalog ---- */
+  listCompanies: () => http<Company[]>("GET", "/companies"),
+  getCompany: (id: string) => http<Company>("GET", `/companies/${encodeURIComponent(id)}`),
+  listJobs: () => http<Job[]>("GET", "/jobs"),
+  getJob: (id: string) => http<Job>("GET", `/jobs/${encodeURIComponent(id)}`),
+
+  /* ---- auth ---- */
+  /** The signed-in user, or null when signed out. */
+  me: () => http<{ user: SessionUser | null }>("GET", "/auth/me").then((r) => r.user),
+  signup: (fullName: string, email: string, password: string) =>
+    http<{ user: SessionUser }>("POST", "/auth/signup", { fullName, email, password }).then((r) => r.user),
+  login: (email: string, password: string) =>
+    http<{ user: SessionUser }>("POST", "/auth/login", { email, password }).then((r) => r.user),
+  logout: () => http<void>("POST", "/auth/logout"),
+
+  /* ---- the signed-in candidate ---- */
+  getProfile: () => http<Candidate>("GET", "/me/profile"),
+  updateProfile: (p: ProfileInput) => http<Candidate>("PUT", "/me/profile", p),
+  uploadResume: (file: File) => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return http<Candidate>("POST", "/me/resume", form);
   },
-  async getCompany(id: string): Promise<Company> {
-    const c = companyById.get(id);
-    if (!c) throw new ApiError("Company not found", 404);
-    return mock(c);
-  },
-  listJobs(): Promise<Job[]> {
-    return mock(jobs);
-  },
-  async getJob(id: string): Promise<Job> {
-    const j = jobById.get(id);
-    if (!j) throw new ApiError("Job not found", 404);
-    return mock(j);
-  },
-  getCandidate(): Promise<Candidate> {
-    return mock(demoCandidate);
-  },
-  listApplications(): Promise<Application[]> {
-    return mock(demoApplications);
-  },
-  listActivities(): Promise<Activity[]> {
-    return mock(demoActivities);
-  },
+  deleteResume: () => http<Candidate>("DELETE", "/me/resume"),
+  resumeFileUrl: `${API_BASE_URL}/api/me/resume/file`,
+
+  listApplications: () => http<Application[]>("GET", "/me/applications"),
+  createApplication: (jobId: string) => http<Application>("POST", "/me/applications", { jobId }),
+  updateApplication: (id: string, status: ApplicationStatus, note?: string) =>
+    http<Application>("PATCH", `/me/applications/${id}`, { status, note }),
+  deleteApplication: (id: string) => http<void>("DELETE", `/me/applications/${id}`),
+
+  listSaved: () => http<string[]>("GET", "/me/saved"),
+  saveJob: (jobId: string) => http<string[]>("PUT", `/me/saved/${encodeURIComponent(jobId)}`),
+  unsaveJob: (jobId: string) => http<string[]>("DELETE", `/me/saved/${encodeURIComponent(jobId)}`),
+
+  getSettings: () => http<Settings>("GET", "/me/settings"),
+  updateSettings: (s: Settings) => http<Settings>("PUT", "/me/settings", s),
+
+  listActivities: () => http<Activity[]>("GET", "/me/activity"),
+  exportUrl: `${API_BASE_URL}/api/me/export`,
+  deleteAccount: (password: string) => http<void>("DELETE", "/me", { password }),
 };

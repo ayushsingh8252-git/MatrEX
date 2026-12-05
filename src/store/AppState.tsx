@@ -1,20 +1,18 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Application, ApplicationStatus, Candidate } from "@/types";
+import { api, ApiError, setUnauthorizedHandler, type SessionUser, type Settings } from "@/services/api";
 import { demoCandidate } from "@/data/candidates";
-import { demoApplications, STATUS_NOTES } from "@/data/applications";
-import { jobById } from "@/data/jobs";
 
 /**
- * Client-side app state for Phase 1 (persisted to localStorage).
- * When the Rust backend lands, these actions become API mutations.
+ * Session-aware app state. Signed-in data (profile, applications, saved jobs,
+ * settings) lives on the MATRIX API; this store caches it and applies
+ * mutations optimistically where it is safe to do so.
+ *
+ * Signed out, `candidate` is the labelled demo profile so the marketing
+ * preview can show example matches.
  */
 
-export interface Settings {
-  emailAlerts: boolean;
-  weeklyDigest: boolean;
-  minMatchForAlerts: number;
-  requireApproval: boolean; // always true in Phase 1 — shown read-only
-}
+export type { Settings };
 
 export interface Toast {
   id: number;
@@ -23,14 +21,31 @@ export interface Toast {
   tone?: "default" | "success" | "warning";
 }
 
+export type AuthStatus = "loading" | "authenticated" | "anonymous";
+
 interface AppState {
+  authStatus: AuthStatus;
+  user: SessionUser | null;
+  signup: (fullName: string, email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  /**
+   * Ends the session. `beforeClear` runs once the server confirms, before the
+   * local session is cleared: navigate away there so protected routes don't
+   * bounce to /login first.
+   */
+  logout: (beforeClear?: () => void) => Promise<void>;
+  deleteAccount: (password: string, beforeClear?: () => void) => Promise<void>;
+
   candidate: Candidate;
-  updateCandidate: (patch: Partial<Candidate>) => void;
+  /** Saves the profile; throws ApiError (with `fields`) on validation errors. */
+  saveProfile: (c: Candidate) => Promise<void>;
+  uploadResume: (file: File) => Promise<boolean>;
+  removeResume: () => Promise<boolean>;
 
   applications: Application[];
-  prepareApplication: (jobId: string) => Application | null;
-  setApplicationStatus: (id: string, status: ApplicationStatus, note?: string) => void;
-  removeApplication: (id: string) => void;
+  prepareApplication: (jobId: string) => Promise<Application | null>;
+  setApplicationStatus: (id: string, status: ApplicationStatus, note?: string) => Promise<boolean>;
+  removeApplication: (id: string) => Promise<boolean>;
   applicationForJob: (jobId: string) => Application | undefined;
 
   savedJobIds: string[];
@@ -42,52 +57,39 @@ interface AppState {
   toasts: Toast[];
   notify: (t: Omit<Toast, "id">) => void;
   dismissToast: (id: number) => void;
-
-  resetDemo: () => void;
 }
 
-const KEYS = {
-  candidate: "matrix.candidate.v1",
-  applications: "matrix.applications.v1",
-  saved: "matrix.saved.v1",
-  settings: "matrix.settings.v1",
+const DEFAULT_SETTINGS: Settings = { emailAlerts: true, weeklyDigest: true, minMatchForAlerts: 70, requireApproval: true };
+
+const EMPTY_CANDIDATE: Candidate = {
+  id: "",
+  fullName: "",
+  email: "",
+  phone: "",
+  currentLocation: "",
+  preferredLocations: [],
+  totalExperienceYears: 0,
+  currentRole: "",
+  expectedSalaryLpa: null,
+  skills: [],
+  preferredRoles: [],
+  education: [],
+  resume: null,
 };
-
-const DEFAULT_SETTINGS: Settings = {
-  emailAlerts: true,
-  weeklyDigest: true,
-  minMatchForAlerts: 70,
-  requireApproval: true,
-};
-
-function load<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function usePersistent<T>(key: string, fallback: T) {
-  const [value, setValue] = useState<T>(() => load(key, fallback));
-  useEffect(() => {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      /* storage may be unavailable (private mode) — state still works in memory */
-    }
-  }, [key, value]);
-  return [value, setValue] as const;
-}
 
 const Ctx = createContext<AppState | null>(null);
 
+function message(e: unknown) {
+  return e instanceof Error ? e.message : "Something went wrong.";
+}
+
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [candidate, setCandidate] = usePersistent<Candidate>(KEYS.candidate, demoCandidate);
-  const [applications, setApplications] = usePersistent<Application[]>(KEYS.applications, demoApplications);
-  const [savedJobIds, setSaved] = usePersistent<string[]>(KEYS.saved, ["j-ltts-03", "j-wm-01"]);
-  const [settings, setSettings] = usePersistent<Settings>(KEYS.settings, DEFAULT_SETTINGS);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [profile, setProfile] = useState<Candidate>(EMPTY_CANDIDATE);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [savedJobIds, setSaved] = useState<string[]>([]);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
 
@@ -97,104 +99,231 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), 4200);
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((ts) => ts.filter((x) => x.id !== id)), []);
+  const fail = useCallback((title: string, e: unknown) => notify({ tone: "warning", title, description: message(e) }), [notify]);
 
-  const updateCandidate = useCallback(
-    (patch: Partial<Candidate>) => setCandidate((c) => ({ ...c, ...patch })),
-    [setCandidate],
+  const clearSession = useCallback(() => {
+    setUser(null);
+    setProfile(EMPTY_CANDIDATE);
+    setApplications([]);
+    setSaved([]);
+    setSettings(DEFAULT_SETTINGS);
+    setAuthStatus("anonymous");
+  }, []);
+
+  /** Loads everything that belongs to the signed-in user. */
+  const hydrate = useCallback(async (u: SessionUser) => {
+    const [p, apps, saved, s] = await Promise.all([api.getProfile(), api.listApplications(), api.listSaved(), api.getSettings()]);
+    setUser(u);
+    setProfile(p);
+    setApplications(apps);
+    setSaved(saved);
+    setSettings(s);
+    setAuthStatus("authenticated");
+  }, []);
+
+  // restore an existing session on load
+  useEffect(() => {
+    let alive = true;
+    api
+      .me()
+      .then((u) => {
+        if (!alive) return;
+        return u ? hydrate(u) : clearSession();
+      })
+      .catch(() => alive && clearSession());
+    return () => {
+      alive = false;
+    };
+  }, [hydrate, clearSession]);
+
+  // any 401 from a signed-in call means the session expired
+  const statusRef = useRef(authStatus);
+  statusRef.current = authStatus;
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      if (statusRef.current === "authenticated") {
+        notify({ tone: "warning", title: "Your session has ended", description: "Please log in again." });
+      }
+      clearSession();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [clearSession, notify]);
+
+  /* ---------------------------------------------------------------- auth */
+
+  /**
+   * Clears the session after an intentional sign-out. react-router runs
+   * navigations in a transition, so the clear goes in one too: both land in
+   * the same render and protected routes never see "anonymous" first.
+   */
+  const endSession = useCallback(
+    (beforeClear?: () => void) => {
+      startTransition(() => {
+        beforeClear?.();
+        clearSession();
+      });
+    },
+    [clearSession],
   );
 
-  const applicationForJob = useCallback(
-    (jobId: string) => applications.find((a) => a.jobId === jobId),
-    [applications],
+  const signup = useCallback(
+    async (fullName: string, email: string, password: string) => {
+      const u = await api.signup(fullName, email, password);
+      await hydrate(u);
+    },
+    [hydrate],
   );
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const u = await api.login(email, password);
+      await hydrate(u);
+    },
+    [hydrate],
+  );
+
+  const logout = useCallback(
+    async (beforeClear?: () => void) => {
+      try {
+        await api.logout();
+      } finally {
+        endSession(beforeClear);
+      }
+    },
+    [endSession],
+  );
+
+  const deleteAccount = useCallback(
+    async (password: string, beforeClear?: () => void) => {
+      await api.deleteAccount(password);
+      endSession(beforeClear);
+    },
+    [endSession],
+  );
+
+  /* ------------------------------------------------------------- profile */
+
+  const saveProfile = useCallback(async (c: Candidate) => {
+    const { id: _id, resume: _resume, ...input } = c;
+    setProfile(await api.updateProfile(input));
+  }, []);
+
+  const uploadResume = useCallback(
+    async (file: File) => {
+      try {
+        setProfile(await api.uploadResume(file));
+        return true;
+      } catch (e) {
+        fail("Resume upload failed", e);
+        return false;
+      }
+    },
+    [fail],
+  );
+
+  const removeResume = useCallback(async () => {
+    try {
+      setProfile(await api.deleteResume());
+      return true;
+    } catch (e) {
+      fail("Could not remove resume", e);
+      return false;
+    }
+  }, [fail]);
+
+  /* -------------------------------------------------------- applications */
+
+  const applicationForJob = useCallback((jobId: string) => applications.find((a) => a.jobId === jobId), [applications]);
 
   const prepareApplication = useCallback(
-    (jobId: string): Application | null => {
-      const job = jobById.get(jobId);
-      if (!job) return null;
-      const existing = applications.find((a) => a.jobId === jobId);
-      if (existing) return existing;
-      const now = new Date().toISOString();
-      const app: Application = {
-        id: `app-${Date.now().toString(36)}`,
-        jobId,
-        companyId: job.companyId,
-        status: "Prepared",
-        createdAt: now,
-        updatedAt: now,
-        timeline: [{ status: "Prepared", at: now, note: "Application workspace created. AI drafting arrives in a later phase." }],
-        isDemo: true,
-      };
-      setApplications((list) => [app, ...list]);
-      return app;
+    async (jobId: string) => {
+      try {
+        const app = await api.createApplication(jobId);
+        setApplications((list) => [app, ...list.filter((a) => a.id !== app.id)]);
+        return app;
+      } catch (e) {
+        fail("Could not create the application workspace", e);
+        return null;
+      }
     },
-    [applications, setApplications],
+    [fail],
   );
 
   const setApplicationStatus = useCallback(
-    (id: string, status: ApplicationStatus, note?: string) => {
-      const now = new Date().toISOString();
-      setApplications((list) =>
-        list.map((a) =>
-          a.id === id && a.status !== status
-            ? {
-                ...a,
-                status,
-                updatedAt: now,
-                appliedAt: status === "Submitted" ? now : a.appliedAt,
-                timeline: [...a.timeline, { status, at: now, note: note ?? STATUS_NOTES[status] }],
-              }
-            : a,
-        ),
-      );
+    async (id: string, status: ApplicationStatus, note?: string) => {
+      try {
+        const app = await api.updateApplication(id, status, note);
+        setApplications((list) => list.map((a) => (a.id === id ? app : a)));
+        return true;
+      } catch (e) {
+        fail("Could not update the application", e);
+        return false;
+      }
     },
-    [setApplications],
+    [fail],
   );
 
   const removeApplication = useCallback(
-    (id: string) => setApplications((list) => list.filter((a) => a.id !== id)),
-    [setApplications],
+    async (id: string) => {
+      try {
+        await api.deleteApplication(id);
+        setApplications((list) => list.filter((a) => a.id !== id));
+        return true;
+      } catch (e) {
+        fail("Could not remove the application", e);
+        return false;
+      }
+    },
+    [fail],
   );
+
+  /* ---------------------------------------------------------- saved jobs */
 
   const toggleSaved = useCallback(
-    (jobId: string) =>
-      setSaved((ids) => (ids.includes(jobId) ? ids.filter((x) => x !== jobId) : [...ids, jobId])),
-    [setSaved],
+    (jobId: string) => {
+      const wasSaved = savedJobIds.includes(jobId);
+      setSaved((ids) => (wasSaved ? ids.filter((x) => x !== jobId) : [...ids, jobId]));
+      (wasSaved ? api.unsaveJob(jobId) : api.saveJob(jobId)).then(setSaved).catch((e) => {
+        setSaved((ids) => (wasSaved ? [...ids, jobId] : ids.filter((x) => x !== jobId)));
+        fail(wasSaved ? "Could not unsave the job" : "Could not save the job", e);
+      });
+    },
+    [savedJobIds, fail],
   );
 
+  /* ------------------------------------------------------------ settings */
+
+  const settingsTimer = useRef<number | undefined>(undefined);
   const updateSettings = useCallback(
-    (patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch, requireApproval: true })),
-    [setSettings],
+    (patch: Partial<Settings>) => {
+      setSettings((s) => {
+        const next = { ...s, ...patch, requireApproval: true };
+        // debounce so dragging the threshold slider sends one request
+        window.clearTimeout(settingsTimer.current);
+        settingsTimer.current = window.setTimeout(() => {
+          api.updateSettings(next).then(setSettings).catch((e) => fail("Could not save settings", e));
+        }, 450);
+        return next;
+      });
+    },
+    [fail],
   );
 
-  const resetDemo = useCallback(() => {
-    setCandidate(demoCandidate);
-    setApplications(demoApplications);
-    setSaved([]);
-    setSettings(DEFAULT_SETTINGS);
-  }, [setCandidate, setApplications, setSaved, setSettings]);
+  const candidate = authStatus === "authenticated" ? profile : demoCandidate;
 
   const value = useMemo<AppState>(
     () => ({
-      candidate,
-      updateCandidate,
-      applications,
-      prepareApplication,
-      setApplicationStatus,
-      removeApplication,
-      applicationForJob,
-      savedJobIds,
-      toggleSaved,
-      settings,
-      updateSettings,
-      toasts,
-      notify,
-      dismissToast,
-      resetDemo,
+      authStatus, user, signup, login, logout, deleteAccount,
+      candidate, saveProfile, uploadResume, removeResume,
+      applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob,
+      savedJobIds, toggleSaved,
+      settings, updateSettings,
+      toasts, notify, dismissToast,
     }),
     [
-      candidate, updateCandidate, applications, prepareApplication, setApplicationStatus, removeApplication,
-      applicationForJob, savedJobIds, toggleSaved, settings, updateSettings, toasts, notify, dismissToast, resetDemo,
+      authStatus, user, signup, login, logout, deleteAccount, candidate, saveProfile, uploadResume, removeResume,
+      applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob, savedJobIds,
+      toggleSaved, settings, updateSettings, toasts, notify, dismissToast,
     ],
   );
 
@@ -206,3 +335,5 @@ export function useAppState(): AppState {
   if (!ctx) throw new Error("useAppState must be used inside <AppStateProvider>");
   return ctx;
 }
+
+export { ApiError };

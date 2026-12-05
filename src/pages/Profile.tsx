@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, CircleDashed, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Trash2, Briefcase, IndianRupee } from "lucide-react";
 import type { Candidate, Education } from "@/types";
-import { useAppState } from "@/store/AppState";
+import { ApiError, useAppState } from "@/store/AppState";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { profileCompletion } from "@/lib/matching";
 import { LOCATION_OPTIONS, SKILL_SUGGESTIONS } from "@/data/candidates";
@@ -32,7 +32,8 @@ const ROLE_SUGGESTIONS = ["Full-Stack Developer", "Frontend Engineer", "Backend 
 
 export default function Profile() {
   useDocumentTitle("Resume & profile");
-  const { candidate, updateCandidate, notify } = useAppState();
+  const { candidate, saveProfile, uploadResume, removeResume, notify } = useAppState();
+  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Candidate>(candidate);
   const [errors, setErrors] = useState<Errors>({});
@@ -50,16 +51,24 @@ export default function Profile() {
     setEditing(false);
     setErrors({});
   };
-  const save = () => {
+  const save = async () => {
     const e = validate(draft);
     setErrors(e);
     if (Object.keys(e).length) {
       notify({ tone: "warning", title: "Please fix the highlighted fields" });
       return;
     }
-    updateCandidate(draft);
-    setEditing(false);
-    notify({ tone: "success", title: "Profile saved", description: "Match scores have been recalculated." });
+    setSaving(true);
+    try {
+      await saveProfile(draft);
+      setEditing(false);
+      notify({ tone: "success", title: "Profile saved", description: "Match scores have been recalculated." });
+    } catch (err) {
+      if (err instanceof ApiError && Object.keys(err.fields).length) setErrors(err.fields as Errors);
+      notify({ tone: "warning", title: "Profile not saved", description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const setEducation = (i: number, patch: Partial<Education>) =>
@@ -74,7 +83,7 @@ export default function Profile() {
           editing ? (
             <>
               <Button variant="secondary" onClick={cancel}>Cancel</Button>
-              <Button onClick={save} leftIcon={<Check className="size-4" />}>Save changes</Button>
+              <Button onClick={save} disabled={saving} leftIcon={<Check className="size-4" />}>{saving ? "Saving…" : "Save changes"}</Button>
             </>
           ) : (
             <Button onClick={startEdit} leftIcon={<Pencil className="size-4" />}>Edit profile</Button>
@@ -299,10 +308,15 @@ export default function Profile() {
             <div className="p-5 pt-4">
               <ResumeUpload
                 resume={candidate.resume}
-                onChange={(r) => {
-                  updateCandidate({ resume: r });
-                  if (editing) setDraft((d) => ({ ...d, resume: r }));
-                  notify(r ? { tone: "success", title: "Resume added", description: r.name } : { title: "Resume removed" });
+                onUpload={async (file) => {
+                  const ok = await uploadResume(file);
+                  if (ok) notify({ tone: "success", title: "Resume uploaded", description: file.name });
+                  return ok;
+                }}
+                onRemove={async () => {
+                  const ok = await removeResume();
+                  if (ok) notify({ title: "Resume removed" });
+                  return ok;
                 }}
               />
             </div>

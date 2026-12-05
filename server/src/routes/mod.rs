@@ -1,0 +1,74 @@
+mod account;
+mod applications;
+mod auth;
+mod catalog;
+mod resume;
+
+use axum::{
+    extract::{DefaultBodyLimit, State},
+    routing::{delete, get, patch, post, put},
+    Json, Router,
+};
+use serde_json::{json, Value};
+
+use crate::{error::ApiResult, AppState};
+
+/// Max request body for JSON endpoints; resume upload has its own larger limit.
+const JSON_LIMIT: usize = 256 * 1024;
+
+pub fn router(state: AppState) -> Router {
+    let api = Router::new()
+        .route("/health", get(health))
+        // auth
+        .route("/auth/signup", post(auth::signup))
+        .route("/auth/login", post(auth::login))
+        .route("/auth/logout", post(auth::logout))
+        .route("/auth/me", get(auth::me))
+        // public catalog
+        .route("/companies", get(catalog::list_companies))
+        .route("/companies/{id}", get(catalog::get_company))
+        .route("/jobs", get(catalog::list_jobs))
+        .route("/jobs/{id}", get(catalog::get_job))
+        // the signed-in candidate
+        .route(
+            "/me/profile",
+            get(account::get_profile).put(account::put_profile),
+        )
+        .route(
+            "/me/settings",
+            get(account::get_settings).put(account::put_settings),
+        )
+        .route("/me/saved", get(account::list_saved))
+        .route(
+            "/me/saved/{job_id}",
+            put(account::save_job).delete(account::unsave_job),
+        )
+        .route("/me/activity", get(account::activity))
+        .route("/me/export", get(account::export))
+        .route("/me", delete(account::delete_account))
+        .route(
+            "/me/applications",
+            get(applications::list).post(applications::create),
+        )
+        .route(
+            "/me/applications/{id}",
+            patch(applications::update).delete(applications::remove),
+        )
+        .route(
+            "/me/resume",
+            post(resume::upload)
+                .delete(resume::remove)
+                .layer(DefaultBodyLimit::max(resume::MAX_BYTES + 64 * 1024)),
+        )
+        .route("/me/resume/file", get(resume::download))
+        .layer(DefaultBodyLimit::max(JSON_LIMIT));
+
+    Router::new().nest("/api", api).with_state(state)
+}
+
+async fn health(State(state): State<AppState>) -> ApiResult<Json<Value>> {
+    sqlx::query("SELECT 1").execute(&state.db).await?;
+    Ok(Json(
+        json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }),
+    ))
+}

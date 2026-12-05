@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router";
+import { RequireAuth } from "@/components/layout/RequireAuth";
 import { MarketingLayout } from "@/components/layout/MarketingLayout";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ScrollManager } from "@/components/layout/ScrollManager";
@@ -36,7 +37,7 @@ export default function App() {
           <Route element={<MarketingLayout />}>
             <Route index element={<Landing />} />
           </Route>
-          <Route element={<AppLayout />}>
+          <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="jobs" element={<Jobs />} />
             <Route path="jobs/:id" element={<JobDetail />} />

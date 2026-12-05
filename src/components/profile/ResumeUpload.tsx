@@ -1,18 +1,27 @@
 import { useRef, useState, type DragEvent } from "react";
-import { FileText, RefreshCw, Trash2, UploadCloud } from "lucide-react";
+import { Download, FileText, RefreshCw, Trash2, UploadCloud } from "lucide-react";
 import type { ResumeFile } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { formatDate } from "@/lib/date";
+import { api } from "@/services/api";
 import { cn } from "@/lib/cn";
 
 const ACCEPT = [".pdf", ".doc", ".docx"];
 const MAX_MB = 5;
 
 /**
- * Resume upload UI. Phase 1 only records file metadata locally —
- * the file is never uploaded or parsed.
+ * Resume upload. The file is stored privately on the MATRIX server (the API
+ * re-checks type and size); parsing into profile fields arrives in Phase 2c.
  */
-export function ResumeUpload({ resume, onChange }: { resume: ResumeFile | null; onChange: (r: ResumeFile | null) => void }) {
+export function ResumeUpload({
+  resume,
+  onUpload,
+  onRemove,
+}: {
+  resume: ResumeFile | null;
+  onUpload: (file: File) => Promise<boolean>;
+  onRemove: () => Promise<boolean>;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,11 +33,12 @@ export function ResumeUpload({ resume, onChange }: { resume: ResumeFile | null; 
     if (file.size > MAX_MB * 1024 * 1024) return setError(`File is larger than ${MAX_MB} MB.`);
     setError(null);
     setBusy(true);
-    // brief local "processing" state — no network request is made
-    setTimeout(() => {
-      onChange({ name: file.name, sizeKb: Math.max(1, Math.round(file.size / 1024)), uploadedAt: new Date().toISOString() });
-      setBusy(false);
-    }, 600);
+    onUpload(file).finally(() => setBusy(false));
+  };
+
+  const remove = () => {
+    setBusy(true);
+    onRemove().finally(() => setBusy(false));
   };
 
   const onDrop = (e: DragEvent) => {
@@ -62,10 +72,17 @@ export function ResumeUpload({ resume, onChange }: { resume: ResumeFile | null; 
               {resume.sizeKb} KB · added {formatDate(resume.uploadedAt)}
             </p>
           </div>
+          <a
+            href={api.resumeFileUrl}
+            className="inline-flex h-8 items-center rounded-md px-2 text-ink-600 transition hover:bg-ink-100 hover:text-ink-950"
+            aria-label="Download resume"
+          >
+            <Download className="size-4" />
+          </a>
           <Button variant="ghost" size="sm" onClick={() => input.current?.click()} aria-label="Replace resume" className="px-2">
             <RefreshCw className="size-4" />
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => onChange(null)} aria-label="Remove resume" className="px-2 hover:text-red-600">
+          <Button variant="ghost" size="sm" onClick={remove} aria-label="Remove resume" className="px-2 hover:text-red-600">
             <Trash2 className="size-4" />
           </Button>
         </div>
@@ -88,12 +105,14 @@ export function ResumeUpload({ resume, onChange }: { resume: ResumeFile | null; 
           <span className={cn("grid size-11 place-items-center rounded-xl bg-white shadow-card ring-1 ring-ink-200", busy && "animate-pulse")}>
             <UploadCloud className="size-5 text-ink-600" />
           </span>
-          <p className="mt-3 text-[14px] font-medium text-ink-900">{busy ? "Reading file…" : "Drop your resume here, or browse"}</p>
+          <p className="mt-3 text-[14px] font-medium text-ink-900">{busy ? "Uploading…" : "Drop your resume here, or browse"}</p>
           <p className="mt-1 text-[12px] text-ink-500">PDF, DOC or DOCX · up to {MAX_MB} MB</p>
         </button>
       )}
       {error && <p className="mt-2 text-[12.5px] text-red-600">{error}</p>}
-      <p className="mt-2 text-[11.5px] text-ink-500">Stored only in this browser for the demo. Your file is not uploaded or parsed.</p>
+      <p className="mt-2 text-[11.5px] text-ink-500">
+        Stored privately on your MATRIX account. Automatic parsing into your profile arrives in a later phase.
+      </p>
     </div>
   );
 }

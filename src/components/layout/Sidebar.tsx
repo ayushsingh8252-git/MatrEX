@@ -1,5 +1,5 @@
-import { NavLink } from "react-router";
-import { Bot, Building2, FileText, KanbanSquare, LayoutGrid, Search, Settings, X } from "lucide-react";
+import { NavLink, useNavigate } from "react-router";
+import { Bot, Building2, FileText, KanbanSquare, LayoutGrid, LogOut, Search, Settings, X } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { ProgressBar } from "@/components/ui/Feedback";
 import { useAppState } from "@/store/AppState";
@@ -17,7 +17,8 @@ export const APP_NAV = [
 ];
 
 export function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
-  const { candidate, applications } = useAppState();
+  const { candidate, applications, logout } = useAppState();
+  const navigate = useNavigate();
   const { percent } = profileCompletion(candidate);
   const pending = applications.filter((a) => a.status === "Awaiting Approval").length;
 
@@ -76,10 +77,18 @@ export function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onCl
           <div className="grid size-8 place-items-center rounded-full bg-ink-950 text-[11px] font-semibold text-white">
             {initials(candidate.fullName)}
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-ink-950">{candidate.fullName || "Your name"}</p>
             <p className="truncate text-[11.5px] text-ink-500">{candidate.currentRole || "Add your role"}</p>
           </div>
+          <button
+            onClick={() => logout(() => navigate("/", { replace: true }))}
+            className="rounded-md p-1.5 text-ink-400 transition hover:bg-ink-100 hover:text-ink-900"
+            aria-label="Log out"
+            title="Log out"
+          >
+            <LogOut className="size-4" />
+          </button>
         </div>
         <div className="mt-3 flex items-center justify-between text-[11.5px] text-ink-500">
           <span>Profile strength</span>

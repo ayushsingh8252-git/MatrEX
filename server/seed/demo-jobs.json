@@ -1,0 +1,1599 @@
+{
+  "exportedAt": "2026-12-05T15:29:23.860Z",
+  "jobs": [
+    {
+      "id": "j-ltts-01",
+      "companyId": "ltts",
+      "title": "Embedded Software Engineer — Automotive",
+      "category": "Embedded",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 3,
+        "max": 6
+      },
+      "salary": {
+        "minLpa": 8,
+        "maxLpa": 14
+      },
+      "skills": [
+        "C",
+        "C++",
+        "AUTOSAR",
+        "RTOS",
+        "CAN"
+      ],
+      "summary": "Develop embedded software for automotive ECUs as part of a global engineering programme, working across requirements, implementation and validation.",
+      "responsibilities": [
+        "Develop firmware and embedded software in C/C++",
+        "Bring up hardware and debug at board level",
+        "Optimise for memory, power and real-time constraints",
+        "Write unit and integration tests for embedded modules"
+      ],
+      "sourceUrl": "https://www.ltts.com/careers",
+      "postedAt": "2026-12-03T05:04:00.000Z",
+      "firstDiscoveredAt": "2026-12-04T08:57:00.000Z",
+      "lastCheckedAt": "2026-12-05T10:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-ltts-02",
+      "companyId": "ltts",
+      "title": "Data Engineer — Digital Manufacturing",
+      "category": "Data & AI",
+      "type": "Full-time",
+      "workMode": "Hybrid",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 4,
+        "max": 8
+      },
+      "salary": {
+        "minLpa": 12,
+        "maxLpa": 20
+      },
+      "skills": [
+        "Python",
+        "Spark",
+        "SQL",
+        "Azure",
+        "Databricks"
+      ],
+      "summary": "Build data platforms that connect plant-floor systems with analytics for manufacturing clients.",
+      "responsibilities": [
+        "Build and evaluate ML / LLM-powered features for production",
+        "Design data pipelines and retrieval workflows",
+        "Monitor model quality, latency and cost",
+        "Collaborate with engineers to integrate models into products"
+      ],
+      "sourceUrl": "https://www.ltts.com/careers",
+      "postedAt": "2026-11-30T04:55:00.000Z",
+      "firstDiscoveredAt": "2026-12-01T08:48:00.000Z",
+      "lastCheckedAt": "2026-12-05T10:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-ltts-03",
+      "companyId": "ltts",
+      "title": "Machine Learning Engineer — Computer Vision",
+      "category": "Data & AI",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 2,
+        "max": 5
+      },
+      "salary": {
+        "minLpa": 10,
+        "maxLpa": 18
+      },
+      "skills": [
+        "Python",
+        "PyTorch",
+        "OpenCV",
+        "Docker"
+      ],
+      "summary": "Train and deploy vision models for inspection and quality use cases in engineering products.",
+      "responsibilities": [
+        "Build and evaluate ML / LLM-powered features for production",
+        "Design data pipelines and retrieval workflows",
+        "Monitor model quality, latency and cost",
+        "Collaborate with engineers to integrate models into products"
+      ],
+      "sourceUrl": "https://www.ltts.com/careers",
+      "postedAt": "2026-11-26T05:03:00.000Z",
+      "firstDiscoveredAt": "2026-11-27T08:56:00.000Z",
+      "lastCheckedAt": "2026-12-05T10:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-rs-01",
+      "companyId": "rishabh-software",
+      "title": "Senior React Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 4,
+        "max": 7
+      },
+      "salary": {
+        "minLpa": 12,
+        "maxLpa": 18
+      },
+      "skills": [
+        "React",
+        "TypeScript",
+        "Redux",
+        "REST APIs",
+        "Jest"
+      ],
+      "summary": "Lead front-end development for enterprise web applications delivered to global clients.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.rishabhsoft.com/careers",
+      "postedAt": "2026-12-04T04:47:00.000Z",
+      "firstDiscoveredAt": "2026-12-05T08:40:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-rs-02",
+      "companyId": "rishabh-software",
+      "title": ".NET Core Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 2,
+        "max": 5
+      },
+      "salary": {
+        "minLpa": 6,
+        "maxLpa": 11
+      },
+      "skills": [
+        "C#",
+        ".NET Core",
+        "SQL Server",
+        "Azure",
+        "REST APIs"
+      ],
+      "summary": "Build and maintain backend services and APIs on the Microsoft stack.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.rishabhsoft.com/careers",
+      "postedAt": "2026-12-01T04:38:00.000Z",
+      "firstDiscoveredAt": "2026-12-02T08:31:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-rs-03",
+      "companyId": "rishabh-software",
+      "title": "Azure Data Engineer",
+      "category": "Data & AI",
+      "type": "Full-time",
+      "workMode": "Hybrid",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 4,
+        "max": 8
+      },
+      "salary": {
+        "minLpa": 12,
+        "maxLpa": 20
+      },
+      "skills": [
+        "Azure",
+        "Data Factory",
+        "SQL",
+        "Python",
+        "Power BI"
+      ],
+      "summary": "Design cloud data pipelines and analytics solutions for enterprise customers.",
+      "responsibilities": [
+        "Build and evaluate ML / LLM-powered features for production",
+        "Design data pipelines and retrieval workflows",
+        "Monitor model quality, latency and cost",
+        "Collaborate with engineers to integrate models into products"
+      ],
+      "sourceUrl": "https://www.rishabhsoft.com/careers",
+      "postedAt": "2026-11-23T04:54:00.000Z",
+      "firstDiscoveredAt": "2026-11-24T08:47:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-mc-01",
+      "companyId": "mastercard",
+      "title": "Software Engineer II — Java",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "Hybrid",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 3,
+        "max": 6
+      },
+      "salary": {
+        "minLpa": 18,
+        "maxLpa": 28
+      },
+      "skills": [
+        "Java",
+        "Spring Boot",
+        "Microservices",
+        "PostgreSQL",
+        "Kafka"
+      ],
+      "summary": "Build high-availability services for payment products used by issuers and merchants.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://careers.mastercard.com/us/en/vadodara-india",
+      "postedAt": "2026-12-02T05:21:00.000Z",
+      "firstDiscoveredAt": "2026-12-03T09:14:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-mc-02",
+      "companyId": "mastercard",
+      "title": "Senior Software Engineer in Test",
+      "category": "Quality",
+      "type": "Full-time",
+      "workMode": "Hybrid",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 5,
+        "max": 9
+      },
+      "salary": {
+        "minLpa": 20,
+        "maxLpa": 32
+      },
+      "skills": [
+        "Java",
+        "Selenium",
+        "REST Assured",
+        "CI/CD",
+        "Cucumber"
+      ],
+      "summary": "Own test automation for payment APIs and partner integrations.",
+      "responsibilities": [
+        "Own test strategy for features from planning to release",
+        "Build and maintain automated test suites",
+        "Report, triage and verify defects with engineering",
+        "Track quality metrics across releases"
+      ],
+      "sourceUrl": "https://careers.mastercard.com/us/en/vadodara-india",
+      "postedAt": "2026-11-27T04:46:00.000Z",
+      "firstDiscoveredAt": "2026-11-28T08:39:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-mri-01",
+      "companyId": "mri-software",
+      "title": "Software Engineer III — .NET Core & Angular",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "Hybrid",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 4,
+        "max": 7
+      },
+      "salary": {
+        "minLpa": 14,
+        "maxLpa": 22
+      },
+      "skills": [
+        "C#",
+        ".NET Core",
+        "Angular",
+        "TypeScript",
+        "SQL Server"
+      ],
+      "summary": "Develop features for real estate and property management platforms across the full stack.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.mrisoftware.com/about/careers/",
+      "postedAt": "2026-12-03T05:04:00.000Z",
+      "firstDiscoveredAt": "2026-12-04T08:57:00.000Z",
+      "lastCheckedAt": "2026-12-05T11:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-mri-02",
+      "companyId": "mri-software",
+      "title": "DevOps Engineer",
+      "category": "DevOps & Cloud",
+      "type": "Full-time",
+      "workMode": "Hybrid",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 3,
+        "max": 6
+      },
+      "salary": {
+        "minLpa": 12,
+        "maxLpa": 20
+      },
+      "skills": [
+        "Azure",
+        "Kubernetes",
+        "Terraform",
+        "CI/CD",
+        "Docker"
+      ],
+      "summary": "Automate infrastructure and release pipelines for multi-tenant SaaS products.",
+      "responsibilities": [
+        "Maintain CI/CD pipelines and cloud infrastructure",
+        "Automate provisioning with infrastructure-as-code",
+        "Improve observability, alerting and incident response",
+        "Harden security and cost-efficiency of environments"
+      ],
+      "sourceUrl": "https://www.mrisoftware.com/about/careers/",
+      "postedAt": "2026-11-29T05:12:00.000Z",
+      "firstDiscoveredAt": "2026-11-30T09:05:00.000Z",
+      "lastCheckedAt": "2026-12-05T11:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-mri-03",
+      "companyId": "mri-software",
+      "title": "Senior Full-Stack Engineer — React & Node",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "Hybrid",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 3,
+        "max": 6
+      },
+      "salary": {
+        "minLpa": 14,
+        "maxLpa": 22
+      },
+      "skills": [
+        "React",
+        "TypeScript",
+        "Node.js",
+        "PostgreSQL",
+        "AWS"
+      ],
+      "summary": "Build modern tenant and resident experiences on a React and Node.js stack.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.mrisoftware.com/about/careers/",
+      "postedAt": "2026-12-04T04:47:00.000Z",
+      "firstDiscoveredAt": "2026-12-05T08:40:00.000Z",
+      "lastCheckedAt": "2026-12-05T11:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-cv-01",
+      "companyId": "civica",
+      "title": "Junior Software Engineer (.NET)",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 0,
+        "max": 2
+      },
+      "salary": {
+        "minLpa": 5,
+        "maxLpa": 8
+      },
+      "skills": [
+        "C#",
+        ".NET",
+        "SQL",
+        "Git"
+      ],
+      "summary": "Join a public-sector product team building software for local government services.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.civica.com/en-gb/about-us/careers/",
+      "postedAt": "2026-12-02T05:21:00.000Z",
+      "firstDiscoveredAt": "2026-12-03T09:14:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-cv-02",
+      "companyId": "civica",
+      "title": "Senior Test Engineer",
+      "category": "Quality",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 5,
+        "max": 8
+      },
+      "salary": {
+        "minLpa": 12,
+        "maxLpa": 18
+      },
+      "skills": [
+        "Test Automation",
+        "C#",
+        "Selenium",
+        "API Testing"
+      ],
+      "summary": "Lead test automation for justice and public-safety software products.",
+      "responsibilities": [
+        "Own test strategy for features from planning to release",
+        "Build and maintain automated test suites",
+        "Report, triage and verify defects with engineering",
+        "Track quality metrics across releases"
+      ],
+      "sourceUrl": "https://www.civica.com/en-gb/about-us/careers/",
+      "postedAt": "2026-11-25T05:20:00.000Z",
+      "firstDiscoveredAt": "2026-11-26T09:13:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-cv-03",
+      "companyId": "civica",
+      "title": "Product Designer",
+      "category": "Design",
+      "type": "Full-time",
+      "workMode": "Hybrid",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 3,
+        "max": 6
+      },
+      "salary": {
+        "minLpa": 10,
+        "maxLpa": 16
+      },
+      "skills": [
+        "Figma",
+        "UX Research",
+        "Design Systems",
+        "Accessibility"
+      ],
+      "summary": "Design accessible citizen-facing and internal tools for public services.",
+      "responsibilities": [
+        "Run discovery with users and stakeholders",
+        "Create flows, wireframes and high-fidelity UI",
+        "Maintain and extend the design system",
+        "Partner with engineers through implementation"
+      ],
+      "sourceUrl": "https://www.civica.com/en-gb/about-us/careers/",
+      "postedAt": "2026-11-21T05:28:00.000Z",
+      "firstDiscoveredAt": "2026-11-22T09:21:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-mx-01",
+      "companyId": "matrix-comsec",
+      "title": "Embedded Software Developer (C/C++)",
+      "category": "Embedded",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 2,
+        "max": 5
+      },
+      "salary": {
+        "minLpa": 6,
+        "maxLpa": 12
+      },
+      "skills": [
+        "C",
+        "C++",
+        "Linux",
+        "Networking",
+        "RTOS"
+      ],
+      "summary": "Develop firmware for video surveillance and access-control products at the Makarpura R&D centre.",
+      "responsibilities": [
+        "Develop firmware and embedded software in C/C++",
+        "Bring up hardware and debug at board level",
+        "Optimise for memory, power and real-time constraints",
+        "Write unit and integration tests for embedded modules"
+      ],
+      "sourceUrl": "https://www.matrixcomsec.com/about-us/career",
+      "postedAt": "2026-12-01T04:38:00.000Z",
+      "firstDiscoveredAt": "2026-12-02T08:31:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-mx-02",
+      "companyId": "matrix-comsec",
+      "title": "Hardware Design Engineer",
+      "category": "Embedded",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 3,
+        "max": 6
+      },
+      "salary": {
+        "minLpa": 7,
+        "maxLpa": 12
+      },
+      "skills": [
+        "PCB Design",
+        "Altium",
+        "Embedded Hardware",
+        "Signal Integrity"
+      ],
+      "summary": "Design and validate boards for security and telecom products.",
+      "responsibilities": [
+        "Develop firmware and embedded software in C/C++",
+        "Bring up hardware and debug at board level",
+        "Optimise for memory, power and real-time constraints",
+        "Write unit and integration tests for embedded modules"
+      ],
+      "sourceUrl": "https://www.matrixcomsec.com/about-us/career",
+      "postedAt": "2026-11-24T04:37:00.000Z",
+      "firstDiscoveredAt": "2026-11-25T08:30:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-eg-01",
+      "companyId": "etech-global",
+      "title": "Voice AI Engineer",
+      "category": "Data & AI",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 2,
+        "max": 5
+      },
+      "salary": {
+        "minLpa": 10,
+        "maxLpa": 16
+      },
+      "skills": [
+        "Python",
+        "LLMs",
+        "Speech-to-Text",
+        "FastAPI"
+      ],
+      "summary": "Build voice AI agents and analytics for customer-engagement operations.",
+      "responsibilities": [
+        "Build and evaluate ML / LLM-powered features for production",
+        "Design data pipelines and retrieval workflows",
+        "Monitor model quality, latency and cost",
+        "Collaborate with engineers to integrate models into products"
+      ],
+      "sourceUrl": "https://www.etechgs.com/company/careers/",
+      "postedAt": "2026-12-03T05:04:00.000Z",
+      "firstDiscoveredAt": "2026-12-04T08:57:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-eg-02",
+      "companyId": "etech-global",
+      "title": "Software Engineer — Python",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 1,
+        "max": 3
+      },
+      "salary": {
+        "minLpa": 5,
+        "maxLpa": 9
+      },
+      "skills": [
+        "Python",
+        "Django",
+        "PostgreSQL",
+        "REST APIs"
+      ],
+      "summary": "Develop internal platforms and integrations for contact-centre analytics.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.etechgs.com/company/careers/",
+      "postedAt": "2026-11-28T05:29:00.000Z",
+      "firstDiscoveredAt": "2026-11-29T09:22:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-at-01",
+      "companyId": "atyantik",
+      "title": "Senior Full-Stack Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 5,
+        "max": 8
+      },
+      "salary": {
+        "minLpa": 14,
+        "maxLpa": 22
+      },
+      "skills": [
+        "React",
+        "Node.js",
+        "TypeScript",
+        "PostgreSQL",
+        "AWS"
+      ],
+      "summary": "Lead full-stack delivery for product engineering clients across web and cloud.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://atyantik.com/careers/",
+      "postedAt": "2026-12-05T04:30:00.000Z",
+      "firstDiscoveredAt": "2026-12-05T08:30:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-at-02",
+      "companyId": "atyantik",
+      "title": "Senior Business Analyst",
+      "category": "Product & Analysis",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 7,
+        "max": 10
+      },
+      "salary": {
+        "minLpa": 14,
+        "maxLpa": 20
+      },
+      "skills": [
+        "Requirements",
+        "Agile",
+        "Jira",
+        "Stakeholder Management"
+      ],
+      "summary": "Own requirements and delivery alignment for enterprise software engagements.",
+      "responsibilities": [
+        "Gather and document business requirements",
+        "Translate requirements into user stories and acceptance criteria",
+        "Coordinate with engineering, QA and clients across sprints",
+        "Analyse data to inform roadmap decisions"
+      ],
+      "sourceUrl": "https://atyantik.com/careers/",
+      "postedAt": "2026-11-29T05:12:00.000Z",
+      "firstDiscoveredAt": "2026-11-30T09:05:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-at-03",
+      "companyId": "atyantik",
+      "title": "QA Intern",
+      "category": "Quality",
+      "type": "Internship",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 0,
+        "max": 0
+      },
+      "skills": [
+        "Manual Testing",
+        "Test Cases",
+        "Jira"
+      ],
+      "summary": "A hands-on QA internship covering test design and execution on live projects.",
+      "responsibilities": [
+        "Own test strategy for features from planning to release",
+        "Build and maintain automated test suites",
+        "Report, triage and verify defects with engineering",
+        "Track quality metrics across releases"
+      ],
+      "sourceUrl": "https://atyantik.com/careers/",
+      "postedAt": "2026-11-22T05:11:00.000Z",
+      "firstDiscoveredAt": "2026-11-23T09:04:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-wv-01",
+      "companyId": "wovv",
+      "title": "Senior Business Analyst — Retail & Loyalty",
+      "category": "Product & Analysis",
+      "type": "Full-time",
+      "workMode": "Hybrid",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 6,
+        "max": 10
+      },
+      "salary": {
+        "minLpa": 14,
+        "maxLpa": 22
+      },
+      "skills": [
+        "Business Analysis",
+        "Retail",
+        "Mobile Apps",
+        "Loyalty Programs"
+      ],
+      "summary": "Shape requirements for AI-powered mall, retail and loyalty products.",
+      "responsibilities": [
+        "Gather and document business requirements",
+        "Translate requirements into user stories and acceptance criteria",
+        "Coordinate with engineering, QA and clients across sprints",
+        "Analyse data to inform roadmap decisions"
+      ],
+      "sourceUrl": "https://www.wovvtech.com/careers/",
+      "postedAt": "2026-11-30T04:55:00.000Z",
+      "firstDiscoveredAt": "2026-12-01T08:48:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-wv-02",
+      "companyId": "wovv",
+      "title": "React Native Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "Remote",
+      "location": "Remote · India",
+      "experience": {
+        "min": 2,
+        "max": 4
+      },
+      "salary": {
+        "minLpa": 8,
+        "maxLpa": 14
+      },
+      "skills": [
+        "React Native",
+        "TypeScript",
+        "Redux",
+        "REST APIs"
+      ],
+      "summary": "Build consumer mobile apps for retail and loyalty platforms.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.wovvtech.com/careers/",
+      "postedAt": "2026-11-26T05:03:00.000Z",
+      "firstDiscoveredAt": "2026-11-27T08:56:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-ps-01",
+      "companyId": "prakash-software",
+      "title": "Power Platform Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 2,
+        "max": 5
+      },
+      "salary": {
+        "minLpa": 6,
+        "maxLpa": 12
+      },
+      "skills": [
+        "Power Apps",
+        "Power Automate",
+        "SharePoint",
+        "Dynamics 365"
+      ],
+      "summary": "Deliver low-code business solutions on the Microsoft Power Platform.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://prakashinfotech.com/culture-career",
+      "postedAt": "2026-12-02T05:21:00.000Z",
+      "firstDiscoveredAt": "2026-12-03T09:14:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-ps-02",
+      "companyId": "prakash-software",
+      "title": "AI Application Developer",
+      "category": "Data & AI",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 1,
+        "max": 4
+      },
+      "salary": {
+        "minLpa": 7,
+        "maxLpa": 13
+      },
+      "skills": [
+        "Python",
+        "LLMs",
+        "Azure OpenAI",
+        "React",
+        "REST APIs"
+      ],
+      "summary": "Build LLM-powered business applications and copilots for clients.",
+      "responsibilities": [
+        "Build and evaluate ML / LLM-powered features for production",
+        "Design data pipelines and retrieval workflows",
+        "Monitor model quality, latency and cost",
+        "Collaborate with engineers to integrate models into products"
+      ],
+      "sourceUrl": "https://prakashinfotech.com/culture-career",
+      "postedAt": "2026-12-04T04:47:00.000Z",
+      "firstDiscoveredAt": "2026-12-05T08:40:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-sp-01",
+      "companyId": "spaculus",
+      "title": "Flutter Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 2,
+        "max": 4
+      },
+      "salary": {
+        "minLpa": 5,
+        "maxLpa": 10
+      },
+      "skills": [
+        "Flutter",
+        "Dart",
+        "Firebase",
+        "REST APIs"
+      ],
+      "summary": "Build cross-platform mobile apps for international clients.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://spaculus.com/career/",
+      "postedAt": "2026-11-27T04:46:00.000Z",
+      "firstDiscoveredAt": "2026-11-28T08:39:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-sp-02",
+      "companyId": "spaculus",
+      "title": "Business Development Executive — IT Sales",
+      "category": "Sales & Growth",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 1,
+        "max": 4
+      },
+      "salary": {
+        "minLpa": 4,
+        "maxLpa": 8
+      },
+      "skills": [
+        "IT Sales",
+        "Lead Generation",
+        "Proposals",
+        "CRM"
+      ],
+      "summary": "Generate and close new software development opportunities.",
+      "responsibilities": [
+        "Generate and qualify new business opportunities",
+        "Run campaigns across search, social and outbound",
+        "Prepare proposals and presentations for prospects",
+        "Report pipeline and growth metrics weekly"
+      ],
+      "sourceUrl": "https://spaculus.com/career/",
+      "postedAt": "2026-11-20T04:45:00.000Z",
+      "firstDiscoveredAt": "2026-11-21T08:38:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-ip-01",
+      "companyId": "indapoint",
+      "title": "AI Engineer — LLM & RAG",
+      "category": "Data & AI",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 2,
+        "max": 5
+      },
+      "salary": {
+        "minLpa": 10,
+        "maxLpa": 18
+      },
+      "skills": [
+        "Python",
+        "LLMs",
+        "RAG",
+        "LangChain",
+        "Vector Databases"
+      ],
+      "summary": "Design retrieval-augmented and agentic AI systems for startup clients.",
+      "responsibilities": [
+        "Build and evaluate ML / LLM-powered features for production",
+        "Design data pipelines and retrieval workflows",
+        "Monitor model quality, latency and cost",
+        "Collaborate with engineers to integrate models into products"
+      ],
+      "sourceUrl": "https://www.indapoint.com/careers",
+      "postedAt": "2026-12-04T04:47:00.000Z",
+      "firstDiscoveredAt": "2026-12-05T08:40:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-ip-02",
+      "companyId": "indapoint",
+      "title": "Python Backend Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 1,
+        "max": 3
+      },
+      "salary": {
+        "minLpa": 5,
+        "maxLpa": 9
+      },
+      "skills": [
+        "Python",
+        "FastAPI",
+        "PostgreSQL",
+        "Docker"
+      ],
+      "summary": "Build APIs and services that power AI products.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.indapoint.com/careers",
+      "postedAt": "2026-11-29T05:12:00.000Z",
+      "firstDiscoveredAt": "2026-11-30T09:05:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-al-01",
+      "companyId": "allata",
+      "title": "Junior Data Engineer",
+      "category": "Data & AI",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 0,
+        "max": 2
+      },
+      "salary": {
+        "minLpa": 6,
+        "maxLpa": 10
+      },
+      "skills": [
+        "SQL",
+        "Python",
+        "dbt",
+        "Snowflake"
+      ],
+      "summary": "Build and maintain data pipelines for enterprise analytics engagements.",
+      "responsibilities": [
+        "Build and evaluate ML / LLM-powered features for production",
+        "Design data pipelines and retrieval workflows",
+        "Monitor model quality, latency and cost",
+        "Collaborate with engineers to integrate models into products"
+      ],
+      "sourceUrl": "https://www.allata.com/careers/",
+      "postedAt": "2026-12-01T04:38:00.000Z",
+      "firstDiscoveredAt": "2026-12-02T08:31:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-al-02",
+      "companyId": "allata",
+      "title": "Software Test Engineer — Automation + AI",
+      "category": "Quality",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 2,
+        "max": 4
+      },
+      "salary": {
+        "minLpa": 8,
+        "maxLpa": 13
+      },
+      "skills": [
+        "Playwright",
+        "TypeScript",
+        "API Testing",
+        "AI Testing"
+      ],
+      "summary": "Automate testing for AI-enabled enterprise products.",
+      "responsibilities": [
+        "Own test strategy for features from planning to release",
+        "Build and maintain automated test suites",
+        "Report, triage and verify defects with engineering",
+        "Track quality metrics across releases"
+      ],
+      "sourceUrl": "https://www.allata.com/careers/",
+      "postedAt": "2026-12-03T05:04:00.000Z",
+      "firstDiscoveredAt": "2026-12-04T08:57:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-sv-01",
+      "companyId": "svaapta",
+      "title": "PHP / Laravel Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 2,
+        "max": 4
+      },
+      "salary": {
+        "minLpa": 4,
+        "maxLpa": 8
+      },
+      "skills": [
+        "PHP",
+        "Laravel",
+        "MySQL",
+        "Vue.js"
+      ],
+      "summary": "Develop web applications and CRM/ERP modules for business clients.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://jobs.svaapta.com/careers/",
+      "postedAt": "2026-11-28T05:29:00.000Z",
+      "firstDiscoveredAt": "2026-11-29T09:22:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-sv-02",
+      "companyId": "svaapta",
+      "title": "UI/UX Designer",
+      "category": "Design",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 1,
+        "max": 3
+      },
+      "salary": {
+        "minLpa": 4,
+        "maxLpa": 7
+      },
+      "skills": [
+        "Figma",
+        "Wireframing",
+        "Prototyping",
+        "UI Design"
+      ],
+      "summary": "Design web and mobile interfaces for client products.",
+      "responsibilities": [
+        "Run discovery with users and stakeholders",
+        "Create flows, wireframes and high-fidelity UI",
+        "Maintain and extend the design system",
+        "Partner with engineers through implementation"
+      ],
+      "sourceUrl": "https://jobs.svaapta.com/careers/",
+      "postedAt": "2026-11-19T05:02:00.000Z",
+      "firstDiscoveredAt": "2026-11-20T08:55:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-nv-01",
+      "companyId": "nivida",
+      "title": "Node.js Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 1,
+        "max": 3
+      },
+      "salary": {
+        "minLpa": 4,
+        "maxLpa": 8
+      },
+      "skills": [
+        "Node.js",
+        "Express",
+        "MongoDB",
+        "JavaScript"
+      ],
+      "summary": "Build backend services and APIs for web and mobile products.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.nividasoftware.com/career",
+      "postedAt": "2026-12-03T05:04:00.000Z",
+      "firstDiscoveredAt": "2026-12-04T08:57:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-nv-02",
+      "companyId": "nivida",
+      "title": "QA Analyst",
+      "category": "Quality",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 1,
+        "max": 3
+      },
+      "salary": {
+        "minLpa": 3,
+        "maxLpa": 6
+      },
+      "skills": [
+        "Manual Testing",
+        "Automation",
+        "Postman",
+        "Jira"
+      ],
+      "summary": "Test web and mobile releases and maintain regression suites.",
+      "responsibilities": [
+        "Own test strategy for features from planning to release",
+        "Build and maintain automated test suites",
+        "Report, triage and verify defects with engineering",
+        "Track quality metrics across releases"
+      ],
+      "sourceUrl": "https://www.nividasoftware.com/career",
+      "postedAt": "2026-11-25T05:20:00.000Z",
+      "firstDiscoveredAt": "2026-11-26T09:13:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-nv-03",
+      "companyId": "nivida",
+      "title": "AI Developer",
+      "category": "Data & AI",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 0,
+        "max": 2
+      },
+      "salary": {
+        "minLpa": 4,
+        "maxLpa": 7
+      },
+      "skills": [
+        "Python",
+        "LLMs",
+        "Prompt Engineering",
+        "APIs"
+      ],
+      "summary": "Prototype AI features and integrations for client products.",
+      "responsibilities": [
+        "Build and evaluate ML / LLM-powered features for production",
+        "Design data pipelines and retrieval workflows",
+        "Monitor model quality, latency and cost",
+        "Collaborate with engineers to integrate models into products"
+      ],
+      "sourceUrl": "https://www.nividasoftware.com/career",
+      "postedAt": "2026-11-30T04:55:00.000Z",
+      "firstDiscoveredAt": "2026-12-01T08:48:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-mg-01",
+      "companyId": "megh",
+      "title": "Full Stack Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 2,
+        "max": 4
+      },
+      "salary": {
+        "minLpa": 6,
+        "maxLpa": 10
+      },
+      "skills": [
+        "React",
+        "Node.js",
+        "TypeScript",
+        "PostgreSQL"
+      ],
+      "summary": "Build workflow automation apps and dashboards for manufacturing clients.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.meghtechnologies.com/careers/",
+      "postedAt": "2026-12-02T05:21:00.000Z",
+      "firstDiscoveredAt": "2026-12-03T09:14:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-mg-02",
+      "companyId": "megh",
+      "title": "Cloud & Hosting Support Engineer",
+      "category": "DevOps & Cloud",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 1,
+        "max": 3
+      },
+      "salary": {
+        "minLpa": 4,
+        "maxLpa": 7
+      },
+      "skills": [
+        "Linux",
+        "AWS",
+        "Nginx",
+        "Monitoring"
+      ],
+      "summary": "Support hosting, deployments and uptime of client applications.",
+      "responsibilities": [
+        "Maintain CI/CD pipelines and cloud infrastructure",
+        "Automate provisioning with infrastructure-as-code",
+        "Improve observability, alerting and incident response",
+        "Harden security and cost-efficiency of environments"
+      ],
+      "sourceUrl": "https://www.meghtechnologies.com/careers/",
+      "postedAt": "2026-11-23T04:54:00.000Z",
+      "firstDiscoveredAt": "2026-11-24T08:47:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-pg-01",
+      "companyId": "pavans-group",
+      "title": "QA Analyst",
+      "category": "Quality",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 1,
+        "max": 3
+      },
+      "salary": {
+        "minLpa": 3,
+        "maxLpa": 6
+      },
+      "skills": [
+        "Manual Testing",
+        "Selenium",
+        "Test Cases"
+      ],
+      "summary": "Ensure quality of web and mobile apps for SMEs and enterprises.",
+      "responsibilities": [
+        "Own test strategy for features from planning to release",
+        "Build and maintain automated test suites",
+        "Report, triage and verify defects with engineering",
+        "Track quality metrics across releases"
+      ],
+      "sourceUrl": "https://pavansgroup.com/careers",
+      "postedAt": "2026-12-01T04:38:00.000Z",
+      "firstDiscoveredAt": "2026-12-02T08:31:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.827Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-pg-02",
+      "companyId": "pavans-group",
+      "title": "SEO Specialist",
+      "category": "Sales & Growth",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 1,
+        "max": 3
+      },
+      "salary": {
+        "minLpa": 3,
+        "maxLpa": 6
+      },
+      "skills": [
+        "SEO",
+        "Google Analytics",
+        "Content Strategy"
+      ],
+      "summary": "Grow organic acquisition for the company and its clients.",
+      "responsibilities": [
+        "Generate and qualify new business opportunities",
+        "Run campaigns across search, social and outbound",
+        "Prepare proposals and presentations for prospects",
+        "Report pipeline and growth metrics weekly"
+      ],
+      "sourceUrl": "https://pavansgroup.com/careers",
+      "postedAt": "2026-11-17T04:36:00.000Z",
+      "firstDiscoveredAt": "2026-11-18T09:29:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.828Z",
+      "status": "closed",
+      "verification": "demo"
+    },
+    {
+      "id": "j-ob-01",
+      "companyId": "office-beacon",
+      "title": "Senior Application Developer — TypeScript & React",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 5,
+        "max": 8
+      },
+      "salary": {
+        "minLpa": 15,
+        "maxLpa": 24
+      },
+      "skills": [
+        "TypeScript",
+        "React",
+        "Node.js",
+        "REST APIs",
+        "Integrations"
+      ],
+      "summary": "Build internal SaaS tools and system integrations for global operations teams.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.officebeacon.com/india/careers",
+      "postedAt": "2026-12-04T04:47:00.000Z",
+      "firstDiscoveredAt": "2026-12-05T08:40:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.828Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-ob-02",
+      "companyId": "office-beacon",
+      "title": "User Experience Designer",
+      "category": "Design",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 3,
+        "max": 5
+      },
+      "salary": {
+        "minLpa": 8,
+        "maxLpa": 13
+      },
+      "skills": [
+        "Figma",
+        "UX Research",
+        "Web Design",
+        "Design Systems"
+      ],
+      "summary": "Own user-centred design across the website and SaaS product ecosystem.",
+      "responsibilities": [
+        "Run discovery with users and stakeholders",
+        "Create flows, wireframes and high-fidelity UI",
+        "Maintain and extend the design system",
+        "Partner with engineers through implementation"
+      ],
+      "sourceUrl": "https://www.officebeacon.com/india/careers",
+      "postedAt": "2026-11-26T05:03:00.000Z",
+      "firstDiscoveredAt": "2026-11-27T08:56:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.828Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-wm-01",
+      "companyId": "webmyne",
+      "title": "AI-ML Senior Developer",
+      "category": "Data & AI",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 4,
+        "max": 7
+      },
+      "salary": {
+        "minLpa": 12,
+        "maxLpa": 20
+      },
+      "skills": [
+        "Python",
+        "Machine Learning",
+        "LLMs",
+        "FastAPI",
+        "AWS"
+      ],
+      "summary": "Lead AI/ML solution delivery for international clients.",
+      "responsibilities": [
+        "Build and evaluate ML / LLM-powered features for production",
+        "Design data pipelines and retrieval workflows",
+        "Monitor model quality, latency and cost",
+        "Collaborate with engineers to integrate models into products"
+      ],
+      "sourceUrl": "https://www.webmyne.com/career",
+      "postedAt": "2026-12-03T05:04:00.000Z",
+      "firstDiscoveredAt": "2026-12-04T08:57:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.828Z",
+      "status": "open",
+      "verification": "demo"
+    },
+    {
+      "id": "j-wm-02",
+      "companyId": "webmyne",
+      "title": "Senior Full Stack Developer",
+      "category": "Engineering",
+      "type": "Full-time",
+      "workMode": "On-site",
+      "location": "Vadodara, Gujarat",
+      "experience": {
+        "min": 4,
+        "max": 7
+      },
+      "salary": {
+        "minLpa": 10,
+        "maxLpa": 16
+      },
+      "skills": [
+        "React",
+        "Node.js",
+        "TypeScript",
+        "MongoDB",
+        "AWS"
+      ],
+      "summary": "Deliver full-stack web applications from architecture to deployment.",
+      "responsibilities": [
+        "Design, build and ship features end-to-end with the product team",
+        "Write clean, tested and well-documented code",
+        "Participate in code reviews and architecture discussions",
+        "Improve performance, reliability and developer experience"
+      ],
+      "sourceUrl": "https://www.webmyne.com/career",
+      "postedAt": "2026-11-29T05:12:00.000Z",
+      "firstDiscoveredAt": "2026-11-30T09:05:00.000Z",
+      "lastCheckedAt": "2026-12-05T12:29:23.828Z",
+      "status": "open",
+      "verification": "demo"
+    }
+  ]
+}

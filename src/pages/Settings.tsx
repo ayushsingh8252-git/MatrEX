@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Bell, Database, Lock, RotateCcw, ShieldCheck } from "lucide-react";
+import { useNavigate } from "react-router";
+import { Bell, Download, Lock, LogOut, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAppState } from "@/store/AppState";
 import { PageHeader } from "@/components/layout/AppLayout";
@@ -8,18 +9,43 @@ import { Switch } from "@/components/ui/Form";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Notice } from "@/components/ui/Feedback";
+import { Field, Input } from "@/components/ui/Form";
+import { api, ApiError } from "@/services/api";
+import { formatDate } from "@/lib/date";
 
 export default function Settings() {
   useDocumentTitle("Settings");
-  const { settings, updateSettings, resetDemo, notify } = useAppState();
+  const { settings, updateSettings, notify, user, logout, deleteAccount } = useAppState();
+  const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
+  const [password, setPassword] = useState("");
+  const [deleteError, setDeleteError] = useState<string>();
+  const [deleting, setDeleting] = useState(false);
+
+  const closeDelete = () => {
+    setConfirm(false);
+    setPassword("");
+    setDeleteError(undefined);
+  };
+  const doDelete = async () => {
+    setDeleting(true);
+    setDeleteError(undefined);
+    try {
+      await deleteAccount(password, () => navigate("/", { replace: true }));
+      notify({ tone: "success", title: "Your account has been deleted", description: "Your profile, resume and applications were removed." });
+    } catch (e) {
+      setDeleteError(e instanceof ApiError ? (e.fields.password ?? e.message) : "Could not delete the account.");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <>
-      <PageHeader title="Settings" description="Notifications, approvals and demo data." />
+      <PageHeader title="Settings" description="Notifications, approvals and your account." />
       <div className="grid max-w-3xl gap-6">
         <Card>
-          <CardHeader title="Notifications" description="Preferences are saved locally — no emails are sent in Phase 1." action={<Bell className="size-4 text-ink-400" />} />
+          <CardHeader title="Notifications" description="Saved to your account. Email delivery starts in Phase 2c." action={<Bell className="size-4 text-ink-400" />} />
           <div className="divide-y divide-ink-100 px-5 pt-2 pb-2">
             <Row title="New matching jobs" body="Alert me when a role above my match threshold is discovered.">
               <Switch label="New matching jobs" checked={settings.emailAlerts} onChange={(v) => updateSettings({ emailAlerts: v })} />
@@ -58,13 +84,29 @@ export default function Settings() {
         </Card>
 
         <Card>
-          <CardHeader title="Demo data" description="Everything you change is stored in this browser only." action={<Database className="size-4 text-ink-400" />} />
+          <CardHeader title="Your data & account" description={user ? `Signed in as ${user.email} · member since ${formatDate(user.createdAt)}` : undefined} action={<UserRound className="size-4 text-ink-400" />} />
           <div className="space-y-4 px-5 pt-3 pb-5">
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={api.exportUrl}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-ink-200 bg-white px-4 text-sm font-medium text-ink-900 shadow-card transition hover:border-ink-300 hover:bg-ink-50"
+              >
+                <Download className="size-4" /> Download my data
+              </a>
+              <Button
+                variant="secondary"
+                leftIcon={<LogOut className="size-4" />}
+                onClick={() => logout(() => navigate("/", { replace: true }))}
+              >
+                Log out
+              </Button>
+            </div>
             <Notice tone="ink">
-              Reset restores the demo candidate, demo applications and default settings. Company directory data is unaffected.
+              Deleting your account permanently removes your profile, resume file, tracked applications, saved jobs and
+              settings. This cannot be undone.
             </Notice>
-            <Button variant="danger" leftIcon={<RotateCcw className="size-4" />} onClick={() => setConfirm(true)}>
-              Reset demo data
+            <Button variant="danger" leftIcon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
+              Delete account
             </Button>
           </div>
         </Card>
@@ -72,25 +114,22 @@ export default function Settings() {
 
       <Modal
         open={confirm}
-        onClose={() => setConfirm(false)}
-        title="Reset demo data?"
-        description="Your profile edits, tracked applications and saved jobs will be replaced with the original demo data."
+        onClose={closeDelete}
+        title="Delete your account?"
+        description="This permanently deletes everything MATRIX stores about you. Enter your password to confirm."
         footer={
           <>
-            <Button variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                resetDemo();
-                setConfirm(false);
-                notify({ tone: "success", title: "Demo data restored" });
-              }}
-            >
-              Reset
+            <Button variant="secondary" onClick={closeDelete}>Cancel</Button>
+            <Button variant="danger" disabled={deleting || !password} onClick={doDelete}>
+              {deleting ? "Deleting…" : "Delete permanently"}
             </Button>
           </>
         }
-      />
+      >
+        <Field label="Password" htmlFor="del-pass" error={deleteError}>
+          <Input id="del-pass" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+      </Modal>
     </>
   );
 }
