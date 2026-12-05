@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Company, Job, MatchBreakdown } from "@/types";
-import { api } from "@/services/api";
+import { api, ApiError } from "@/services/api";
 import { useAsync } from "./useAsync";
 import { useAppState } from "@/store/AppState";
 import { matchJob } from "@/lib/matching";
@@ -8,11 +8,18 @@ import { matchJob } from "@/lib/matching";
 /**
  * Loads companies + jobs once per session (cached promise) and exposes lookup
  * maps plus per-job match scores for the current candidate.
+ *
+ * When no API is deployed (e.g. the static website preview) it falls back to
+ * the same researched companies and labelled demo jobs the API is seeded with.
  */
 let cache: Promise<[Company[], Job[]]> | null = null;
 function loadCatalog() {
   if (!cache) {
-    cache = Promise.all([api.listCompanies(), api.listJobs()]).catch((e) => {
+    cache = Promise.all([api.listCompanies(), api.listJobs()]).catch(async (e) => {
+      if (e instanceof ApiError && e.offline) {
+        const [c, j] = await Promise.all([import("@/data/companies"), import("@/data/jobs")]);
+        return [c.companies, j.jobs] as [Company[], Job[]];
+      }
       cache = null;
       throw e;
     });

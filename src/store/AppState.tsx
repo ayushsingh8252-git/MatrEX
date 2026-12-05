@@ -25,6 +25,8 @@ export type AuthStatus = "loading" | "authenticated" | "anonymous";
 
 interface AppState {
   authStatus: AuthStatus;
+  /** False when no MATRIX API is reachable (accounts are unavailable). */
+  apiAvailable: boolean;
   user: SessionUser | null;
   signup: (fullName: string, email: string, password: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
@@ -85,6 +87,7 @@ function message(e: unknown) {
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
+  const [apiAvailable, setApiAvailable] = useState(true);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [profile, setProfile] = useState<Candidate>(EMPTY_CANDIDATE);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -130,7 +133,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         if (!alive) return;
         return u ? hydrate(u) : clearSession();
       })
-      .catch(() => alive && clearSession());
+      .catch((e) => {
+        if (!alive) return;
+        if (e instanceof ApiError && e.offline) setApiAvailable(false);
+        clearSession();
+      });
     return () => {
       alive = false;
     };
@@ -313,7 +320,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
-      authStatus, user, signup, login, logout, deleteAccount,
+      authStatus, apiAvailable, user, signup, login, logout, deleteAccount,
       candidate, saveProfile, uploadResume, removeResume,
       applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob,
       savedJobIds, toggleSaved,
@@ -321,7 +328,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       toasts, notify, dismissToast,
     }),
     [
-      authStatus, user, signup, login, logout, deleteAccount, candidate, saveProfile, uploadResume, removeResume,
+      authStatus, apiAvailable, user, signup, login, logout, deleteAccount, candidate, saveProfile, uploadResume, removeResume,
       applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob, savedJobIds,
       toggleSaved, settings, updateSettings, toasts, notify, dismissToast,
     ],

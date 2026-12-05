@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
-import { ArrowRight, BadgeCheck, ShieldCheck } from "lucide-react";
+import { ArrowRight, BadgeCheck, Info, ShieldCheck } from "lucide-react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { ApiError, useAppState } from "@/store/AppState";
 import { Logo, LogoMark } from "@/components/ui/Logo";
@@ -15,7 +15,7 @@ export default function Login() {
   const mode = params.get("mode") === "signup" ? "signup" : "signin";
   useDocumentTitle(mode === "signup" ? "Create account" : "Log in");
   const navigate = useNavigate();
-  const { notify, signup, login, authStatus } = useAppState();
+  const { notify, signup, login, authStatus, apiAvailable } = useAppState();
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   // only allow same-site relative redirects
@@ -95,6 +95,14 @@ export default function Login() {
             ))}
           </div>
 
+          {!apiAvailable && (
+            <p role="status" className="mt-6 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-amber-800">
+              <Info className="mt-0.5 size-3.5 shrink-0" />
+              Accounts aren&apos;t live on this preview yet. The MATRIX server isn&apos;t connected, so sign-up and login are
+              unavailable for now.
+            </p>
+          )}
+
           <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
             {mode === "signup" && (
               <Field label="Full name" htmlFor="l-name" error={errors.name}>
@@ -119,7 +127,7 @@ export default function Login() {
                 {formError}
               </p>
             )}
-            <Button type="submit" size="lg" className="w-full" disabled={busy} rightIcon={<ArrowRight className="size-4" />}>
+            <Button type="submit" size="lg" className="w-full" disabled={busy || !apiAvailable} rightIcon={<ArrowRight className="size-4" />}>
               {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Log in"}
             </Button>
           </form>

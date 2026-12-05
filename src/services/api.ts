@@ -30,7 +30,13 @@ export class ApiError extends Error {
     this.status = status;
     this.fields = fields;
   }
+  /** True when no MATRIX API answered (network error, or no API deployed at this origin). */
+  get offline() {
+    return this.status === 0;
+  }
 }
+
+const OFFLINE_MESSAGE = "Can't reach the MATRIX server. Check your connection and try again.";
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
@@ -52,11 +58,14 @@ async function http<T>(method: string, path: string, body?: unknown): Promise<T>
   try {
     res = await fetch(`${API_BASE_URL}/api${path}`, init);
   } catch {
-    throw new ApiError("Can't reach the MATRIX server. Check your connection and try again.", 0);
+    throw new ApiError(OFFLINE_MESSAGE, 0);
   }
 
   if (res.status === 204) return undefined as T;
   const isJson = res.headers.get("content-type")?.includes("application/json");
+  // The API always answers in JSON; anything else (a static host's 404 page,
+  // a proxy error) means there is no API behind this origin.
+  if (!isJson && (res.ok || res.status === 404 || res.status >= 500)) throw new ApiError(OFFLINE_MESSAGE, 0);
   const data = isJson ? await res.json().catch(() => null) : null;
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/auth/")) onUnauthorized?.();
