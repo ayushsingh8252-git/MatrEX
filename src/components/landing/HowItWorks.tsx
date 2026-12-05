@@ -1,6 +1,15 @@
 import { Bell, FileCheck2, Radar, Target } from "lucide-react";
 import { SectionHeading, Accent } from "@/components/ui/SectionHeading";
 import { cn } from "@/lib/cn";
+import { Bolt, Eyeball, Magnifier, PaperPlane } from "./doodles";
+
+const TILT = ["-2deg", "1.5deg", "-1.2deg", "2deg"];
+const STICKERS = [
+  <Magnifier key="m" size={58} />,
+  <Bolt key="b" size={52} rotate={14} />,
+  <PaperPlane key="p" size={110} />,
+  <Eyeball key="e" size={50} veins blinkDelay={2.2} />,
+];
 
 const STEPS = [
   {
@@ -35,7 +44,7 @@ const STEPS = [
 
 export function HowItWorks() {
   return (
-    <section id="how-it-works" className="scroll-mt-20 py-20 sm:py-24">
+    <section id="how-it-works" className="scroll-mt-24 py-20 sm:py-28">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <SectionHeading
           eyebrow="How it works"
@@ -46,13 +55,23 @@ export function HowItWorks() {
           }
           description="MATRIX starts at the source — the company — and works forward to you. Four steps replace hours of searching across portals."
         />
-        <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map(({ n, icon: Icon, title, body, visual }) => (
+        <div className="mt-16 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4 lg:gap-5">
+          {STEPS.map(({ n, icon: Icon, title, body, visual }, i) => (
             <article
               key={n}
-              className="group relative flex flex-col overflow-hidden rounded-xl border border-ink-200/80 bg-white shadow-card transition hover:shadow-lift"
+              style={{ ["--tilt" as string]: TILT[i] }}
+              className="group relative flex flex-col rounded-2xl border-2 border-ink-950 bg-white shadow-[5px_5px_0_rgb(10_13_18)] transition duration-300 ease-[cubic-bezier(0.3,1.5,0.5,1)] hover:-translate-y-1.5 hover:rotate-0 md:hover:rotate-0 hover:shadow-[8px_10px_0_rgb(10_13_18)] md:rotate-[var(--tilt)]"
             >
-              <div className="relative h-40 overflow-hidden border-b border-ink-100 bg-ink-50/70">
+              <div
+                className={cn(
+                  "pointer-events-none absolute z-10 transition duration-300 group-hover:scale-110 group-hover:rotate-6",
+                  i === 2 ? "-top-9 -right-2 sm:-right-6" : "-top-6 -right-3 sm:-right-4",
+                )}
+                aria-hidden
+              >
+                {STICKERS[i]}
+              </div>
+              <div className="relative h-40 overflow-hidden rounded-t-[14px] border-b-2 border-ink-950 bg-ink-50/70">
                 <div className="absolute inset-0 bg-dots opacity-60" />
                 <div className="relative flex h-full items-center justify-center p-5">{visual}</div>
               </div>

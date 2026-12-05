@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/Feedback";
 export function FeaturedCompanies({ catalog }: { catalog?: Catalog }) {
   const featured = catalog?.companies.filter((c) => c.featured) ?? [];
   return (
-    <section id="companies" className="scroll-mt-20 border-t border-ink-200/70 bg-white py-20 sm:py-24">
+    <section id="companies" className="scroll-mt-24 border-t border-ink-200/70 bg-white py-20 sm:py-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <SectionHeading
           eyebrow="Featured companies"

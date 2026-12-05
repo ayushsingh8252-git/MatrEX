@@ -187,12 +187,12 @@ function Panel({
 }) {
   return (
     <div className={cn("bg-ink-950 p-4", className)}>
-      <div className="mb-3 flex items-center justify-between">
-        <p className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-ink-200">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-ink-200">
           <span className="text-signal-400">{icon}</span>
           {title}
         </p>
-        <span className="font-mono text-[10px] tracking-wide text-ink-500 uppercase">{meta}</span>
+        <span className="truncate font-mono text-[10px] tracking-wide text-ink-500 uppercase">{meta}</span>
       </div>
       {children}
     </div>
