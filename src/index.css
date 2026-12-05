@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   MATRIX design tokens
+   Ink + paper neutrals, a single "signal" green accent, amber for
+   freshness. Purple is intentionally absent.
+------------------------------------------------------------------- */
+@theme {
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+
+  --color-paper: #fbfbf9;
+
+  --color-ink-50: #f6f7f8;
+  --color-ink-100: #eceef1;
+  --color-ink-200: #dcdfe4;
+  --color-ink-300: #b4b9c2;
+  --color-ink-400: #858c99;
+  --color-ink-500: #5b6372;
+  --color-ink-600: #3a4150;
+  --color-ink-700: #262c38;
+  --color-ink-800: #1a1f29;
+  --color-ink-900: #11151c;
+  --color-ink-950: #0a0d12;
+
+  --color-signal-50: #ecfdf3;
+  --color-signal-100: #d1fadf;
+  --color-signal-200: #a6f4c5;
+  --color-signal-300: #6ce9a6;
+  --color-signal-400: #32d583;
+  --color-signal-500: #12b76a;
+  --color-signal-600: #039855;
+  --color-signal-700: #027a48;
+  --color-signal-800: #05603a;
+  --color-signal-900: #054f31;
+
+  --color-amber-450: #f79009;
+
+  --shadow-card: 0 1px 2px rgb(10 13 18 / 0.04), 0 1px 1px rgb(10 13 18 / 0.03);
+  --shadow-lift: 0 1px 2px rgb(10 13 18 / 0.05), 0 8px 24px -8px rgb(10 13 18 / 0.12);
+  --shadow-float: 0 24px 64px -24px rgb(10 13 18 / 0.35), 0 2px 6px rgb(10 13 18 / 0.06);
+
+  --animate-marquee: marquee 40s linear infinite;
+  --animate-fade-up: fade-up 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-scan: scan 3.2s ease-in-out infinite;
+  --animate-pulse-dot: pulse-dot 2s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes scan {
+    0% { transform: translateY(-100%); opacity: 0; }
+    15% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { transform: translateY(100%); opacity: 0; }
+  }
+  @keyframes pulse-dot {
+    0%, 100% { box-shadow: 0 0 0 0 rgb(18 183 106 / 0.45); }
+    50% { box-shadow: 0 0 0 6px rgb(18 183 106 / 0); }
+  }
+  @keyframes shimmer {
+    from { background-position: -400px 0; }
+    to { background-position: 400px 0; }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-paper text-ink-900 font-sans;
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection {
+    @apply bg-signal-200 text-ink-950;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-signal-500;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  /* Fine engineering grid used behind hero / CTA sections */
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, rgb(10 13 18 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(10 13 18 / 0.05) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+  .bg-grid-dark {
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+  .bg-dots {
+    background-image: radial-gradient(rgb(10 13 18 / 0.12) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+  .mask-fade-y {
+    mask-image: linear-gradient(to bottom, transparent, black 18%, black 82%, transparent);
+  }
+  .mask-fade-x {
+    mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
+  }
+  .mask-radial {
+    mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+  }
+  .text-balance { text-wrap: balance; }
+  .text-pretty { text-wrap: pretty; }
+  .skeleton {
+    background: linear-gradient(90deg, var(--color-ink-100) 0%, var(--color-ink-50) 50%, var(--color-ink-100) 100%);
+    background-size: 800px 100%;
+    animation: var(--animate-shimmer);
+  }
+  .scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--color-ink-200) transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

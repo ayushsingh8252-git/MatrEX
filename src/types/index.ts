@@ -1,0 +1,191 @@
+/**
+ * Core domain types for MATRIX.
+ *
+ * These mirror the shapes we expect the future Rust REST API to return,
+ * so swapping mock data for real endpoints should only touch `src/services`.
+ */
+
+export type ID = string;
+
+/* ---------------------------------- Company ---------------------------------- */
+
+export type Industry =
+  | "IT Services"
+  | "Product Engineering"
+  | "Engineering R&D"
+  | "SaaS"
+  | "AI & Data"
+  | "Fintech"
+  | "PropTech"
+  | "GovTech"
+  | "Security & Telecom"
+  | "Digital Operations";
+
+/** How the career-page URL was checked during research. */
+export type CareerPageStatus =
+  | "verified" // URL linked from the official site and loaded during research
+  | "not_verified"; // no official career page could be confirmed
+
+/** What kind of Vadodara footprint the company has. */
+export type VadodaraPresence = "Headquarters" | "Office" | "Development Centre" | "Hiring location";
+
+export interface CompanySource {
+  label: string;
+  url: string;
+}
+
+export interface Company {
+  id: ID;
+  name: string;
+  /** Short brand initials used when we do not host a logo. */
+  initials: string;
+  /** Brand-ish tint for the initials tile (hex). Purely decorative. */
+  tint: string;
+  website: string;
+  careerPageUrl: string; // empty string when not verified
+  careerPageStatus: CareerPageStatus;
+  industry: Industry;
+  tags: string[];
+  presence: VadodaraPresence;
+  /** Address or locality as published on the official site, if any. */
+  vadodaraAddress?: string;
+  headquarters: string;
+  founded?: number;
+  description: string;
+  sources: CompanySource[];
+  /** ISO date the record was last researched/verified. */
+  verifiedOn: string;
+  featured?: boolean;
+}
+
+/* ------------------------------------ Job ------------------------------------ */
+
+export type JobType = "Full-time" | "Internship" | "Contract";
+export type WorkMode = "On-site" | "Hybrid" | "Remote";
+export type JobCategory =
+  | "Engineering"
+  | "Data & AI"
+  | "Quality"
+  | "Design"
+  | "Product & Analysis"
+  | "DevOps & Cloud"
+  | "Sales & Growth"
+  | "Embedded";
+
+export type JobStatus = "open" | "closed";
+/** `demo` = simulated listing; `live` = verified from an official source. */
+export type VerificationStatus = "demo" | "live";
+
+export interface SalaryRange {
+  /** Lakhs per annum (INR). */
+  minLpa: number;
+  maxLpa: number;
+}
+
+export interface Job {
+  id: ID;
+  companyId: ID;
+  title: string;
+  category: JobCategory;
+  type: JobType;
+  workMode: WorkMode;
+  location: string;
+  experience: { min: number; max: number };
+  salary?: SalaryRange;
+  skills: string[];
+  summary: string;
+  responsibilities: string[];
+  /** Where the listing would be monitored from (company career page). */
+  sourceUrl: string;
+  postedAt: string; // ISO
+  firstDiscoveredAt: string; // ISO
+  lastCheckedAt: string; // ISO
+  status: JobStatus;
+  verification: VerificationStatus;
+}
+
+/* --------------------------------- Candidate --------------------------------- */
+
+export interface Education {
+  degree: string;
+  institution: string;
+  year: string;
+}
+
+export interface ResumeFile {
+  name: string;
+  sizeKb: number;
+  uploadedAt: string;
+}
+
+export interface Candidate {
+  id: ID;
+  fullName: string;
+  email: string;
+  phone: string;
+  currentLocation: string;
+  preferredLocations: string[];
+  totalExperienceYears: number;
+  currentRole: string;
+  currentCompany?: string;
+  expectedSalaryLpa: number | null;
+  skills: string[];
+  preferredRoles: string[];
+  education: Education[];
+  resume: ResumeFile | null;
+  headline?: string;
+}
+
+/* -------------------------------- Applications ------------------------------- */
+
+export type ApplicationStatus =
+  | "Prepared"
+  | "Awaiting Approval"
+  | "Submitted"
+  | "Under Review"
+  | "Interview"
+  | "Rejected"
+  | "Offer";
+
+export interface ApplicationEvent {
+  status: ApplicationStatus;
+  at: string; // ISO
+  note: string;
+}
+
+export interface Application {
+  id: ID;
+  jobId: ID;
+  companyId: ID;
+  status: ApplicationStatus;
+  createdAt: string;
+  updatedAt: string;
+  appliedAt?: string;
+  timeline: ApplicationEvent[];
+  /** Always true in Phase 1 — no real application has been sent. */
+  isDemo: boolean;
+}
+
+/* --------------------------------- Activity ---------------------------------- */
+
+export type ActivityKind = "job_discovered" | "profile_updated" | "application" | "company_checked";
+
+export interface Activity {
+  id: ID;
+  kind: ActivityKind;
+  title: string;
+  description: string;
+  at: string;
+  jobId?: ID;
+  companyId?: ID;
+}
+
+/* ---------------------------------- Matching --------------------------------- */
+
+export interface MatchBreakdown {
+  score: number; // 0–100
+  matchedSkills: string[];
+  missingSkills: string[];
+  locationFit: boolean;
+  experienceFit: "under" | "within" | "over";
+}

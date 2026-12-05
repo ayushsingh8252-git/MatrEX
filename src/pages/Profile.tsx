@@ -1,0 +1,379 @@
+import { useState } from "react";
+import { Check, CircleDashed, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Trash2, Briefcase, IndianRupee } from "lucide-react";
+import type { Candidate, Education } from "@/types";
+import { useAppState } from "@/store/AppState";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { profileCompletion } from "@/lib/matching";
+import { LOCATION_OPTIONS, SKILL_SUGGESTIONS } from "@/data/candidates";
+import { PageHeader } from "@/components/layout/AppLayout";
+import { Card, CardHeader } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Chip, Field, Input } from "@/components/ui/Form";
+import { MatchRing } from "@/components/ui/MatchRing";
+import { ProgressBar } from "@/components/ui/Feedback";
+import { TagInput } from "@/components/profile/TagInput";
+import { ResumeUpload } from "@/components/profile/ResumeUpload";
+import { initials } from "@/components/layout/Sidebar";
+import { cn } from "@/lib/cn";
+
+type Errors = Partial<Record<keyof Candidate, string>>;
+
+function validate(c: Candidate): Errors {
+  const e: Errors = {};
+  if (!c.fullName.trim()) e.fullName = "Name is required.";
+  if (!/^\S+@\S+\.\S+$/.test(c.email)) e.email = "Enter a valid email address.";
+  if (c.phone && c.phone.replace(/\D/g, "").length < 10) e.phone = "Enter a valid phone number.";
+  if (c.totalExperienceYears < 0 || c.totalExperienceYears > 50) e.totalExperienceYears = "Enter years between 0 and 50.";
+  if (c.expectedSalaryLpa !== null && (c.expectedSalaryLpa < 0 || c.expectedSalaryLpa > 500)) e.expectedSalaryLpa = "Enter a realistic amount in LPA.";
+  return e;
+}
+
+const ROLE_SUGGESTIONS = ["Full-Stack Developer", "Frontend Engineer", "Backend Engineer", "AI Application Developer", "Data Engineer", "QA Engineer", "DevOps Engineer", "Product Designer"];
+
+export default function Profile() {
+  useDocumentTitle("Resume & profile");
+  const { candidate, updateCandidate, notify } = useAppState();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Candidate>(candidate);
+  const [errors, setErrors] = useState<Errors>({});
+  const view = editing ? draft : candidate;
+  const completion = profileCompletion(view);
+
+  const set = <K extends keyof Candidate>(k: K, v: Candidate[K]) => setDraft((d) => ({ ...d, [k]: v }));
+
+  const startEdit = () => {
+    setDraft(candidate);
+    setErrors({});
+    setEditing(true);
+  };
+  const cancel = () => {
+    setEditing(false);
+    setErrors({});
+  };
+  const save = () => {
+    const e = validate(draft);
+    setErrors(e);
+    if (Object.keys(e).length) {
+      notify({ tone: "warning", title: "Please fix the highlighted fields" });
+      return;
+    }
+    updateCandidate(draft);
+    setEditing(false);
+    notify({ tone: "success", title: "Profile saved", description: "Match scores have been recalculated." });
+  };
+
+  const setEducation = (i: number, patch: Partial<Education>) =>
+    set("education", draft.education.map((ed, idx) => (idx === i ? { ...ed, ...patch } : ed)));
+
+  return (
+    <>
+      <PageHeader
+        title="Resume & profile"
+        description="Your profile powers match scores and, in later phases, tailored applications. Keep it accurate — MATRIX never invents experience."
+        actions={
+          editing ? (
+            <>
+              <Button variant="secondary" onClick={cancel}>Cancel</Button>
+              <Button onClick={save} leftIcon={<Check className="size-4" />}>Save changes</Button>
+            </>
+          ) : (
+            <Button onClick={startEdit} leftIcon={<Pencil className="size-4" />}>Edit profile</Button>
+          )
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">
+        <div className="space-y-6">
+          {/* identity */}
+          <Card className="p-5">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+              <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-ink-950 text-xl font-semibold text-white">
+                {initials(view.fullName)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-xl font-semibold tracking-tight text-ink-950">{view.fullName || "Your name"}</h2>
+                <p className="text-[14px] text-ink-500">
+                  {view.currentRole || "Current role"} · {view.totalExperienceYears} yrs experience
+                </p>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-600">
+                  <span className="inline-flex items-center gap-1.5"><Mail className="size-3.5 text-ink-400" />{view.email}</span>
+                  {view.phone && <span className="inline-flex items-center gap-1.5"><Phone className="size-3.5 text-ink-400" />{view.phone}</span>}
+                  <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5 text-ink-400" />{view.currentLocation}</span>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          <Section title="Personal details" description="How employers and MATRIX can reach you.">
+            {editing ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Full name" htmlFor="p-name" error={errors.fullName}>
+                  <Input id="p-name" value={draft.fullName} onChange={(e) => set("fullName", e.target.value)} />
+                </Field>
+                <Field label="Email" htmlFor="p-email" error={errors.email}>
+                  <Input id="p-email" type="email" value={draft.email} onChange={(e) => set("email", e.target.value)} />
+                </Field>
+                <Field label="Phone" htmlFor="p-phone" error={errors.phone}>
+                  <Input id="p-phone" type="tel" value={draft.phone} onChange={(e) => set("phone", e.target.value)} />
+                </Field>
+                <Field label="Current location" htmlFor="p-loc">
+                  <Input id="p-loc" value={draft.currentLocation} onChange={(e) => set("currentLocation", e.target.value)} />
+                </Field>
+              </div>
+            ) : (
+              <Grid
+                items={[
+                  ["Full name", view.fullName],
+                  ["Email", view.email],
+                  ["Phone", view.phone || "—"],
+                  ["Current location", view.currentLocation || "—"],
+                ]}
+              />
+            )}
+          </Section>
+
+          <Section title="Career" description="Used to match experience requirements and salary ranges.">
+            {editing ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Field label="Current role" htmlFor="p-role">
+                  <Input id="p-role" value={draft.currentRole} onChange={(e) => set("currentRole", e.target.value)} />
+                </Field>
+                <Field label="Total experience (years)" htmlFor="p-exp" error={errors.totalExperienceYears}>
+                  <Input id="p-exp" type="number" min={0} max={50} step={0.5} value={draft.totalExperienceYears} onChange={(e) => set("totalExperienceYears", Number(e.target.value))} />
+                </Field>
+                <Field label="Expected salary (LPA)" htmlFor="p-sal" error={errors.expectedSalaryLpa}>
+                  <Input
+                    id="p-sal"
+                    type="number"
+                    min={0}
+                    value={draft.expectedSalaryLpa ?? ""}
+                    onChange={(e) => set("expectedSalaryLpa", e.target.value === "" ? null : Number(e.target.value))}
+                  />
+                </Field>
+              </div>
+            ) : (
+              <Grid
+                items={[
+                  ["Current role", view.currentRole || "—", <Briefcase key="i" className="size-3.5" />],
+                  ["Total experience", `${view.totalExperienceYears} years`],
+                  ["Expected salary", view.expectedSalaryLpa ? `₹${view.expectedSalaryLpa} LPA` : "—", <IndianRupee key="r" className="size-3.5" />],
+                ]}
+              />
+            )}
+          </Section>
+
+          <Section title="Job preferences" description="Where and what you want to work on next.">
+            <div className="space-y-5">
+              <Field label="Preferred job locations">
+                <div className="flex flex-wrap gap-1.5">
+                  {LOCATION_OPTIONS.map((l) =>
+                    editing ? (
+                      <Chip
+                        key={l}
+                        active={draft.preferredLocations.includes(l)}
+                        onClick={() =>
+                          set(
+                            "preferredLocations",
+                            draft.preferredLocations.includes(l) ? draft.preferredLocations.filter((x) => x !== l) : [...draft.preferredLocations, l],
+                          )
+                        }
+                      >
+                        {l}
+                      </Chip>
+                    ) : view.preferredLocations.includes(l) ? (
+                      <Tag key={l}>{l}</Tag>
+                    ) : null,
+                  )}
+                  {!editing && !view.preferredLocations.length && <Empty>No locations selected</Empty>}
+                </div>
+              </Field>
+              <Field label="Preferred roles" htmlFor="p-roles">
+                {editing ? (
+                  <TagInput id="p-roles" values={draft.preferredRoles} onChange={(v) => set("preferredRoles", v)} suggestions={ROLE_SUGGESTIONS} placeholder="e.g. Frontend Engineer" />
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {view.preferredRoles.length ? view.preferredRoles.map((r) => <Tag key={r}>{r}</Tag>) : <Empty>No roles added</Empty>}
+                  </div>
+                )}
+              </Field>
+            </div>
+          </Section>
+
+          <Section title="Skills" description={`${view.skills.length} skills · these drive your match scores`}>
+            {editing ? (
+              <TagInput values={draft.skills} onChange={(v) => set("skills", v)} suggestions={SKILL_SUGGESTIONS} placeholder="Add a skill" />
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {view.skills.length ? view.skills.map((s) => <Tag key={s}>{s}</Tag>) : <Empty>No skills added</Empty>}
+              </div>
+            )}
+          </Section>
+
+          <Section
+            title="Education"
+            action={
+              editing && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<Plus className="size-3.5" />}
+                  onClick={() => set("education", [...draft.education, { degree: "", institution: "", year: "" }])}
+                >
+                  Add
+                </Button>
+              )
+            }
+          >
+            {editing ? (
+              <div className="space-y-4">
+                {draft.education.map((ed, i) => (
+                  <div key={i} className="grid gap-3 rounded-lg border border-ink-200 bg-ink-50/50 p-3 sm:grid-cols-[1.3fr_1.3fr_90px_auto]">
+                    <Input aria-label="Degree" placeholder="Degree" value={ed.degree} onChange={(e) => setEducation(i, { degree: e.target.value })} />
+                    <Input aria-label="Institution" placeholder="Institution" value={ed.institution} onChange={(e) => setEducation(i, { institution: e.target.value })} />
+                    <Input aria-label="Year" placeholder="Year" value={ed.year} onChange={(e) => setEducation(i, { year: e.target.value })} />
+                    <Button variant="ghost" aria-label="Remove education" onClick={() => set("education", draft.education.filter((_, idx) => idx !== i))}>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                ))}
+                {!draft.education.length && <Empty>No education added yet.</Empty>}
+              </div>
+            ) : view.education.length ? (
+              <ul className="space-y-3">
+                {view.education.map((ed, i) => (
+                  <li key={i} className="flex gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-ink-50 text-ink-500 ring-1 ring-ink-200">
+                      <GraduationCap className="size-4" />
+                    </span>
+                    <div>
+                      <p className="text-[14px] font-medium text-ink-900">{ed.degree || "Degree"}</p>
+                      <p className="text-[13px] text-ink-500">
+                        {ed.institution} {ed.year && `· ${ed.year}`}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Empty>No education added yet.</Empty>
+            )}
+          </Section>
+
+          {editing && (
+            <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-xl border border-ink-200 bg-white/95 p-3 shadow-float backdrop-blur">
+              <p className="pl-2 text-[13px] text-ink-600">You have unsaved changes</p>
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={cancel}>Cancel</Button>
+                <Button onClick={save}>Save changes</Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* right rail */}
+        <aside className="space-y-6 xl:sticky xl:top-24 xl:self-start">
+          <Card className="p-5">
+            <div className="flex items-center gap-4">
+              <MatchRing score={completion.percent} size={60} />
+              <div>
+                <p className="text-[15px] font-semibold text-ink-950">Profile completion</p>
+                <p className="text-[12.5px] text-ink-500">
+                  {completion.missing.length ? `${completion.missing.length} items left` : "All set"}
+                </p>
+              </div>
+            </div>
+            <ProgressBar value={completion.percent} className="mt-4" />
+            {completion.missing.length > 0 && (
+              <ul className="mt-4 space-y-1.5">
+                {completion.missing.map((m) => (
+                  <li key={m} className="flex items-center gap-2 text-[13px] text-ink-600">
+                    <CircleDashed className="size-3.5 text-amber-500" /> {m}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader title="Resume" description="Upload the resume MATRIX should work from" />
+            <div className="p-5 pt-4">
+              <ResumeUpload
+                resume={candidate.resume}
+                onChange={(r) => {
+                  updateCandidate({ resume: r });
+                  if (editing) setDraft((d) => ({ ...d, resume: r }));
+                  notify(r ? { tone: "success", title: "Resume added", description: r.name } : { title: "Resume removed" });
+                }}
+              />
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader title="Resume preview" description="Placeholder — parsing arrives in a later phase" />
+            <div className="p-5 pt-4">
+              <ResumePreview candidate={view} />
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function ResumePreview({ candidate }: { candidate: Candidate }) {
+  if (!candidate.resume) {
+    return <p className="rounded-lg border border-dashed border-ink-200 bg-ink-50/50 px-4 py-8 text-center text-[13px] text-ink-500">Upload a resume to see a preview.</p>;
+  }
+  return (
+    <div className="relative aspect-[1/1.3] overflow-hidden rounded-lg border border-ink-200 bg-white p-5 shadow-card">
+      <p className="text-[13px] font-semibold text-ink-950">{candidate.fullName}</p>
+      <p className="text-[10px] text-ink-500">{candidate.currentRole} · {candidate.currentLocation}</p>
+      <div className="mt-3 h-px bg-ink-200" />
+      <p className="mt-3 font-mono text-[8.5px] tracking-widest text-ink-400 uppercase">Skills</p>
+      <p className="mt-1 text-[10px] leading-relaxed text-ink-600">{candidate.skills.join(" · ")}</p>
+      <p className="mt-3 font-mono text-[8.5px] tracking-widest text-ink-400 uppercase">Experience</p>
+      <div className="mt-1.5 space-y-1.5">
+        {[92, 80, 86, 64, 74, 58].map((w, i) => (
+          <div key={i} className="h-1.5 rounded-full bg-ink-100" style={{ width: `${w}%` }} />
+        ))}
+      </div>
+      <p className="mt-3 font-mono text-[8.5px] tracking-widest text-ink-400 uppercase">Education</p>
+      {candidate.education.map((e, i) => (
+        <p key={i} className="mt-1 text-[10px] text-ink-600">{e.degree}, {e.institution}</p>
+      ))}
+      <div className="absolute inset-x-0 bottom-0 flex h-20 items-end justify-center bg-gradient-to-t from-white via-white/90 to-transparent pb-3">
+        <span className="rounded-md bg-ink-950 px-2 py-1 font-mono text-[10px] text-white">{candidate.resume.name}</span>
+      </div>
+    </div>
+  );
+}
+
+function Section({ title, description, action, children }: { title: string; description?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <Card>
+      <CardHeader title={title} description={description} action={action} />
+      <div className="p-5 pt-4">{children}</div>
+    </Card>
+  );
+}
+
+function Grid({ items }: { items: Array<[string, string, React.ReactNode?]> }) {
+  return (
+    <dl className={cn("grid gap-4", items.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-[12px] text-ink-500">{label}</dt>
+          <dd className="mt-0.5 text-[14px] font-medium break-words text-ink-900">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Tag({ children }: { children: React.ReactNode }) {
+  return <span className="rounded-md bg-ink-50 px-2.5 py-1 text-[13px] text-ink-700 ring-1 ring-ink-200 ring-inset">{children}</span>;
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="text-[13px] text-ink-400">{children}</p>;
+}

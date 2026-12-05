@@ -1,0 +1,287 @@
+import { Link, useNavigate, useParams } from "react-router";
+import {
+  ArrowLeft,
+  Bookmark,
+  BookmarkCheck,
+  Briefcase,
+  Building2,
+  Check,
+  Clock,
+  ExternalLink,
+  FileSearch,
+  IndianRupee,
+  Info,
+  MapPin,
+  Minus,
+  Sparkles,
+} from "lucide-react";
+import { useCatalog } from "@/hooks/useCatalog";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { useAppState } from "@/store/AppState";
+import { usePrepareApplication } from "@/components/jobs/usePrepareApplication";
+import { JobCard } from "@/components/jobs/JobCard";
+import { Card, CardHeader } from "@/components/ui/Card";
+import { CompanyLogo } from "@/components/ui/CompanyLogo";
+import { Badge, DemoBadge } from "@/components/ui/Badge";
+import { MatchRing } from "@/components/ui/MatchRing";
+import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/Button";
+import { EmptyState, ErrorState, Notice, Skeleton } from "@/components/ui/Feedback";
+import { StatusBadge } from "@/components/applications/StatusBadge";
+import { formatExperience, formatSalary, hostname } from "@/lib/format";
+import { formatDateTime, formatRelative } from "@/lib/date";
+import { cn } from "@/lib/cn";
+
+export default function JobDetail() {
+  const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const { catalog, loading, error, reload } = useCatalog();
+  const { savedJobIds, toggleSaved, applicationForJob } = useAppState();
+  const prepare = usePrepareApplication();
+
+  const job = catalog?.jobMap.get(id);
+  useDocumentTitle(job?.title ?? "Job");
+
+  if (error) return <ErrorState error={error} onRetry={reload} />;
+  if (loading || !catalog) return <DetailSkeleton />;
+  if (!job)
+    return (
+      <EmptyState
+        icon={<FileSearch className="size-5" />}
+        title="This job could not be found"
+        description="It may have been removed from the demo dataset."
+        action={<ButtonLink to="/jobs">Back to Discover Jobs</ButtonLink>}
+      />
+    );
+
+  const company = catalog.companyMap.get(job.companyId)!;
+  const match = catalog.matches.get(job.id)!;
+  const app = applicationForJob(job.id);
+  const saved = savedJobIds.includes(job.id);
+  const similar = catalog.jobs
+    .filter((j) => j.id !== job.id && j.status === "open" && (j.category === job.category || j.companyId === job.companyId))
+    .sort((a, b) => (catalog.matches.get(b.id)?.score ?? 0) - (catalog.matches.get(a.id)?.score ?? 0))
+    .slice(0, 2);
+
+  return (
+    <div className="animate-fade-up">
+      <button onClick={() => navigate(-1)} className="mb-5 inline-flex items-center gap-1.5 text-[13px] text-ink-500 hover:text-ink-900">
+        <ArrowLeft className="size-4" /> Back
+      </button>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
+        <div className="space-y-6">
+          <Card className="overflow-hidden">
+            <div className="relative border-b border-ink-100 bg-ink-50/60 p-6">
+              <div className="absolute inset-0 bg-dots opacity-40" />
+              <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
+                <CompanyLogo company={company} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link to={`/companies/${company.id}`} className="text-[14px] font-medium text-ink-600 hover:text-ink-950">
+                      {company.name}
+                    </Link>
+                    <DemoBadge />
+                    {job.status === "closed" && <Badge>Closed</Badge>}
+                  </div>
+                  <h1 className="mt-1 text-2xl font-semibold tracking-[-0.025em] text-ink-950 sm:text-[28px]">{job.title}</h1>
+                  <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13.5px] text-ink-600">
+                    <span className="inline-flex items-center gap-1.5"><MapPin className="size-4 text-ink-400" />{job.location}</span>
+                    <span className="inline-flex items-center gap-1.5"><Building2 className="size-4 text-ink-400" />{job.workMode} · {job.type}</span>
+                    <span className="inline-flex items-center gap-1.5"><Briefcase className="size-4 text-ink-400" />{formatExperience(job.experience)}</span>
+                    <span className="inline-flex items-center gap-1.5"><IndianRupee className="size-4 text-ink-400" />{formatSalary(job.salary)}</span>
+                    <span className="inline-flex items-center gap-1.5"><Clock className="size-4 text-ink-400" />Posted {formatRelative(job.postedAt)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-7 p-6">
+              <Notice icon={<Info className="size-4" />}>
+                This is a <strong className="font-semibold">simulated listing</strong> for the Phase 1 demo. Check{" "}
+                <a href={job.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
+                  {company.name}'s official career page
+                </a>{" "}
+                for real openings.
+              </Notice>
+
+              <section>
+                <h2 className="text-[15px] font-semibold text-ink-950">About the role</h2>
+                <p className="mt-2 text-[14.5px] leading-relaxed text-ink-600">{job.summary}</p>
+              </section>
+
+              <section>
+                <h2 className="text-[15px] font-semibold text-ink-950">What you'll do</h2>
+                <ul className="mt-3 space-y-2">
+                  {job.responsibilities.map((r) => (
+                    <li key={r} className="flex gap-2.5 text-[14.5px] text-ink-600">
+                      <span className="mt-2 size-1.5 shrink-0 rounded-full bg-ink-300" />
+                      {r}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <section>
+                <h2 className="text-[15px] font-semibold text-ink-950">Required skills</h2>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {job.skills.map((s) => {
+                    const hit = match.matchedSkills.includes(s);
+                    return (
+                      <span
+                        key={s}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[13px]",
+                          hit ? "bg-signal-50 text-signal-800 ring-1 ring-signal-200 ring-inset" : "bg-ink-50 text-ink-600 ring-1 ring-ink-200 ring-inset",
+                        )}
+                      >
+                        {hit ? <Check className="size-3.5" /> : <Minus className="size-3.5 text-ink-400" />}
+                        {s}
+                      </span>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          </Card>
+
+          {similar.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-[15px] font-semibold text-ink-950">Similar roles</h2>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {similar.map((j) => (
+                  <JobCard key={j.id} job={j} company={catalog.companyMap.get(j.companyId)!} match={catalog.matches.get(j.id)} variant="compact" />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* sidebar */}
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <Card className="p-5">
+            <div className="flex items-center gap-4">
+              <MatchRing score={match.score} size={64} />
+              <div>
+                <p className="text-[15px] font-semibold text-ink-950">Profile match</p>
+                <p className="text-[12.5px] text-ink-500">Based on your skills, experience and preferences</p>
+              </div>
+            </div>
+            <dl className="mt-4 space-y-2 border-t border-ink-100 pt-4 text-[13px]">
+              <Row label="Skills matched" value={`${match.matchedSkills.length} of ${job.skills.length}`} ok={match.matchedSkills.length / job.skills.length >= 0.6} />
+              <Row
+                label="Experience"
+                value={match.experienceFit === "within" ? "Within range" : match.experienceFit === "under" ? "Below range" : "Above range"}
+                ok={match.experienceFit === "within"}
+              />
+              <Row label="Location" value={match.locationFit ? "Matches preferences" : "Outside preferences"} ok={match.locationFit} />
+            </dl>
+            {match.missingSkills.length > 0 && (
+              <p className="mt-3 text-[12.5px] text-ink-500">
+                Gaps: <span className="text-ink-700">{match.missingSkills.join(", ")}</span>
+              </p>
+            )}
+
+            <div className="mt-5 space-y-2">
+              {app ? (
+                <>
+                  <div className="flex items-center justify-between rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 text-[13px]">
+                    <span className="text-ink-600">In your tracker</span>
+                    <StatusBadge status={app.status} />
+                  </div>
+                  <ButtonLink to={`/applications?focus=${app.id}`} className="w-full">
+                    Open application
+                  </ButtonLink>
+                </>
+              ) : (
+                <Button className="w-full" disabled={job.status === "closed"} onClick={() => prepare(job)} leftIcon={<Sparkles className="size-4" />}>
+                  Prepare application
+                </Button>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="secondary" onClick={() => toggleSaved(job.id)} leftIcon={saved ? <BookmarkCheck className="size-4 text-signal-600" /> : <Bookmark className="size-4" />}>
+                  {saved ? "Saved" : "Save"}
+                </Button>
+                <ButtonAnchor href={job.sourceUrl} rightIcon={<ExternalLink className="size-3.5" />}>
+                  Career page
+                </ButtonAnchor>
+              </div>
+            </div>
+            <p className="mt-3 text-[11.5px] leading-relaxed text-ink-500">
+              Preparing creates a private workspace in My Applications. MATRIX never submits an application in this phase.
+            </p>
+          </Card>
+
+          <Card>
+            <CardHeader title="Source & freshness" />
+            <dl className="space-y-2.5 px-5 pt-3 pb-5 text-[13px]">
+              <Meta label="Source">
+                <a href={job.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-ink-900 hover:underline">
+                  {hostname(job.sourceUrl)} <ExternalLink className="size-3" />
+                </a>
+              </Meta>
+              <Meta label="Posted">{formatDateTime(job.postedAt)}</Meta>
+              <Meta label="First discovered">{formatDateTime(job.firstDiscoveredAt)}</Meta>
+              <Meta label="Last checked">{formatRelative(job.lastCheckedAt)}</Meta>
+              <Meta label="Status">{job.status === "open" ? "Open" : "Closed"}</Meta>
+              <Meta label="Verification">
+                <span className="font-medium text-amber-700">Demo — not verified live</span>
+              </Meta>
+            </dl>
+          </Card>
+
+          <Card className="p-5">
+            <div className="flex items-center gap-3">
+              <CompanyLogo company={company} size="sm" />
+              <div className="min-w-0">
+                <p className="truncate text-[14px] font-semibold text-ink-950">{company.name}</p>
+                <p className="text-[12px] text-ink-500">{company.industry} · Vadodara {company.presence.toLowerCase()}</p>
+              </div>
+            </div>
+            <p className="mt-3 line-clamp-3 text-[13px] leading-relaxed text-ink-600">{company.description}</p>
+            <ButtonLink to={`/companies/${company.id}`} variant="secondary" size="sm" className="mt-4 w-full">
+              View company profile
+            </ButtonLink>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value, ok }: { label: string; value: string; ok: boolean }) {
+  return (
+    <div className="flex items-center justify-between">
+      <dt className="text-ink-500">{label}</dt>
+      <dd className={cn("inline-flex items-center gap-1 font-medium", ok ? "text-signal-700" : "text-amber-700")}>
+        {ok ? <Check className="size-3.5" /> : <Minus className="size-3.5" />}
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+function Meta({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <dt className="text-ink-500">{label}</dt>
+      <dd className="text-right text-ink-800">{children}</dd>
+    </div>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
+      <div className="space-y-4 rounded-xl border border-ink-200 bg-white p-6">
+        <Skeleton className="size-14 rounded-xl" />
+        <Skeleton className="h-7 w-2/3" />
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="mt-6 h-24 w-full" />
+      </div>
+      <div className="space-y-4">
+        <Skeleton className="h-64 w-full rounded-xl" />
+        <Skeleton className="h-48 w-full rounded-xl" />
+      </div>
+    </div>
+  );
+}

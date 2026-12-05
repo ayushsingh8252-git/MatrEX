@@ -1,0 +1,214 @@
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
+import { Info, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { useCatalog } from "@/hooks/useCatalog";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { PageHeader } from "@/components/layout/AppLayout";
+import { JobCard, JobCardSkeleton } from "@/components/jobs/JobCard";
+import { JobFiltersPanel } from "@/components/jobs/JobFiltersPanel";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/Form";
+import { EmptyState, ErrorState, Notice } from "@/components/ui/Feedback";
+import { Search } from "lucide-react";
+import {
+  DEFAULT_FILTERS,
+  SORT_OPTIONS,
+  applyFilters,
+  countActive,
+  jobLocationKey,
+  sortJobs,
+  topSkills,
+  type JobFilters,
+  type SortKey,
+} from "@/lib/jobFilters";
+import { pluralize } from "@/lib/format";
+
+export default function Jobs() {
+  useDocumentTitle("Discover jobs");
+  const { catalog, loading, error, reload } = useCatalog();
+  const [params, setParams] = useSearchParams();
+  const [filters, setFilters] = useState<JobFilters>(() => ({
+    ...DEFAULT_FILTERS,
+    q: params.get("q") ?? "",
+    companyId: params.get("company") ?? "",
+  }));
+  const [sort, setSort] = useState<SortKey>((params.get("sort") as SortKey) || "latest");
+  const [drawer, setDrawer] = useState(false);
+
+  // keep URL in sync with search / company / sort so results are shareable
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (filters.q) next.set("q", filters.q);
+    if (filters.companyId) next.set("company", filters.companyId);
+    if (sort !== "latest") next.set("sort", sort);
+    setParams(next, { replace: true });
+  }, [filters.q, filters.companyId, sort, setParams]);
+
+  // react to topbar searches while already on this page
+  const urlQ = params.get("q") ?? "";
+  useEffect(() => {
+    setFilters((f) => (f.q === urlQ ? f : { ...f, q: urlQ }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlQ]);
+
+  const patch = (p: Partial<JobFilters>) => setFilters((f) => ({ ...f, ...p }));
+  const clearAll = () => setFilters({ ...DEFAULT_FILTERS, q: filters.q });
+
+  const derived = useMemo(() => {
+    if (!catalog) return null;
+    const results = sortJobs(applyFilters(catalog.jobs, filters, catalog.companyMap), sort, catalog.matches);
+    const locations = [...new Set(catalog.jobs.map(jobLocationKey))].filter((l) => l !== "Remote").sort();
+    return { results, skills: topSkills(catalog.jobs, 30), locations };
+  }, [catalog, filters, sort]);
+
+  const active = countActive(filters);
+  const activeChips = useMemo(() => chipsFor(filters, catalog?.companyMap), [filters, catalog]);
+
+  return (
+    <>
+      <PageHeader
+        title="Discover jobs"
+        description="Openings from official career pages of Vadodara companies, scored against your profile."
+      />
+
+      <Notice className="mb-5" icon={<Info className="size-4" />}>
+        All listings on this page are <strong className="font-semibold">simulated demo records</strong> — not verified live
+        vacancies. Each card's source link points to the company's real, verified career page.
+      </Notice>
+
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex-1">
+          <Input
+            icon={<Search className="size-4" />}
+            value={filters.q}
+            onChange={(e) => patch({ q: e.target.value })}
+            placeholder="Search by job title, company, skill or keyword"
+            aria-label="Search jobs"
+          />
+        </div>
+        <div className="flex gap-2">
+          <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort jobs" className="sm:w-56">
+            {SORT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
+          <Button variant="secondary" className="lg:hidden" onClick={() => setDrawer(true)} leftIcon={<SlidersHorizontal className="size-4" />}>
+            Filters{active ? ` · ${active}` : ""}
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[264px_1fr]">
+        <aside className="hidden lg:block">
+          <div className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto pr-1 pb-4 scrollbar-thin">
+            <div className="mb-4 flex items-center justify-between">
+              <p className="text-[13px] font-semibold text-ink-900">Filters</p>
+              {active > 0 && (
+                <button onClick={clearAll} className="text-[12.5px] font-medium text-ink-500 hover:text-ink-900">
+                  Clear all
+                </button>
+              )}
+            </div>
+            {catalog && derived && (
+              <JobFiltersPanel filters={filters} onChange={patch} companies={catalog.companies} skills={derived.skills} locations={derived.locations} />
+            )}
+          </div>
+        </aside>
+
+        <section aria-live="polite">
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <p className="mr-1 text-[13.5px] text-ink-600">
+              {derived ? (
+                <>
+                  <span className="font-semibold text-ink-950 tabular-nums">{derived.results.length}</span>{" "}
+                  {derived.results.length === 1 ? "opening" : "openings"}
+                </>
+              ) : (
+                "Loading openings…"
+              )}
+            </p>
+            {activeChips.map((c) => (
+              <button
+                key={c.key}
+                onClick={() => patch(c.clear)}
+                className="inline-flex items-center gap-1 rounded-md border border-ink-200 bg-white px-2 py-0.5 text-[12px] text-ink-700 hover:border-ink-300"
+              >
+                {c.label}
+                <X className="size-3 text-ink-400" />
+              </button>
+            ))}
+          </div>
+
+          {error ? (
+            <ErrorState error={error} onRetry={reload} />
+          ) : loading || !catalog || !derived ? (
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <JobCardSkeleton key={i} />
+              ))}
+            </div>
+          ) : derived.results.length === 0 ? (
+            <EmptyState
+              icon={<SearchX className="size-5" />}
+              title="No openings match these filters"
+              description="Try removing a filter or broadening your search. New openings are added as company career pages are checked."
+              action={
+                <Button variant="secondary" onClick={() => setFilters(DEFAULT_FILTERS)}>
+                  Reset search & filters
+                </Button>
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              {derived.results.map((j) => (
+                <JobCard key={j.id} job={j} company={catalog.companyMap.get(j.companyId)!} match={catalog.matches.get(j.id)} />
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {drawer && catalog && derived && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Filters">
+          <div className="absolute inset-0 bg-ink-950/40" onClick={() => setDrawer(false)} />
+          <div className="absolute inset-y-0 right-0 flex w-[min(360px,100vw)] flex-col bg-paper shadow-float animate-fade-up">
+            <div className="flex items-center justify-between border-b border-ink-200 px-5 py-4">
+              <p className="font-semibold text-ink-950">Filters</p>
+              <button onClick={() => setDrawer(false)} className="rounded-md p-1 text-ink-500 hover:bg-ink-100" aria-label="Close filters">
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-5 py-5">
+              <JobFiltersPanel filters={filters} onChange={patch} companies={catalog.companies} skills={derived.skills} locations={derived.locations} />
+            </div>
+            <div className="flex gap-2 border-t border-ink-200 px-5 py-4">
+              <Button variant="secondary" className="flex-1" onClick={clearAll}>
+                Clear
+              </Button>
+              <Button className="flex-1" onClick={() => setDrawer(false)}>
+                Show {pluralize(derived.results.length, "result")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function chipsFor(f: JobFilters, companies?: Map<string, { name: string }>) {
+  const chips: Array<{ key: string; label: string; clear: Partial<JobFilters> }> = [];
+  f.locations.forEach((l) => chips.push({ key: `l-${l}`, label: l, clear: { locations: f.locations.filter((x) => x !== l) } }));
+  f.workModes.forEach((m) => chips.push({ key: `m-${m}`, label: m, clear: { workModes: f.workModes.filter((x) => x !== m) } }));
+  if (f.experience !== "any") chips.push({ key: "exp", label: `Exp: ${f.experience}`, clear: { experience: "any" } });
+  f.types.forEach((t) => chips.push({ key: `t-${t}`, label: t, clear: { types: f.types.filter((x) => x !== t) } }));
+  f.categories.forEach((c) => chips.push({ key: `c-${c}`, label: c, clear: { categories: f.categories.filter((x) => x !== c) } }));
+  f.skills.forEach((s) => chips.push({ key: `s-${s}`, label: s, clear: { skills: f.skills.filter((x) => x !== s) } }));
+  if (f.minSalary) chips.push({ key: "sal", label: `₹${f.minSalary}+ LPA`, clear: { minSalary: 0 } });
+  if (f.companyId) chips.push({ key: "co", label: companies?.get(f.companyId)?.name ?? "Company", clear: { companyId: "" } });
+  if (f.datePosted !== "any") chips.push({ key: "date", label: `≤ ${f.datePosted}d old`, clear: { datePosted: "any" } });
+  if (f.includeClosed) chips.push({ key: "closed", label: "Incl. closed", clear: { includeClosed: false } });
+  return chips;
+}

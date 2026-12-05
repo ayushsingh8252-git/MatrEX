@@ -1,0 +1,151 @@
+import { useMemo, useState } from "react";
+import { BadgeCheck, Building2, Info, MapPin, Search, SearchX } from "lucide-react";
+import type { Industry } from "@/types";
+import { useCatalog } from "@/hooks/useCatalog";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { PageHeader } from "@/components/layout/AppLayout";
+import { CompanyCard, CompanyCardSkeleton } from "@/components/companies/CompanyCard";
+import { Chip, Input, Select } from "@/components/ui/Form";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, ErrorState, Notice } from "@/components/ui/Feedback";
+import { formatDate } from "@/lib/date";
+import { VERIFIED_ON } from "@/data/companies";
+
+type SortKey = "name" | "roles";
+type CareerFilter = "all" | "verified" | "not_verified";
+
+export default function Companies() {
+  useDocumentTitle("Companies");
+  const { catalog, loading, error, reload } = useCatalog();
+  const [q, setQ] = useState("");
+  const [industry, setIndustry] = useState<Industry | "all">("all");
+  const [career, setCareer] = useState<CareerFilter>("all");
+  const [hqOnly, setHqOnly] = useState(false);
+  const [sort, setSort] = useState<SortKey>("name");
+
+  const industries = useMemo(() => {
+    if (!catalog) return [];
+    const counts = new Map<Industry, number>();
+    catalog.companies.forEach((c) => counts.set(c.industry, (counts.get(c.industry) ?? 0) + 1));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [catalog]);
+
+  const results = useMemo(() => {
+    if (!catalog) return [];
+    const term = q.trim().toLowerCase();
+    const openRoles = (id: string) => catalog.jobsByCompany.get(id)?.filter((j) => j.status === "open").length ?? 0;
+    return catalog.companies
+      .filter((c) => {
+        if (term && ![c.name, c.industry, c.description, ...c.tags].join(" ").toLowerCase().includes(term)) return false;
+        if (industry !== "all" && c.industry !== industry) return false;
+        if (career !== "all" && c.careerPageStatus !== career) return false;
+        if (hqOnly && c.presence !== "Headquarters") return false;
+        return true;
+      })
+      .map((c) => ({ company: c, roles: openRoles(c.id) }))
+      .sort((a, b) => (sort === "roles" ? b.roles - a.roles : a.company.name.localeCompare(b.company.name)));
+  }, [catalog, q, industry, career, hqOnly, sort]);
+
+  const stats = catalog && {
+    total: catalog.companies.length,
+    verified: catalog.companies.filter((c) => c.careerPageStatus === "verified").length,
+    hq: catalog.companies.filter((c) => c.presence === "Headquarters").length,
+    industries: industries.length,
+  };
+
+  const reset = () => {
+    setQ("");
+    setIndustry("all");
+    setCareer("all");
+    setHqOnly(false);
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Company directory"
+        description="Technology companies with a researched presence in Vadodara — each linked to its official website and career page."
+      />
+
+      <div className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-ink-200 bg-ink-200 md:grid-cols-4">
+        {[
+          { label: "Companies", value: stats?.total, icon: Building2 },
+          { label: "Verified career pages", value: stats?.verified, icon: BadgeCheck },
+          { label: "Headquartered in Vadodara", value: stats?.hq, icon: MapPin },
+          { label: "Industries", value: stats?.industries, icon: Info },
+        ].map(({ label, value, icon: Icon }) => (
+          <div key={label} className="bg-white px-5 py-4">
+            <p className="inline-flex items-center gap-1.5 text-[12.5px] text-ink-500">
+              <Icon className="size-3.5" /> {label}
+            </p>
+            <p className="mt-1 text-2xl font-semibold tracking-tight text-ink-950 tabular-nums">{value ?? "—"}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-col gap-3 md:flex-row">
+        <div className="flex-1">
+          <Input icon={<Search className="size-4" />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search companies, technologies, industries" aria-label="Search companies" />
+        </div>
+        <div className="grid grid-cols-2 gap-2 md:flex">
+          <Select value={career} onChange={(e) => setCareer(e.target.value as CareerFilter)} aria-label="Career page status" className="md:w-52">
+            <option value="all">All career pages</option>
+            <option value="verified">Career page verified</option>
+            <option value="not_verified">Career page not verified</option>
+          </Select>
+          <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort companies" className="md:w-44">
+            <option value="name">Sort: A → Z</option>
+            <option value="roles">Sort: Most roles</option>
+          </Select>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <Chip active={industry === "all"} onClick={() => setIndustry("all")}>
+          All industries
+        </Chip>
+        {industries.map(([name, count]) => (
+          <Chip key={name} active={industry === name} onClick={() => setIndustry(industry === name ? "all" : name)}>
+            {name} <span className="opacity-60 tabular-nums">{count}</span>
+          </Chip>
+        ))}
+        <span className="mx-1 hidden h-5 w-px bg-ink-200 sm:block" />
+        <Chip active={hqOnly} onClick={() => setHqOnly((v) => !v)}>
+          <MapPin className="size-3" /> HQ in Vadodara
+        </Chip>
+      </div>
+
+      <div className="mt-6">
+        {error ? (
+          <ErrorState error={error} onRetry={reload} />
+        ) : loading || !catalog ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <CompanyCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : results.length === 0 ? (
+          <EmptyState
+            icon={<SearchX className="size-5" />}
+            title="No companies match"
+            description="Try a different search term or clear the filters."
+            action={<Button variant="secondary" onClick={reset}>Clear filters</Button>}
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {results.map(({ company, roles }) => (
+              <CompanyCard key={company.id} company={company} openRoles={roles} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Notice tone="ink" className="mt-8" icon={<Info className="size-4" />}>
+        <strong className="font-semibold text-ink-900">How this directory was verified.</strong> Researched on{" "}
+        {formatDate(VERIFIED_ON)} from each company's official website. A career page is marked verified only when it is
+        linked from the official site and loaded during research; otherwise it is left blank and labelled “not verified”.
+        Vadodara presence comes from official contact pages, office lists or job locations. Role counts are demo data.
+      </Notice>
+    </>
+  );
+}

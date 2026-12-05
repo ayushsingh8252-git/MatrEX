@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router";
+import { Bell, Briefcase, Building2, Menu, Search, Send, UserRound } from "lucide-react";
+import type { Activity } from "@/types";
+import { api } from "@/services/api";
+import { useAsync } from "@/hooks/useAsync";
+import { formatRelative } from "@/lib/date";
+import { cn } from "@/lib/cn";
+import { useAppState } from "@/store/AppState";
+import { initials } from "./Sidebar";
+
+const ICONS: Record<Activity["kind"], typeof Bell> = {
+  job_discovered: Briefcase,
+  application: Send,
+  profile_updated: UserRound,
+  company_checked: Building2,
+};
+
+export function Topbar({ onMenu }: { onMenu: () => void }) {
+  const navigate = useNavigate();
+  const { candidate } = useAppState();
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [readAt, setReadAt] = useState<number>(() => Number(localStorage.getItem("matrix.notif.readAt") ?? 0));
+  const { data: activities = [] } = useAsync(api.listActivities, []);
+  const ref = useRef<HTMLDivElement>(null);
+  const unread = activities.filter((a) => new Date(a.at).getTime() > readAt).length;
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    navigate(q.trim() ? `/jobs?q=${encodeURIComponent(q.trim())}` : "/jobs");
+  };
+
+  const markRead = () => {
+    const now = Date.now();
+    setReadAt(now);
+    localStorage.setItem("matrix.notif.readAt", String(now));
+  };
+
+  return (
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-200/80 bg-paper/85 px-4 backdrop-blur-xl sm:px-6">
+      <button onClick={onMenu} className="rounded-md p-2 text-ink-600 hover:bg-ink-100 lg:hidden" aria-label="Open navigation">
+        <Menu className="size-5" />
+      </button>
+
+      <form onSubmit={submit} className="relative max-w-md flex-1" role="search">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-400" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search roles, companies, skills…"
+          aria-label="Search jobs"
+          className="h-9 w-full rounded-lg border border-ink-200 bg-white pr-3 pl-9 text-[13.5px] placeholder:text-ink-400 focus:border-ink-400 focus:ring-4 focus:ring-ink-100 focus:outline-none"
+        />
+      </form>
+
+      <div className="ml-auto flex items-center gap-1.5">
+        <span className="hidden items-center gap-1.5 rounded-md border border-dashed border-amber-300 bg-amber-50 px-2 py-1 font-mono text-[10.5px] font-medium tracking-wide text-amber-800 uppercase sm:inline-flex">
+          Demo mode
+        </span>
+
+        <div ref={ref} className="relative">
+          <button
+            onClick={() => setOpen((o) => !o)}
+            className="relative rounded-lg p-2 text-ink-600 hover:bg-ink-100 hover:text-ink-950"
+            aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}
+            aria-expanded={open}
+          >
+            <Bell className="size-[18px]" />
+            {unread > 0 && (
+              <span className="absolute top-1 right-1 grid min-w-4 place-items-center rounded-full bg-signal-500 px-1 text-[9.5px] font-bold text-ink-950">
+                {unread}
+              </span>
+            )}
+          </button>
+          {open && (
+            <div className="absolute right-0 mt-2 w-[min(360px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-ink-200 bg-white shadow-float animate-fade-up">
+              <div className="flex items-center justify-between border-b border-ink-100 px-4 py-3">
+                <p className="text-sm font-semibold text-ink-950">Notifications</p>
+                <button onClick={markRead} className="text-[12px] font-medium text-ink-500 hover:text-ink-900" disabled={!unread}>
+                  Mark all read
+                </button>
+              </div>
+              <ul className="max-h-80 overflow-y-auto scrollbar-thin">
+                {activities.map((a) => {
+                  const Icon = ICONS[a.kind];
+                  const fresh = new Date(a.at).getTime() > readAt;
+                  const to = a.jobId ? `/jobs/${a.jobId}` : a.companyId ? `/companies/${a.companyId}` : "/profile";
+                  return (
+                    <li key={a.id}>
+                      <Link
+                        to={to}
+                        onClick={() => setOpen(false)}
+                        className={cn("flex gap-3 px-4 py-3 transition hover:bg-ink-50", fresh && "bg-signal-50/40")}
+                      >
+                        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md border border-ink-200 bg-white text-ink-500">
+                          <Icon className="size-3.5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-medium text-ink-900">{a.title}</span>
+                          <span className="block truncate text-[12.5px] text-ink-500">{a.description}</span>
+                        </span>
+                        <span className="shrink-0 text-[11px] text-ink-400">{formatRelative(a.at)}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        <Link
+          to="/profile"
+          className="ml-1 grid size-8 place-items-center rounded-full bg-ink-950 text-[11px] font-semibold text-white ring-2 ring-white transition hover:ring-signal-300"
+          aria-label="Your profile"
+        >
+          {initials(candidate.fullName)}
+        </Link>
+      </div>
+    </header>
+  );
+}
