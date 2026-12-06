@@ -322,42 +322,93 @@ export default function Profile() {
             </div>
           </Card>
 
-          <Card>
-            <CardHeader title="Resume preview" description="Placeholder — parsing arrives in a later phase" />
-            <div className="p-5 pt-4">
-              <ResumePreview candidate={view} />
-            </div>
-          </Card>
+          {candidate.resume && (
+            <Card>
+              <CardHeader title="Skills found in your resume" description="Read from the file you uploaded. Add the ones that are yours." />
+              <div className="p-5 pt-4">
+                <ResumeSkills
+                  candidate={candidate}
+                  onAdd={async (skills) => {
+                    try {
+                      await saveProfile({ ...candidate, skills: [...candidate.skills, ...skills] });
+                      notify({
+                        tone: "success",
+                        title: skills.length === 1 ? `Added ${skills[0]}` : `Added ${skills.length} skills`,
+                        description: "Match scores have been recalculated.",
+                      });
+                    } catch (err) {
+                      notify({ tone: "warning", title: "Could not add skills", description: err instanceof Error ? err.message : undefined });
+                    }
+                  }}
+                  disabled={editing || saving}
+                />
+              </div>
+            </Card>
+          )}
         </aside>
       </div>
     </>
   );
 }
 
-function ResumePreview({ candidate }: { candidate: Candidate }) {
-  if (!candidate.resume) {
-    return <p className="rounded-lg border border-dashed border-ink-200 bg-ink-50/50 px-4 py-8 text-center text-[13px] text-ink-500">Upload a resume to see a preview.</p>;
-  }
+function ResumeSkills({
+  candidate,
+  onAdd,
+  disabled,
+}: {
+  candidate: Candidate;
+  onAdd: (skills: string[]) => Promise<void>;
+  disabled: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const resume = candidate.resume;
+  if (!resume) return null;
+  const have = new Set(candidate.skills.map((s) => s.toLowerCase()));
+  const found = resume.extractedSkills ?? [];
+  const missing = found.filter((s) => !have.has(s.toLowerCase()));
+  const add = async (skills: string[]) => {
+    setBusy(true);
+    await onAdd(skills);
+    setBusy(false);
+  };
+
+  if (resume.parseStatus === "unsupported")
+    return <p className="text-[13px] text-ink-500">Older .doc files can't be read automatically. Upload a PDF or DOCX to get skill suggestions.</p>;
+  if (resume.parseStatus === "failed")
+    return (
+      <p className="text-[13px] text-ink-500">
+        We couldn't read text from this file (scanned PDFs have none). Add your skills in the profile instead.
+      </p>
+    );
+  if (found.length === 0) return <p className="text-[13px] text-ink-500">No skills from MATRIX's skill list were found in this resume.</p>;
+
   return (
-    <div className="relative aspect-[1/1.3] overflow-hidden rounded-lg border border-ink-200 bg-white p-5 shadow-card">
-      <p className="text-[13px] font-semibold text-ink-950">{candidate.fullName}</p>
-      <p className="text-[10px] text-ink-500">{candidate.currentRole} · {candidate.currentLocation}</p>
-      <div className="mt-3 h-px bg-ink-200" />
-      <p className="mt-3 font-mono text-[8.5px] tracking-widest text-ink-400 uppercase">Skills</p>
-      <p className="mt-1 text-[10px] leading-relaxed text-ink-600">{candidate.skills.join(" · ")}</p>
-      <p className="mt-3 font-mono text-[8.5px] tracking-widest text-ink-400 uppercase">Experience</p>
-      <div className="mt-1.5 space-y-1.5">
-        {[92, 80, 86, 64, 74, 58].map((w, i) => (
-          <div key={i} className="h-1.5 rounded-full bg-ink-100" style={{ width: `${w}%` }} />
-        ))}
-      </div>
-      <p className="mt-3 font-mono text-[8.5px] tracking-widest text-ink-400 uppercase">Education</p>
-      {candidate.education.map((e, i) => (
-        <p key={i} className="mt-1 text-[10px] text-ink-600">{e.degree}, {e.institution}</p>
-      ))}
-      <div className="absolute inset-x-0 bottom-0 flex h-20 items-end justify-center bg-gradient-to-t from-white via-white/90 to-transparent pb-3">
-        <span className="rounded-md bg-ink-950 px-2 py-1 font-mono text-[10px] text-white">{candidate.resume.name}</span>
-      </div>
+    <div>
+      {missing.length > 0 ? (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {missing.map((s) => (
+              <button
+                key={s}
+                disabled={busy || disabled}
+                onClick={() => add([s])}
+                className="inline-flex items-center gap-1 rounded-md border border-dashed border-ink-300 bg-white px-2 py-1 text-[12.5px] text-ink-700 transition hover:border-signal-400 hover:bg-signal-50 hover:text-signal-800 disabled:opacity-50"
+                aria-label={`Add ${s} to your skills`}
+              >
+                <Plus className="size-3" /> {s}
+              </button>
+            ))}
+          </div>
+          <Button size="sm" variant="secondary" className="mt-3" disabled={busy || disabled} onClick={() => add(missing)}>
+            Add all {missing.length}
+          </Button>
+        </>
+      ) : (
+        <p className="flex items-center gap-1.5 text-[13px] text-signal-700">
+          <Check className="size-3.5" /> All {found.length} skills found in your resume are in your profile.
+        </p>
+      )}
+      <p className="mt-3 text-[11.5px] text-ink-500">Only the skill names are kept; MATRIX does not store your resume's text.</p>
     </div>
   );
 }

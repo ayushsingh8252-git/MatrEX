@@ -2,6 +2,7 @@ mod account;
 mod applications;
 mod auth;
 mod catalog;
+mod discovery;
 mod resume;
 
 use axum::{
@@ -29,6 +30,8 @@ pub fn router(state: AppState) -> Router {
         .route("/companies/{id}", get(catalog::get_company))
         .route("/jobs", get(catalog::list_jobs))
         .route("/jobs/{id}", get(catalog::get_job))
+        .route("/sources", get(discovery::sources))
+        .route("/admin/crawl", post(discovery::run_crawl))
         // the signed-in candidate
         .route(
             "/me/profile",
@@ -44,6 +47,9 @@ pub fn router(state: AppState) -> Router {
             put(account::save_job).delete(account::unsave_job),
         )
         .route("/me/activity", get(account::activity))
+        .route("/me/matches", get(discovery::matches))
+        .route("/me/notifications", get(discovery::notifications))
+        .route("/me/notifications/read", post(discovery::mark_read))
         .route("/me/export", get(account::export))
         .route("/me", delete(account::delete_account))
         .route(

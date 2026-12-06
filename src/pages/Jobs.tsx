@@ -34,6 +34,8 @@ export default function Jobs() {
   }));
   const [sort, setSort] = useState<SortKey>((params.get("sort") as SortKey) || "latest");
   const [drawer, setDrawer] = useState(false);
+  // live listings first; the labelled demo listings only on request
+  const [includeDemo, setIncludeDemo] = useState(false);
 
   // keep URL in sync with search / company / sort so results are shareable
   useEffect(() => {
@@ -56,10 +58,12 @@ export default function Jobs() {
 
   const derived = useMemo(() => {
     if (!catalog) return null;
-    const results = sortJobs(applyFilters(catalog.jobs, filters, catalog.companyMap), sort, catalog.matches);
-    const locations = [...new Set(catalog.jobs.map(jobLocationKey))].filter((l) => l !== "Remote").sort();
-    return { results, skills: topSkills(catalog.jobs, 30), locations };
-  }, [catalog, filters, sort]);
+    const pool = includeDemo ? catalog.allOpenJobs : catalog.jobs;
+    const results = sortJobs(applyFilters(pool, filters, catalog.companyMap), sort, catalog.matches);
+    const locations = [...new Set(pool.map(jobLocationKey))].filter((l) => l !== "Remote").sort();
+    return { results, skills: topSkills(pool, 30), locations };
+  }, [catalog, filters, sort, includeDemo]);
+  const demoCount = catalog ? catalog.allOpenJobs.length - catalog.jobs.length : 0;
 
   const active = countActive(filters);
   const activeChips = useMemo(() => chipsFor(filters, catalog?.companyMap), [filters, catalog]);
@@ -139,6 +143,17 @@ export default function Jobs() {
                 <X className="size-3 text-ink-400" />
               </button>
             ))}
+            {catalog?.hasLive && demoCount > 0 && (
+              <label className="ml-auto inline-flex cursor-pointer items-center gap-2 text-[12.5px] text-ink-600">
+                <input
+                  type="checkbox"
+                  className="size-3.5 accent-ink-900"
+                  checked={includeDemo}
+                  onChange={(e) => setIncludeDemo(e.target.checked)}
+                />
+                Include {demoCount} demo listings
+              </label>
+            )}
           </div>
 
           {error ? (

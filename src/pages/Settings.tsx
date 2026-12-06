@@ -45,12 +45,12 @@ export default function Settings() {
       <PageHeader title="Settings" description="Notifications, approvals and your account." />
       <div className="grid max-w-3xl gap-6">
         <Card>
-          <CardHeader title="Notifications" description="Saved to your account. Email delivery starts in Phase 2c." action={<Bell className="size-4 text-ink-400" />} />
+          <CardHeader title="Notifications" description="Job alerts appear in the bell at the top of MATRIX. Email delivery isn't live yet." action={<Bell className="size-4 text-ink-400" />} />
           <div className="divide-y divide-ink-100 px-5 pt-2 pb-2">
-            <Row title="New matching jobs" body="Alert me when a role above my match threshold is discovered.">
+            <Row title="New matching jobs" body="Alert me in MATRIX when a newly discovered role scores above my match threshold.">
               <Switch label="New matching jobs" checked={settings.emailAlerts} onChange={(v) => updateSettings({ emailAlerts: v })} />
             </Row>
-            <Row title="Weekly digest" body="A Monday summary of new openings at directory companies.">
+            <Row title="Weekly digest" body="A Monday email summary of new openings — saved for when email delivery goes live.">
               <Switch label="Weekly digest" checked={settings.weeklyDigest} onChange={(v) => updateSettings({ weeklyDigest: v })} />
             </Row>
             <Row title="Match threshold" body={`Only alert for roles scoring ${settings.minMatchForAlerts}% or higher.`}>

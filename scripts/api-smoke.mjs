@@ -1,9 +1,11 @@
 /**
- * End-to-end checks for the MATRIX API (Phase 2a).
+ * End-to-end checks for the MATRIX API (accounts, discovery, matching).
  * Creates a throwaway account, exercises every endpoint, then deletes it.
+ * Run at least one crawl first if you want the live-listing checks to count.
  *
  * Usage: node scripts/api-smoke.mjs [baseUrl]   (default http://localhost:8080)
  */
+import { crc32 } from "node:zlib";
 const BASE = (process.argv[2] ?? "http://localhost:8080").replace(/\/$/, "");
 let cookie = "";
 let passed = 0;
@@ -35,6 +37,50 @@ function check(name, cond, detail = "") {
   console.log(`${cond ? "PASS" : "FAIL"}  ${name}${!cond && detail ? `  (${detail})` : ""}`);
 }
 
+/** A one-page PDF whose text layer says `text` (standard Helvetica font). */
+function makePdf(text) {
+  const stream = `BT /F1 12 Tf 72 720 Td (${text.replace(/[()\\]/g, "\\$&")}) Tj ET`;
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  ];
+  let out = "%PDF-1.4\n";
+  const offsets = objs.map((o, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  out += offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Blob([out], { type: "application/pdf" });
+}
+
+/** A minimal .docx: a zip holding word/document.xml (stored, uncompressed). */
+function makeDocx(text) {
+  const name = Buffer.from("word/document.xml");
+  const data = Buffer.from(
+    `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`,
+  );
+  const crc = crc32(data);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6);
+  central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24);
+  central.writeUInt16LE(name.length, 28);
+  const cdOffset = local.length + name.length + data.length;
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length + name.length, 12); end.writeUInt32LE(cdOffset, 16);
+  return new Blob([Buffer.concat([local, name, data, central, name, end])]);
+}
+
 const email = `smoke-${Date.now()}@example.com`;
 const password = "correct horse battery";
 
@@ -50,13 +96,29 @@ r = await call("GET", "/api/companies/nope");
 check("unknown company 404", r.status === 404);
 r = await call("GET", "/api/jobs");
 const jobs = r.data;
-check("jobs listed", r.status === 200 && jobs.length === 44, `got ${jobs.length}`);
-check("jobs are demo-labelled", jobs.every((j) => j.verification === "demo"));
-check("job shape", jobs[0].experience && "type" in jobs[0] && "postedAt" in jobs[0]);
-check("demo jobs are recent", Date.now() - new Date(jobs[0].postedAt).getTime() < 3 * 864e5);
-const job = jobs.find((j) => j.status === "open");
+const demoJobs = jobs.filter((j) => j.verification === "demo");
+const liveJobs = jobs.filter((j) => j.verification === "live");
+check("demo jobs listed", r.status === 200 && demoJobs.length === 44, `got ${demoJobs.length}`);
+check("every job is demo or live", jobs.every((j) => j.verification === "demo" || j.verification === "live"));
+check("job shape", "experience" in jobs[0] && "type" in jobs[0] && "postedAt" in jobs[0]);
+check("demo jobs are recent", Date.now() - new Date(demoJobs[0].postedAt).getTime() < 3 * 864e5);
+check(
+  "live jobs link to an https official source",
+  liveJobs.every((j) => j.sourceUrl.startsWith("https://") && j.title && (j.experience === null || j.experience.min <= j.experience.max)),
+);
+console.log(`      (${liveJobs.length} live listings, ${liveJobs.filter((j) => j.status === "open").length} open)`);
+const job = demoJobs.find((j) => j.status === "open");
+
+// --- discovery
+r = await call("GET", "/api/sources");
+check("discovery sources listed", r.status === 200 && r.data.length === 20, `got ${r.data?.length}`);
+check("sources say whether they are automated", r.data.every((s) => typeof s.automated === "boolean" && s.kind) && r.data.some((s) => s.automated));
+r = await call("POST", "/api/admin/crawl");
+check("manual crawl needs the admin token", r.status === 401 || r.status === 404, `status ${r.status}`);
 
 // --- auth guards
+r = await call("GET", "/api/me/matches");
+check("matches require auth", r.status === 401);
 r = await call("GET", "/api/me/profile");
 check("profile requires auth", r.status === 401);
 r = await call("GET", "/api/auth/me");
@@ -97,6 +159,25 @@ check("profile saved", r.status === 200 && r.data.currentRole === "Full-Stack De
 check("lists de-duplicated", r.data.skills.length === 3 && r.data.preferredLocations.length === 2, JSON.stringify(r.data.skills));
 r = await call("PUT", "/api/me/profile", { json: { ...profile, email: "nope", totalExperienceYears: 99, phone: "12" } });
 check("profile validation", r.status === 422 && r.data.error.fields.email && r.data.error.fields.totalExperienceYears && r.data.error.fields.phone);
+
+// --- server-side matching
+r = await call("GET", "/api/me/matches");
+const openCount = jobs.filter((j) => j.status === "open").length;
+check("a score for every open job", r.status === 200 && Object.keys(r.data).length === openCount, `${Object.keys(r.data ?? {}).length} vs ${openCount}`);
+const reactJob = demoJobs.find((j) => j.status === "open" && j.skills.includes("React") && j.skills.includes("TypeScript"));
+const m = r.data[reactJob.id];
+check(
+  "match uses profile skills",
+  m && m.matchedSkills.includes("React") && m.matchedSkills.includes("TypeScript") && typeof m.score === "number",
+  JSON.stringify(m),
+);
+check("score breakdown shape", Object.values(r.data).every((x) => ["under", "within", "over", "unknown"].includes(x.experienceFit) && x.score >= 0 && x.score <= 98));
+
+// --- job alerts
+r = await call("GET", "/api/me/notifications");
+check("notifications list", r.status === 200 && Array.isArray(r.data));
+r = await call("POST", "/api/me/notifications/read");
+check("mark notifications read", r.status === 204);
 
 // --- settings
 r = await call("GET", "/api/me/settings");
@@ -150,12 +231,35 @@ check("oversized upload rejected", r.status === 413, `status ${r.status}`);
 r = await call("GET", "/api/me/resume/file");
 check("download resume", r.status === 200 && new TextDecoder().decode(r.data).startsWith("%PDF-") && r.headers.get("content-disposition")?.includes("Smoke_Resume.pdf"));
 
+// --- resume skill extraction
+form = new FormData();
+form.append("file", makePdf("Skills: React, TypeScript, Node.js, PostgreSQL and Docker. 4 years as a developer."), "cv.pdf");
+r = await call("POST", "/api/me/resume", { form });
+check(
+  "pdf resume text is read for skills",
+  r.status === 200 && r.data.resume.parseStatus === "parsed" && ["React", "PostgreSQL", "Docker"].every((s) => r.data.resume.extractedSkills.includes(s)),
+  JSON.stringify(r.data.resume),
+);
+check("profile skills are not changed by parsing", r.data.skills.length === 3);
+form = new FormData();
+form.append("file", makeDocx("Experience with Kubernetes, Terraform &amp; AWS. Golang services."), "cv.docx");
+r = await call("POST", "/api/me/resume", { form });
+check(
+  "docx resume text is read for skills",
+  r.status === 200 && r.data.resume.parseStatus === "parsed" && ["Kubernetes", "Terraform", "AWS", "Golang"].every((s) => r.data.resume.extractedSkills.includes(s)),
+  JSON.stringify(r.data.resume),
+);
+form = new FormData();
+form.append("file", new Blob([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 1, 2, 3])]), "old.doc");
+r = await call("POST", "/api/me/resume", { form });
+check("legacy .doc stored but not parsed", r.status === 200 && r.data.resume.parseStatus === "unsupported");
+
 // --- activity + export
 r = await call("GET", "/api/me/activity");
 check("activity derived from real events", r.status === 200 && r.data.some((a) => a.title === "Moved to Interview") && r.data.some((a) => a.title === "Resume uploaded"));
 r = await call("GET", "/api/me/export");
 const exported = r.data;
-check("data export", r.status === 200 && exported.account.email === email && exported.applications.length === 1);
+check("data export", r.status === 200 && exported.account.email === email && exported.applications.length === 1 && Array.isArray(exported.notifications));
 
 // --- remove resume / application
 r = await call("DELETE", "/api/me/resume");

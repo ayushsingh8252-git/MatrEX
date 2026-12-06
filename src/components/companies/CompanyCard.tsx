@@ -5,7 +5,7 @@ import { hostname, pluralize } from "@/lib/format";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { Badge } from "@/components/ui/Badge";
 
-export function CompanyCard({ company, openRoles }: { company: Company; openRoles: number }) {
+export function CompanyCard({ company, openRoles, live = false }: { company: Company; openRoles: number; live?: boolean }) {
   const verified = company.careerPageStatus === "verified";
   return (
     <article className="group relative flex flex-col rounded-xl border border-ink-200/80 bg-white p-5 shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-ink-300 hover:shadow-lift">
@@ -39,7 +39,7 @@ export function CompanyCard({ company, openRoles }: { company: Company; openRole
             <CircleDashed className="size-3.5" /> Career page not verified
           </span>
         )}
-        <span className="font-medium text-ink-700 tabular-nums">{pluralize(openRoles, "demo role")}</span>
+        <span className="font-medium text-ink-700 tabular-nums">{pluralize(openRoles, live ? "open role" : "demo role")}</span>
       </div>
     </article>
   );

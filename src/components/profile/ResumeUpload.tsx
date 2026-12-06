@@ -11,7 +11,7 @@ const MAX_MB = 5;
 
 /**
  * Resume upload. The file is stored privately on the MATRIX server (the API
- * re-checks type and size); parsing into profile fields arrives in Phase 2c.
+ * re-checks type and size) and reads it once to suggest skills.
  */
 export function ResumeUpload({
   resume,
@@ -111,7 +111,7 @@ export function ResumeUpload({
       )}
       {error && <p className="mt-2 text-[12.5px] text-red-600">{error}</p>}
       <p className="mt-2 text-[11.5px] text-ink-500">
-        Stored privately on your MATRIX account. Automatic parsing into your profile arrives in a later phase.
+        Stored privately on your MATRIX account. PDF and DOCX files are read to suggest skills.
       </p>
     </div>
   );

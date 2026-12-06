@@ -70,7 +70,8 @@ export type JobCategory =
   | "Product & Analysis"
   | "DevOps & Cloud"
   | "Sales & Growth"
-  | "Embedded";
+  | "Embedded"
+  | "Business & Operations";
 
 export type JobStatus = "open" | "closed";
 /** `demo` = simulated listing; `live` = verified from an official source. */
@@ -90,7 +91,8 @@ export interface Job {
   type: JobType;
   workMode: WorkMode;
   location: string;
-  experience: { min: number; max: number };
+  /** `null` when the listing does not state an experience range. */
+  experience: { min: number; max: number } | null;
   salary?: SalaryRange;
   skills: string[];
   summary: string;
@@ -116,6 +118,10 @@ export interface ResumeFile {
   name: string;
   sizeKb: number;
   uploadedAt: string;
+  /** Server-side text extraction result. */
+  parseStatus?: "pending" | "parsed" | "unsupported" | "failed";
+  /** Skills found in the resume — suggestions, not yet in the profile. */
+  extractedSkills?: string[];
 }
 
 export interface Candidate {
@@ -187,5 +193,33 @@ export interface MatchBreakdown {
   matchedSkills: string[];
   missingSkills: string[];
   locationFit: boolean;
-  experienceFit: "under" | "within" | "over";
+  /** `unknown` when the job does not state an experience range. */
+  experienceFit: "under" | "within" | "over" | "unknown";
+}
+
+/* ------------------------------- Discovery ---------------------------------- */
+
+export interface AppNotification {
+  id: number;
+  kind: "job_match";
+  title: string;
+  body: string;
+  jobId?: string;
+  companyId?: string;
+  score?: number;
+  createdAt: string;
+  read: boolean;
+}
+
+/** How a company's openings are discovered. */
+export interface SourceStatus {
+  companyId: ID;
+  kind: "lever" | "workable" | "workday" | "keka" | "jsonld" | "links" | "manual";
+  /** false = MATRIX cannot read this career page automatically. */
+  automated: boolean;
+  note?: string;
+  lastRunAt?: string;
+  lastSuccessAt?: string;
+  lastError?: string;
+  openJobs: number;
 }

@@ -6,7 +6,7 @@ import { formatExperience, formatSalary, hostname } from "@/lib/format";
 import { formatRelative } from "@/lib/date";
 import { useAppState } from "@/store/AppState";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
-import { Badge, DemoBadge } from "@/components/ui/Badge";
+import { Badge, SourceBadge } from "@/components/ui/Badge";
 import { MatchRing } from "@/components/ui/MatchRing";
 import { Button } from "@/components/ui/Button";
 import { usePrepareApplication } from "./usePrepareApplication";
@@ -92,7 +92,7 @@ export function JobCard({ job, company, match, variant = "full", className }: Pr
       <div className="flex-1" />
       <div className="relative z-10 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-ink-100 pt-3.5">
         <div className="flex min-w-0 items-center gap-2">
-          <DemoBadge />
+          <SourceBadge verification={job.verification} />
           <a
             href={job.sourceUrl}
             target="_blank"

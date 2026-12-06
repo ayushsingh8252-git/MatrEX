@@ -1,5 +1,6 @@
 //! Resume upload / download / delete. Files are stored privately in
-//! `UPLOAD_DIR` under a random key; parsing arrives in Phase 2c.
+//! `UPLOAD_DIR` under a random key. On upload the text is read once to find
+//! skills (PDF and DOCX); only the skill names are kept.
 
 use axum::{
     extract::{Multipart, State},
@@ -120,6 +121,14 @@ pub async fn upload(
     if let Some(old) = previous {
         let _ = tokio::fs::remove_file(state.config.upload_dir.join(old)).await;
     }
+
+    let parsed = crate::resume_parse::parse(bytes, content_type.to_string()).await;
+    sqlx::query("UPDATE resumes SET parse_status = $2, extracted_skills = $3 WHERE user_id = $1")
+        .bind(user.id)
+        .bind(parsed.status)
+        .bind(&parsed.skills)
+        .execute(&state.db)
+        .await?;
     Ok(Json(load_candidate(&state, user.id).await?))
 }
 

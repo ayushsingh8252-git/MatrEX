@@ -50,7 +50,7 @@ export default function Dashboard() {
     { label: "Recommended jobs", value: recommended.length, hint: "70%+ match with your profile", to: "/jobs?sort=match", icon: Sparkles },
     { label: "New opportunities", value: fresh.length, hint: "posted in the last 7 days", to: "/jobs", icon: Briefcase },
     { label: "Applications prepared", value: prepared.length, hint: `${applications.filter((a) => a.status === "Awaiting Approval").length} awaiting your approval`, to: "/applications", icon: FileText },
-    { label: "Applications submitted", value: submitted.length, hint: "tracked in your pipeline (demo)", to: "/applications", icon: Send },
+    { label: "Applications submitted", value: submitted.length, hint: "marked as submitted by you", to: "/applications", icon: Send },
   ];
 
   const pipelineCounts = [...PIPELINE, "Rejected" as const].map((s) => ({ status: s, count: applications.filter((a) => a.status === s).length }));
@@ -123,7 +123,7 @@ export default function Dashboard() {
           <div className="mb-3 flex items-end justify-between">
             <div>
               <h2 className="flex items-center gap-2 text-[17px] font-semibold tracking-tight text-ink-950">
-                Recommended for you <DemoBadge />
+                Recommended for you {catalog && !catalog.hasLive && <DemoBadge />}
               </h2>
               <p className="text-[13px] text-ink-500">Ranked by match against your skills, experience and preferences</p>
             </div>
@@ -156,7 +156,10 @@ export default function Dashboard() {
         {/* right rail */}
         <div className="space-y-6">
           <Card>
-            <CardHeader title="Discovery activity" description="Openings first seen per day · demo data" />
+            <CardHeader
+              title="Discovery activity"
+              description={catalog?.hasLive ? "Openings first seen per day on official sources" : "Openings first seen per day · demo data"}
+            />
             <div className="px-5 pt-4 pb-5">{catalog ? <DiscoveryChart jobs={catalog.jobs} /> : <Skeleton className="h-52 w-full" />}</div>
           </Card>
 

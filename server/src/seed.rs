@@ -1,5 +1,5 @@
-//! Startup seeding: the researched company directory (always) and the demo
-//! job listings (while `SEED_DEMO_JOBS` is on, until Phase 2b crawls real jobs).
+//! Startup seeding: the researched company directory (always) and the
+//! clearly-labelled demo job listings (while `SEED_DEMO_JOBS` is on).
 //!
 //! Data comes from `seed/*.json`, generated from the frontend's researched
 //! data by `node scripts/export-seed.mjs`.
@@ -113,8 +113,8 @@ pub async fn run(db: &sqlx::PgPool, demo_jobs: bool) -> anyhow::Result<()> {
             .bind(&j.job_type)
             .bind(&j.work_mode)
             .bind(&j.location)
-            .bind(j.experience.min)
-            .bind(j.experience.max)
+            .bind(j.experience.map_or(0.0, |e| e.min))
+            .bind(j.experience.map_or(0.0, |e| e.max))
             .bind(j.salary.map(|s| s.min_lpa))
             .bind(j.salary.map(|s| s.max_lpa))
             .bind(&j.skills)

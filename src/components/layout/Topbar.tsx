@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { Bell, Briefcase, Building2, Menu, Search, Send, UserRound } from "lucide-react";
+import { Bell, BellRing, Briefcase, Building2, Menu, Search, Send, UserRound } from "lucide-react";
 import type { Activity } from "@/types";
 import { api } from "@/services/api";
 import { useAsync } from "@/hooks/useAsync";
+import { useCatalog } from "@/hooks/useCatalog";
 import { formatRelative } from "@/lib/date";
 import { cn } from "@/lib/cn";
 import { useAppState } from "@/store/AppState";
@@ -23,8 +24,12 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   const [open, setOpen] = useState(false);
   const [readAt, setReadAt] = useState<number>(() => Number(localStorage.getItem("matrix.notif.readAt") ?? 0));
   const { data: activities = [] } = useAsync(api.listActivities, [applications]);
+  const alertsState = useAsync(api.listNotifications, [applications]);
+  const alerts = alertsState.data ?? [];
+  const { catalog } = useCatalog();
   const ref = useRef<HTMLDivElement>(null);
-  const unread = activities.filter((a) => new Date(a.at).getTime() > readAt).length;
+  const unread =
+    alerts.filter((n) => !n.read).length + activities.filter((a) => new Date(a.at).getTime() > readAt).length;
 
   useEffect(() => {
     if (!open) return;
@@ -47,6 +52,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
     const now = Date.now();
     setReadAt(now);
     localStorage.setItem("matrix.notif.readAt", String(now));
+    if (alerts.some((n) => !n.read)) api.markNotificationsRead().then(alertsState.reload, () => {});
   };
 
   return (
@@ -67,9 +73,11 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       </form>
 
       <div className="ml-auto flex items-center gap-1.5">
-        <span className="hidden items-center gap-1.5 rounded-md border border-dashed border-amber-300 bg-amber-50 px-2 py-1 font-mono text-[10.5px] font-medium tracking-wide text-amber-800 uppercase sm:inline-flex">
-          Demo mode
-        </span>
+        {catalog && !catalog.hasLive && (
+          <span className="hidden items-center gap-1.5 rounded-md border border-dashed border-amber-300 bg-amber-50 px-2 py-1 font-mono text-[10.5px] font-medium tracking-wide text-amber-800 uppercase sm:inline-flex">
+            Demo mode
+          </span>
+        )}
 
         <div ref={ref} className="relative">
           <button
@@ -93,7 +101,35 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
                   Mark all read
                 </button>
               </div>
-              <ul className="max-h-80 overflow-y-auto scrollbar-thin">
+              <ul className="max-h-96 overflow-y-auto scrollbar-thin">
+                {alerts.length > 0 && (
+                  <li className="bg-ink-50/70 px-4 pt-2.5 pb-1.5 font-mono text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">
+                    Job alerts
+                  </li>
+                )}
+                {alerts.map((n) => (
+                  <li key={`n-${n.id}`}>
+                    <Link
+                      to={n.jobId ? `/jobs/${n.jobId}` : "/jobs"}
+                      onClick={() => setOpen(false)}
+                      className={cn("flex gap-3 px-4 py-3 transition hover:bg-ink-50", !n.read && "bg-signal-50/40")}
+                    >
+                      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md border border-signal-200 bg-signal-50 text-signal-700">
+                        <BellRing className="size-3.5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-medium text-ink-900">{n.title}</span>
+                        <span className="block truncate text-[12.5px] text-ink-500">{n.body}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] text-ink-400">{formatRelative(n.createdAt)}</span>
+                    </Link>
+                  </li>
+                ))}
+                {alerts.length > 0 && activities.length > 0 && (
+                  <li className="bg-ink-50/70 px-4 pt-2.5 pb-1.5 font-mono text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">
+                    Recent activity
+                  </li>
+                )}
                 {activities.map((a) => {
                   const Icon = ICONS[a.kind];
                   const fresh = new Date(a.at).getTime() > readAt;

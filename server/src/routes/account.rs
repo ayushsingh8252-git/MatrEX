@@ -24,6 +24,9 @@ use crate::{
 
 /* ---------------------------------------------------------------- profile */
 
+/// (name, size, uploaded, parse status, extracted skills)
+type ResumeRow = (String, i64, DateTime<Utc>, String, Vec<String>);
+
 pub async fn load_candidate(state: &AppState, user_id: Uuid) -> ApiResult<Candidate> {
     let row = sqlx::query_as::<_, ProfileRow>(
         "SELECT user_id, full_name, contact_email, phone, headline, current_location, preferred_locations, \
@@ -34,17 +37,21 @@ pub async fn load_candidate(state: &AppState, user_id: Uuid) -> ApiResult<Candid
     .fetch_optional(&state.db)
     .await?
     .ok_or_else(|| AppError::NotFound("Profile not found".into()))?;
-    let resume: Option<(String, i64, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT original_name, size_bytes, uploaded_at FROM resumes WHERE user_id = $1",
+    let resume: Option<ResumeRow> = sqlx::query_as(
+        "SELECT original_name, size_bytes, uploaded_at, parse_status, extracted_skills FROM resumes WHERE user_id = $1",
     )
     .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
-    let resume = resume.map(|(name, size, uploaded_at)| ResumeFile {
-        name,
-        size_kb: (size / 1024).max(1),
-        uploaded_at,
-    });
+    let resume = resume.map(
+        |(name, size, uploaded_at, parse_status, extracted_skills)| ResumeFile {
+            name,
+            size_kb: (size / 1024).max(1),
+            uploaded_at,
+            parse_status,
+            extracted_skills,
+        },
+    );
     Ok(Candidate::from_row(row, resume))
 }
 
@@ -424,6 +431,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "settings": load_settings(&state, user.id).await?,
         "applications": load_applications(&state, user.id).await?,
         "savedJobIds": saved_ids(&state, user.id).await?,
+        "notifications": super::discovery::load_notifications(&state, user.id, 1000).await?,
     });
     let json = serde_json::to_vec_pretty(&body).map_err(|e| AppError::Internal(e.into()))?;
     Ok((

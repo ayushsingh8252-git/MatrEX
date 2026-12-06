@@ -55,13 +55,30 @@ export function Badge({
 export function DemoBadge({ className }: { className?: string }) {
   return (
     <span
-      title="Simulated record for the Phase 1 demo — not a verified live vacancy."
+      title="Simulated record for the demo — not a verified live vacancy."
       className={cn(
         "inline-flex items-center rounded border border-dashed border-amber-400 bg-amber-50 px-1.5 py-px font-mono text-[10px] font-semibold tracking-wider text-amber-700 uppercase",
         className,
       )}
     >
       Demo data
+    </span>
+  );
+}
+
+/** Where a job listing comes from: "Demo data" or "Official source". */
+export function SourceBadge({ verification, className }: { verification: "demo" | "live"; className?: string }) {
+  if (verification === "demo") return <DemoBadge className={className} />;
+  return (
+    <span
+      title="Read from the company's official careers source"
+      className={cn(
+        "inline-flex items-center gap-1 rounded border border-signal-300 bg-signal-50 px-1.5 py-px font-mono text-[10px] font-semibold tracking-wider text-signal-700 uppercase",
+        className,
+      )}
+    >
+      <span className="size-1.5 rounded-full bg-signal-500" />
+      Official source
     </span>
   );
 }

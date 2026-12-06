@@ -47,6 +47,7 @@ pub struct JobRow {
     pub location: String,
     pub experience_min: f64,
     pub experience_max: f64,
+    pub experience_stated: bool,
     pub salary_min_lpa: Option<f64>,
     pub salary_max_lpa: Option<f64>,
     pub skills: Vec<String>,
@@ -60,7 +61,7 @@ pub struct JobRow {
     pub verification: String,
 }
 
-pub const JOB_COLUMNS: &str = "id, company_id, title, category, job_type, work_mode, location, experience_min, experience_max, \
+pub const JOB_COLUMNS: &str = "id, company_id, title, category, job_type, work_mode, location, experience_min, experience_max, experience_stated, \
      salary_min_lpa, salary_max_lpa, skills, summary, responsibilities, source_url, posted_at, first_discovered_at, \
      last_checked_at, status, verification";
 
@@ -88,7 +89,8 @@ pub struct Job {
     pub job_type: String,
     pub work_mode: String,
     pub location: String,
-    pub experience: Range,
+    /// `null` when the listing does not state an experience range.
+    pub experience: Option<Range>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub salary: Option<Salary>,
     pub skills: Vec<String>,
@@ -116,10 +118,10 @@ impl From<JobRow> for Job {
             job_type: r.job_type,
             work_mode: r.work_mode,
             location: r.location,
-            experience: Range {
+            experience: r.experience_stated.then_some(Range {
                 min: r.experience_min,
                 max: r.experience_max,
-            },
+            }),
             skills: r.skills,
             summary: r.summary,
             responsibilities: r.responsibilities,
@@ -166,6 +168,10 @@ pub struct ResumeFile {
     pub name: String,
     pub size_kb: i64,
     pub uploaded_at: DateTime<Utc>,
+    /// pending | parsed | unsupported | failed
+    pub parse_status: String,
+    /// Skills found in the resume text (suggestions; the profile is not changed).
+    pub extracted_skills: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]

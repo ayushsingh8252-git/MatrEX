@@ -1,6 +1,9 @@
 import { useParams, Link } from "react-router";
 import { ArrowLeft, BadgeCheck, Building2, Calendar, CircleDashed, ExternalLink, FileSearch, Globe, Inbox, Info, MapPin, Radar } from "lucide-react";
 import { useCatalog } from "@/hooks/useCatalog";
+import { useAsync } from "@/hooks/useAsync";
+import { api } from "@/services/api";
+import type { SourceStatus } from "@/types";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { JobCard } from "@/components/jobs/JobCard";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -11,9 +14,22 @@ import { EmptyState, ErrorState, Notice, Skeleton } from "@/components/ui/Feedba
 import { formatDate, formatDateTime, formatRelative } from "@/lib/date";
 import { hostname } from "@/lib/format";
 
+const SOURCE_LABEL: Record<SourceStatus["kind"], string> = {
+  lever: "Lever job board",
+  workable: "Workable job board",
+  workday: "Workday careers site",
+  keka: "Keka careers page",
+  jsonld: "Job data on the careers page",
+  links: "Job pages on the careers site",
+  manual: "Not read automatically",
+};
+
 export default function CompanyDetail() {
   const { id = "" } = useParams();
   const { catalog, loading, error, reload } = useCatalog();
+  // discovery status; unavailable on the static preview, where it's simply hidden
+  const sources = useAsync(() => api.listSources().catch(() => [] as SourceStatus[]), []);
+  const source = sources.data?.find((s) => s.companyId === id);
   const company = catalog?.companyMap.get(id);
   useDocumentTitle(company?.name ?? "Company");
 
@@ -115,7 +131,10 @@ export default function CompanyDetail() {
               <div>
                 <h2 className="text-[17px] font-semibold tracking-tight text-ink-950">Available openings</h2>
                 <p className="text-[13px] text-ink-500">
-                  {open.length} open demo {open.length === 1 ? "listing" : "listings"} · each shows the source it is monitored from
+                  {catalog.hasLive
+                    ? `${open.length} open ${open.length === 1 ? "listing" : "listings"} read from the official source`
+                    : `${open.length} open demo ${open.length === 1 ? "listing" : "listings"} · each shows the source it is monitored from`}
+                  {source?.lastSuccessAt && ` · checked ${formatRelative(source.lastSuccessAt)}`}
                 </p>
               </div>
               {open.length > 0 && (
@@ -129,9 +148,13 @@ export default function CompanyDetail() {
                 icon={<Inbox className="size-5" />}
                 title="No openings listed"
                 description={
-                  verified
-                    ? "No openings have been discovered for this company yet."
-                    : "This company's career page couldn't be verified, so MATRIX doesn't list openings for it. We never fabricate vacancies."
+                  !verified
+                    ? "This company's career page couldn't be verified, so MATRIX doesn't list openings for it. We never fabricate vacancies."
+                    : source && !source.automated
+                      ? `MATRIX can't read openings from this career page automatically (${source.note?.toLowerCase() ?? "no machine-readable listings"}). Check the official career page.`
+                      : source?.lastSuccessAt
+                        ? "No Vadodara openings are published on the official source right now."
+                        : "No openings have been discovered for this company yet."
                 }
               />
             ) : (
@@ -160,6 +183,14 @@ export default function CompanyDetail() {
                   {hostname(company.website)}
                 </a>
               </Fact>
+              {source && (
+                <Fact icon={<Radar className="size-3.5" />} label="How openings are found">
+                  {SOURCE_LABEL[source.kind]}
+                  {source.lastSuccessAt && (
+                    <span className="mt-0.5 block text-[12px] text-ink-500">Last checked {formatRelative(source.lastSuccessAt)}</span>
+                  )}
+                </Fact>
+              )}
               <Fact icon={<ExternalLink className="size-3.5" />} label="Career page">
                 {verified ? (
                   <a href={company.careerPageUrl} target="_blank" rel="noopener noreferrer" className="font-medium break-all text-ink-900 hover:underline">
@@ -174,7 +205,11 @@ export default function CompanyDetail() {
           </Card>
 
           <Card>
-            <CardHeader title="Latest discovered" description="Discovery log (demo)" action={<Radar className="size-4 text-ink-400" />} />
+            <CardHeader
+              title="Latest discovered"
+              description={catalog.hasLive ? "First seen on the official source" : "Discovery log (demo)"}
+              action={<Radar className="size-4 text-ink-400" />}
+            />
             {discoveryLog.length ? (
               <ol className="relative mx-5 mt-4 mb-5 space-y-4 border-l border-ink-200 pl-4">
                 {discoveryLog.map((j) => (

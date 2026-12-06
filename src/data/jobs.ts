@@ -15,6 +15,8 @@ import { daysAgo, hoursAgo } from "@/lib/date";
  */
 
 const RESPONSIBILITIES: Record<JobCategory, string[]> = {
+  // live listings only; no demo jobs use this category
+  "Business & Operations": [],
   Engineering: [
     "Design, build and ship features end-to-end with the product team",
     "Write clean, tested and well-documented code",
@@ -204,6 +206,7 @@ export const JOB_CATEGORIES: JobCategory[] = [
   "DevOps & Cloud",
   "Embedded",
   "Sales & Growth",
+  "Business & Operations",
 ];
 export const JOB_TYPES: JobType[] = ["Full-time", "Internship", "Contract"];
 export const WORK_MODES: WorkMode[] = ["On-site", "Hybrid", "Remote"];

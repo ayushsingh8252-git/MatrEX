@@ -5,7 +5,17 @@
  * session cookie is same-origin. Set `VITE_API_BASE_URL` to call an API on
  * another origin (it must then list this site in CORS_ORIGIN).
  */
-import type { Activity, Application, ApplicationStatus, Candidate, Company, Job } from "@/types";
+import type {
+  Activity,
+  AppNotification,
+  Application,
+  ApplicationStatus,
+  Candidate,
+  Company,
+  Job,
+  MatchBreakdown,
+  SourceStatus,
+} from "@/types";
 
 export interface SessionUser {
   id: string;
@@ -89,6 +99,8 @@ export const api = {
   getCompany: (id: string) => http<Company>("GET", `/companies/${encodeURIComponent(id)}`),
   listJobs: () => http<Job[]>("GET", "/jobs"),
   getJob: (id: string) => http<Job>("GET", `/jobs/${encodeURIComponent(id)}`),
+  /** How each company's openings are discovered, and when they were last checked. */
+  listSources: () => http<SourceStatus[]>("GET", "/sources"),
 
   /* ---- auth ---- */
   /** The signed-in user, or null when signed out. */
@@ -124,6 +136,10 @@ export const api = {
   updateSettings: (s: Settings) => http<Settings>("PUT", "/me/settings", s),
 
   listActivities: () => http<Activity[]>("GET", "/me/activity"),
+  /** Server-side match score for every open job (signed in). */
+  getMatches: () => http<Record<string, MatchBreakdown>>("GET", "/me/matches"),
+  listNotifications: () => http<AppNotification[]>("GET", "/me/notifications"),
+  markNotificationsRead: () => http<void>("POST", "/me/notifications/read"),
   exportUrl: `${API_BASE_URL}/api/me/export`,
   deleteAccount: (password: string) => http<void>("DELETE", "/me", { password }),
 };

@@ -11,8 +11,19 @@ pub struct Config {
     pub cookie_secure: bool,
     pub session_days: i64,
     pub upload_dir: PathBuf,
-    /// Upsert the demo job listings on startup (until Phase 2b crawls real ones).
+    /// Upsert the clearly-labelled demo job listings on startup.
     pub seed_demo_jobs: bool,
+    /// Run job discovery on a schedule.
+    pub crawl_enabled: bool,
+    pub crawl_interval_hours: u64,
+    pub crawl_initial_delay_secs: u64,
+    /// Pause between two requests to the same host.
+    pub crawl_delay_ms: u64,
+    /// Sent with every crawl request; robots.txt groups are matched against
+    /// the "...Bot" token in it.
+    pub crawler_user_agent: String,
+    /// Enables `POST /api/admin/crawl` when set (send it as `x-admin-token`).
+    pub admin_token: Option<String>,
 }
 
 impl Config {
@@ -32,6 +43,18 @@ impl Config {
             session_days: var("SESSION_DAYS", "30").parse().unwrap_or(30),
             upload_dir: PathBuf::from(var("UPLOAD_DIR", "./data/uploads")),
             seed_demo_jobs: flag("SEED_DEMO_JOBS", true),
+            crawl_enabled: flag("CRAWL_ENABLED", true),
+            crawl_interval_hours: var("CRAWL_INTERVAL_HOURS", "6").parse().unwrap_or(6).max(1),
+            crawl_initial_delay_secs: var("CRAWL_INITIAL_DELAY_SECS", "30").parse().unwrap_or(30),
+            crawl_delay_ms: var("CRAWL_DELAY_MS", "1500")
+                .parse()
+                .unwrap_or(1500)
+                .max(500),
+            crawler_user_agent: var(
+                "CRAWLER_USER_AGENT",
+                "Mozilla/5.0 (compatible; JobDiscoveryBot/0.1)",
+            ),
+            admin_token: std::env::var("ADMIN_TOKEN").ok().filter(|t| t.len() >= 16),
         })
     }
 }

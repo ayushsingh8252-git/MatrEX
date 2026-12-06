@@ -134,7 +134,7 @@ export default function Companies() {
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {results.map(({ company, roles }) => (
-              <CompanyCard key={company.id} company={company} openRoles={roles} />
+              <CompanyCard key={company.id} company={company} openRoles={roles} live={!!catalog?.hasLive} />
             ))}
           </div>
         )}
@@ -144,7 +144,10 @@ export default function Companies() {
         <strong className="font-semibold text-ink-900">How this directory was verified.</strong> Researched on{" "}
         {formatDate(VERIFIED_ON)} from each company's official website. A career page is marked verified only when it is
         linked from the official site and loaded during research; otherwise it is left blank and labelled “not verified”.
-        Vadodara presence comes from official contact pages, office lists or job locations. Role counts are demo data.
+        Vadodara presence comes from official contact pages, office lists or job locations.{" "}
+        {catalog?.hasLive
+          ? "Role counts are open Vadodara listings read from each company's official careers source."
+          : "Role counts are demo data."}
       </Notice>
     </>
   );

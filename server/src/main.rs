@@ -1,16 +1,20 @@
-//! MATRIX REST API (Phase 2a).
+//! MATRIX REST API.
 //!
 //! Accounts and sessions, candidate profile/resume/applications/saved jobs/
-//! settings, plus the company directory and job catalog. Job *discovery*
-//! (crawling career pages) arrives in Phase 2b; until then the catalog holds
-//! the researched companies and clearly-labelled demo listings.
+//! settings, the company directory, job discovery from official career
+//! sources (Phase 2b) and server-side matching with resume skill extraction
+//! and in-app job alerts (Phase 2c).
 
 mod auth;
 mod config;
+mod crawler;
 mod error;
+mod matching;
 mod models;
+mod resume_parse;
 mod routes;
 mod seed;
+mod skills;
 
 use std::sync::Arc;
 
@@ -26,6 +30,8 @@ pub struct AppState {
     pub db: sqlx::PgPool,
     pub config: Arc<Config>,
     pub limiter: Arc<LoginLimiter>,
+    /// Held while a crawl runs, so scheduled and manual runs never overlap.
+    pub crawl_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 #[tokio::main]
@@ -43,6 +49,7 @@ async fn main() -> anyhow::Result<()> {
     let db = connect(&config.database_url).await?;
     sqlx::migrate!("./migrations").run(&db).await?;
     seed::run(&db, config.seed_demo_jobs).await?;
+    crawler::seed_sources(&db).await?;
 
     let cors = CorsLayer::new()
         .allow_origin(config.cors_origin.parse::<HeaderValue>()?)
@@ -54,14 +61,19 @@ async fn main() -> anyhow::Result<()> {
             Method::PATCH,
             Method::DELETE,
         ])
-        .allow_headers([header::CONTENT_TYPE]);
+        .allow_headers([
+            header::CONTENT_TYPE,
+            header::HeaderName::from_static("x-admin-token"),
+        ]);
 
     let bind = config.bind_addr.clone();
     let state = AppState {
         db,
         config: Arc::new(config),
         limiter: Arc::new(LoginLimiter::default()),
+        crawl_lock: Arc::new(tokio::sync::Mutex::new(())),
     };
+    crawler::spawn_scheduler(state.clone());
     let app = routes::router(state)
         .layer(cors)
         .layer(TraceLayer::new_for_http());

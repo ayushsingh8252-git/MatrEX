@@ -34,7 +34,7 @@ pub async fn get_company(
 
 pub async fn list_jobs(State(state): State<AppState>) -> ApiResult<Json<Vec<Job>>> {
     let rows = sqlx::query_as::<_, JobRow>(&format!(
-        "SELECT {JOB_COLUMNS} FROM jobs ORDER BY posted_at DESC"
+        "SELECT {JOB_COLUMNS} FROM jobs ORDER BY status = 'open' DESC, posted_at DESC"
     ))
     .fetch_all(&state.db)
     .await?;

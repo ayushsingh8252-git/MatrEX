@@ -92,8 +92,8 @@ export default function Applications() {
       />
 
       <Notice className="mb-5" icon={<Info className="size-4" />}>
-        These are <strong className="font-semibold">demo records</strong>. MATRIX has not submitted any application to any
-        employer — automated submission is not part of Phase 1, and will always require your approval.
+        MATRIX has <strong className="font-semibold">not submitted any application</strong> to any employer. Statuses here
+        are your own updates; automated submission isn't live yet and will always require your approval.
       </Notice>
 
       {/* status tabs */}

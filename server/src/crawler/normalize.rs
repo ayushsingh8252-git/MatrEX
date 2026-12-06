@@ -1,0 +1,569 @@
+//! Turns what a source publishes into MATRIX's job shape. Everything here is
+//! derived from the listing's own text; nothing is invented. Fields a listing
+//! does not state stay unknown (experience) or get a neutral default noted in
+//! the code (job type: full-time, work mode: on-site).
+
+use std::sync::OnceLock;
+
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use regex::Regex;
+use scraper::{ElementRef, Html, Node, Selector};
+
+use crate::skills;
+
+/* ------------------------------------------------------------ HTML → text */
+
+const SKIP: &[&str] = &[
+    "script", "style", "noscript", "nav", "header", "footer", "form", "svg", "button", "iframe",
+    "select",
+];
+const BLOCK: &[&str] = &[
+    "p",
+    "div",
+    "section",
+    "article",
+    "li",
+    "ul",
+    "ol",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "br",
+    "tr",
+    "table",
+    "blockquote",
+];
+
+fn walk(el: ElementRef, out: &mut String) {
+    for child in el.children() {
+        match child.value() {
+            Node::Text(t) => out.push_str(t),
+            Node::Element(e) => {
+                let name = e.name();
+                if SKIP.contains(&name) {
+                    continue;
+                }
+                let block = BLOCK.contains(&name);
+                if block {
+                    out.push('\n');
+                }
+                if name == "li" {
+                    out.push_str("• ");
+                }
+                if let Some(child_el) = ElementRef::wrap(child) {
+                    walk(child_el, out);
+                }
+                if block {
+                    out.push('\n');
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Collapses whitespace inside lines and drops empty lines.
+pub fn tidy_lines(raw: &str) -> String {
+    raw.lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|l| !l.is_empty() && l != "•")
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Readable text of an HTML fragment (e.g. an ATS job description).
+pub fn fragment_text(html: &str) -> String {
+    let doc = Html::parse_fragment(html);
+    let mut out = String::new();
+    walk(doc.root_element(), &mut out);
+    tidy_lines(&decode_entities(&out))
+}
+
+/// Main readable text of a full page: the first of main/article/content
+/// containers, else the body, without navigation, header and footer.
+pub fn page_text(doc: &Html) -> String {
+    static SEL: OnceLock<Vec<Selector>> = OnceLock::new();
+    let sels = SEL.get_or_init(|| {
+        [
+            ".job-description",
+            ".entry-content",
+            ".hentry",
+            "article",
+            "main",
+            "#content",
+            "body",
+        ]
+        .iter()
+        .filter_map(|s| Selector::parse(s).ok())
+        .collect()
+    });
+    for sel in sels {
+        if let Some(el) = doc.select(sel).next() {
+            let mut out = String::new();
+            walk(el, &mut out);
+            let text = tidy_lines(&out);
+            if text.len() > 80 {
+                return text;
+            }
+        }
+    }
+    String::new()
+}
+
+pub fn element_text(el: ElementRef) -> String {
+    el.text()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn decode_entities(s: &str) -> String {
+    s.replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+}
+
+/* ---------------------------------------------------------------- fields */
+
+pub fn clean_title(raw: &str) -> String {
+    let t = decode_entities(raw)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    t.chars().take(160).collect()
+}
+
+/// True when a place name refers to Vadodara (also known as Baroda).
+pub fn is_vadodara(s: &str) -> bool {
+    let l = s.to_lowercase();
+    l.contains("vadodara") || l.contains("baroda")
+}
+
+/// "VADODARA" / "Vadodara - Gujarat" / "Vadodara, India" → "Vadodara".
+pub fn city_name(raw: &str) -> String {
+    let first = raw
+        .split([',', '-', '–', '(', '|'])
+        .next()
+        .unwrap_or(raw)
+        .trim();
+    first
+        .split_whitespace()
+        .map(|w| {
+            let mut c = w.chars();
+            match c.next() {
+                Some(f) => f.to_uppercase().collect::<String>() + &c.as_str().to_lowercase(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Joins distinct city names, Vadodara first.
+pub fn location_label(places: &[String]) -> String {
+    let mut cities: Vec<String> = Vec::new();
+    for p in places {
+        let c = if is_vadodara(p) {
+            "Vadodara".to_string()
+        } else {
+            city_name(p)
+        };
+        if !c.is_empty() && !cities.contains(&c) {
+            cities.push(c);
+        }
+    }
+    cities.sort_by_key(|c| c != "Vadodara");
+    if cities.is_empty() {
+        "Location not stated".into()
+    } else {
+        cities.join(" / ")
+    }
+}
+
+/// Lowercase words separated by single spaces and padded with spaces, so
+/// keywords can be matched as whole words (" sales " never matches
+/// "salesforce", " intern " never matches "international").
+pub fn words(s: &str) -> String {
+    let spaced: String = s
+        .to_lowercase()
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '+' || c == '#' || c == '.' {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let joined = spaced
+        .split_whitespace()
+        .map(|w| w.trim_end_matches('.'))
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(" {joined} ")
+}
+
+fn has_word(haystack: &str, keywords: &[&str]) -> bool {
+    keywords
+        .iter()
+        .any(|k| haystack.contains(&format!(" {k} ")))
+}
+
+pub fn category(title: &str, department: Option<&str>) -> &'static str {
+    let t = words(title);
+    let d = words(department.unwrap_or(""));
+    let has = |k: &[&str]| has_word(&t, k) || has_word(&d, k);
+    if has(&[
+        "qa",
+        "quality assurance",
+        "test",
+        "tester",
+        "testing",
+        "sdet",
+        "verification engineer",
+    ]) {
+        "Quality"
+    } else if has(&[
+        "ai",
+        "ml",
+        "machine learning",
+        "data",
+        "llm",
+        "genai",
+        "scientist",
+        "analytics",
+    ]) {
+        "Data & AI"
+    } else if has(&[
+        "devops",
+        "cloud",
+        "sre",
+        "site reliability",
+        "infrastructure",
+        "infra",
+        "system administrator",
+        "sysadmin",
+        "network",
+        "it service",
+        "digital workplace",
+        "security",
+        "soc",
+        "cybersecurity",
+        "it support",
+    ]) {
+        "DevOps & Cloud"
+    } else if has(&[
+        "embedded",
+        "firmware",
+        "hardware",
+        "electronics",
+        "pcb",
+        "fpga",
+        "vlsi",
+        "rtos",
+    ]) {
+        "Embedded"
+    } else if has(&["mechanical", "draftsman", "cad", "mcad"]) {
+        "Engineering"
+    } else if has(&[
+        "design", "designer", "ui", "ux", "graphic", "video", "creative",
+    ]) {
+        "Design"
+    } else if has(&[
+        "product manager",
+        "product owner",
+        "business analyst",
+        "project manager",
+        "program manager",
+        "scrum master",
+        "analyst",
+        "delivery manager",
+    ]) {
+        "Product & Analysis"
+    } else if has(&[
+        "sales",
+        "marketing",
+        "business development",
+        "bdm",
+        "bde",
+        "seo",
+        "social media",
+        "growth",
+        "presales",
+        "pre sales",
+        "account manager",
+        "content",
+    ]) {
+        "Sales & Growth"
+    } else if has(&[
+        "developer",
+        "engineer",
+        "programmer",
+        "architect",
+        "full stack",
+        "fullstack",
+        "frontend",
+        "backend",
+        "software",
+        ".net",
+        "java",
+        "php",
+        "technical lead",
+        "tech lead",
+    ]) {
+        "Engineering"
+    } else {
+        "Business & Operations"
+    }
+}
+
+/// Maps an ATS employment type to MATRIX's; unknown types default to
+/// full-time unless the title says intern/trainee/contract.
+pub fn job_type(hint: Option<&str>, title: &str) -> &'static str {
+    let h = words(hint.unwrap_or(""));
+    let t = words(title);
+    let intern = ["intern", "interns", "internship", "trainee"];
+    if has_word(&h, &intern) || has_word(&t, &intern) {
+        "Internship"
+    } else if has_word(&h, &["contract", "contractor", "temporary", "freelance"])
+        || has_word(&t, &["contract"])
+    {
+        "Contract"
+    } else {
+        "Full-time"
+    }
+}
+
+/// Explicit work-mode hints only; listings that say nothing are on-site.
+pub fn work_mode(hint: Option<&str>, text: &str) -> &'static str {
+    let h = hint.unwrap_or("").to_lowercase();
+    let t = text.to_lowercase();
+    if h.contains("hybrid")
+        || t.contains("hybrid work")
+        || t.contains("hybrid model")
+        || t.contains("work mode: hybrid")
+    {
+        "Hybrid"
+    } else if h.contains("remote")
+        || h.contains("telecommute")
+        || t.contains("fully remote")
+        || t.contains("work from home")
+        || t.contains("work mode: remote")
+    {
+        "Remote"
+    } else {
+        "On-site"
+    }
+}
+
+/// Years of experience from text such as "3 - 5 years", "2 to 4 yrs",
+/// "5+ years", "minimum 3 years" or "fresher". Open-ended ranges get a
+/// high ceiling so they never count as "over-qualified".
+pub fn experience(text: &str) -> Option<(f64, f64)> {
+    static RANGE: OnceLock<Regex> = OnceLock::new();
+    static PLUS: OnceLock<Regex> = OnceLock::new();
+    static MIN: OnceLock<Regex> = OnceLock::new();
+    let range = RANGE.get_or_init(|| {
+        Regex::new(r"(?i)(\d{1,2}(?:\.\d)?)\s*\+?\s*(?:-|–|—|to)\s*(\d{1,2}(?:\.\d)?)\s*\+?\s*(?:years?|yrs?)").unwrap()
+    });
+    let plus =
+        PLUS.get_or_init(|| Regex::new(r"(?i)(\d{1,2}(?:\.\d)?)\s*\+\s*(?:years?|yrs?)").unwrap());
+    let min = MIN.get_or_init(|| {
+        Regex::new(r"(?i)(?:minimum|min\.?|at least|atleast)\s*(?:of\s*)?(\d{1,2}(?:\.\d)?)\s*(?:years?|yrs?)|(\d{1,2}(?:\.\d)?)\s*(?:years?|yrs?)\s*(?:of\s+)?(?:relevant\s+|professional\s+|hands-on\s+|work\s+)?experience").unwrap()
+    });
+    let num = |s: &str| s.parse::<f64>().ok();
+    if let Some(c) = range.captures(text) {
+        let (a, b) = (num(&c[1])?, num(&c[2])?);
+        if a <= b && b <= 40.0 {
+            return Some((a, b));
+        }
+    }
+    if let Some(c) = plus.captures(text) {
+        let a = num(&c[1])?;
+        if a <= 30.0 {
+            return Some((a, 30.0));
+        }
+    }
+    if let Some(c) = min.captures(text) {
+        let a = num(c.get(1).or(c.get(2))?.as_str())?;
+        if a <= 30.0 {
+            return Some((a, 30.0));
+        }
+    }
+    let l = text.to_lowercase();
+    if l.contains("fresher") || l.contains("freshers") {
+        return Some((0.0, 1.0));
+    }
+    None
+}
+
+pub fn skills_for(title: &str, text: &str, hints: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in hints
+        .iter()
+        .map(|h| skills::canonical(h))
+        .chain(skills::extract(&format!("{title}\n{text}")))
+    {
+        if !s.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(&s)) {
+            out.push(s);
+        }
+    }
+    out.truncate(15);
+    out
+}
+
+/// A short summary: the first sentences of the description, up to ~300 chars.
+pub fn summary(text: &str) -> String {
+    let flat: String = text
+        .lines()
+        .filter(|l| !l.starts_with('•') && l.len() > 40)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.is_empty() {
+        return "Full details are on the official listing.".into();
+    }
+    if flat.chars().count() <= 320 {
+        return flat;
+    }
+    let cut: String = flat.chars().take(320).collect();
+    match cut.rfind(". ") {
+        Some(i) if i > 120 => cut[..=i].to_string(),
+        _ => format!("{}…", cut.trim_end()),
+    }
+}
+
+/// Bulleted lines of the description (responsibilities/requirements).
+pub fn bullets(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            let body = l
+                .strip_prefix('•')
+                .or_else(|| l.strip_prefix("- "))
+                .or_else(|| l.strip_prefix("* "))
+                .or_else(|| l.strip_prefix('·'))?
+                .trim();
+            (body.len() >= 15 && body.len() <= 240).then(|| body.to_string())
+        })
+        .take(8)
+        .collect()
+}
+
+/* ----------------------------------------------------------------- dates */
+
+/// Parses ISO dates/timestamps ("2026-11-20", "2026-10-22T11:50:33.407Z").
+pub fn parse_date(s: &str) -> Option<DateTime<Utc>> {
+    let s = s.trim();
+    if let Ok(d) = DateTime::parse_from_rfc3339(s) {
+        return Some(d.with_timezone(&Utc));
+    }
+    if let Ok(d) = chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f") {
+        return Some(Utc.from_utc_datetime(&d));
+    }
+    NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d")
+        .ok()
+        .and_then(|d| d.and_hms_opt(0, 0, 0))
+        .map(|d| Utc.from_utc_datetime(&d))
+}
+
+/// Workday's "Posted Today" / "Posted Yesterday" / "Posted 4 Days Ago" /
+/// "Posted 30+ Days Ago".
+pub fn parse_relative_posted(s: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    let l = s.to_lowercase();
+    if l.contains("today") {
+        return Some(now);
+    }
+    if l.contains("yesterday") {
+        return Some(now - chrono::Duration::days(1));
+    }
+    let n: i64 = l
+        .split(|c: char| !c.is_ascii_digit())
+        .find(|p| !p.is_empty())?
+        .parse()
+        .ok()?;
+    Some(now - chrono::Duration::days(n))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn experience_forms() {
+        assert_eq!(experience("Experience: 3 to 5 years."), Some((3.0, 5.0)));
+        assert_eq!(experience("1 - 3 Years"), Some((1.0, 3.0)));
+        assert_eq!(experience("We need 5+ years in Java"), Some((5.0, 30.0)));
+        assert_eq!(
+            experience("Minimum 2 years of experience"),
+            Some((2.0, 30.0))
+        );
+        assert_eq!(
+            experience("4 years of relevant experience"),
+            Some((4.0, 30.0))
+        );
+        assert_eq!(experience("Freshers welcome"), Some((0.0, 1.0)));
+        assert_eq!(experience("Founded 25 years ago"), None);
+    }
+
+    #[test]
+    fn categories() {
+        assert_eq!(
+            category("Software Test Engineer (Automation + AI)", None),
+            "Quality"
+        );
+        assert_eq!(category("Principal Cloud Engineer", None), "DevOps & Cloud");
+        assert_eq!(category("Principal AI Engineer", None), "Data & AI");
+        assert_eq!(
+            category("Tech Lead - Embedded Software (Platform)", None),
+            "Embedded"
+        );
+        assert_eq!(category(".Net Full Stack", None), "Engineering");
+        assert_eq!(category("Junior Graphic & Video Editor", None), "Design");
+        assert_eq!(category("Procurement", None), "Business & Operations");
+        assert_eq!(
+            category("Product Marketing Manager", None),
+            "Sales & Growth"
+        );
+        assert_eq!(
+            category("Senior Business Analyst - L3", None),
+            "Product & Analysis"
+        );
+    }
+
+    #[test]
+    fn html_and_locations() {
+        let t = fragment_text(
+            "<p>We build &amp; ship.</p><ul><li>Own the API layer end to end</li><li>x</li></ul>",
+        );
+        assert!(t.contains("We build & ship."));
+        assert_eq!(
+            bullets(&t),
+            vec!["Own the API layer end to end".to_string()]
+        );
+        assert_eq!(
+            location_label(&["Gurgaon, India".into(), "Vadodara, India".into()]),
+            "Vadodara / Gurgaon"
+        );
+        assert_eq!(location_label(&["VADODARA".into()]), "Vadodara");
+        assert_eq!(location_label(&[]), "Location not stated");
+        assert_eq!(job_type(Some("FULL_TIME"), "Sales Intern"), "Internship");
+        assert_eq!(
+            job_type(None, "Officer/Engineer - International Sales"),
+            "Full-time"
+        );
+        assert_eq!(
+            job_type(Some("FULL_TIME"), "Job Description – Interns Batch - 2027"),
+            "Internship"
+        );
+    }
+}

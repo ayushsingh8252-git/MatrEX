@@ -4,7 +4,13 @@
 
 MATRIX is a company-centric job discovery platform. It maintains a directory of companies and their official career pages, surfaces fresh openings, matches them to a candidate's profile and (in later phases) assists with approval-gated applications.
 
-**Phase 2a (current):** React frontend + Rust API + PostgreSQL. Accounts, profiles, resume upload, saved jobs, settings and the application tracker are stored on the server, so a user's data follows them between devices. Not yet built: the real job crawler, AI agents, emails and real applications. Jobs are still demo data.
+**Current: Phases 2a–2c.** React frontend + Rust API + PostgreSQL.
+
+- **Accounts & data (2a):** profiles, resume upload, saved jobs, settings and the application tracker live on the server, so a user's data follows them between devices.
+- **Job discovery (2b):** a crawler reads openings from each company's official careers source every 6 hours, keeps them in step and closes listings that disappear.
+- **Matching (2c):** match scores are computed on the server; uploaded resumes (PDF/DOCX) are read for skills; candidates get in-app alerts for new roles above their threshold.
+
+Not built yet: AI agents, email delivery and real applications. MATRIX never contacts employers.
 
 ## Run
 
@@ -34,6 +40,12 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `COOKIE_SECURE` | API | `true`. Compose sets `false` for plain-http localhost |
 | `SESSION_DAYS` | API | `30` |
 | `SEED_DEMO_JOBS` | API | Compose sets `true`. Upserts the labelled demo jobs |
+| `CRAWL_ENABLED` | API | `true`. Scheduled job discovery |
+| `CRAWL_INTERVAL_HOURS` | API | `6` |
+| `CRAWL_INITIAL_DELAY_SECS` | API | `30`. First crawl after start-up |
+| `CRAWL_DELAY_MS` | API | `1500`. Pause between two requests to the same host (min. 500) |
+| `CRAWLER_USER_AGENT` | API | `Mozilla/5.0 (compatible; JobDiscoveryBot/0.1)`. Add a contact URL before running in production |
+| `ADMIN_TOKEN` | API | unset. When set (16+ chars), enables `POST /api/admin/crawl` with header `x-admin-token` |
 | `VITE_API_PROXY` | Vite | `http://localhost:8080` |
 | `VITE_API_BASE_URL` | frontend | empty (same origin). Set it only when the API is on another origin |
 
@@ -45,7 +57,11 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 |---|---|
 | `GET /health` | liveness + DB check |
 | `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | session cookie auth (`HttpOnly`, `SameSite=Lax`) |
-| `GET /companies`, `/companies/{id}`, `/jobs`, `/jobs/{id}` | public catalog |
+| `GET /companies`, `/companies/{id}`, `/jobs`, `/jobs/{id}` | public catalog (`/jobs` also returns recently closed listings; the UI hides them) |
+| `GET /sources` | how each company's openings are discovered, last check, open count |
+| `POST /admin/crawl` | run discovery now (needs `ADMIN_TOKEN`) |
+| `GET /me/matches` | match score for every open job, for the signed-in candidate |
+| `GET /me/notifications`, `POST /me/notifications/read` | in-app job alerts |
 | `GET/PUT /me/profile`, `POST/DELETE /me/resume`, `GET /me/resume/file` | profile + resume (PDF/DOC/DOCX, ≤ 5 MB, checked by content) |
 | `GET/POST /me/applications`, `PATCH/DELETE /me/applications/{id}` | tracker. Creating one never contacts the employer |
 | `GET /me/saved`, `PUT/DELETE /me/saved/{jobId}` | saved jobs |
@@ -70,13 +86,50 @@ Security: Argon2 password hashes; random 256-bit session tokens, stored only as 
 
 Workspace routes require an account. Signed-out visitors are sent to `/login?next=…`.
 
+## Job discovery
+
+Each company has one source in `server/seed/job-sources.json`, checked by hand against its official careers page:
+
+| Kind | Read from | Companies |
+|---|---|---|
+| `keka`, `lever`, `workable`, `workday` | the public job feed of the hiring platform the company's careers page links to | Matrix Comsec, Prakash, Allata, Civica, Mastercard, MRI |
+| `jsonld` | schema.org `JobPosting` data on the careers page | Atyantik |
+| `links` | job pages linked from the careers page | WOVV, Spaculus, Svaapta, Pavans |
+| `manual` | not read automatically; the UI says so and links to the career page | the other 9 |
+
+Rules the crawler follows:
+
+- **Official sources only**, and only openings in Vadodara (or with no location stated).
+- **robots.txt is obeyed.** Pavans' job pages are on a host that disallows crawlers, so only the titles shown on pavansgroup.com are used.
+- **Polite:** one request at a time per host, 1.5 s apart, 30 s timeout, 6 MB response cap.
+- **Nothing is invented.** Experience, work mode and skills come from the listing text; unstated experience stays "not stated". Salary is not guessed.
+- **Expiry:** a listing missing from its source is closed on the next run; one past its "apply by" date is closed; closed listings nobody saved or applied to are deleted after 60 days. If a source suddenly returns nothing, that is treated as a failure and nothing is closed.
+
+Run a crawl by hand:
+
+```bash
+ADMIN_TOKEN=$(openssl rand -hex 24) docker compose up -d
+curl -X POST -H "x-admin-token: $ADMIN_TOKEN" http://localhost:8080/api/admin/crawl
+```
+
+## Matching
+
+`server/src/matching.rs` (and its browser copy `src/lib/matching.ts`, used for the signed-out preview) scores skills 60 · experience 20 · location 10 · role 10. Skills are compared through one shared dictionary (`server/src/skills.rs`), so "ReactJS" on a resume matches "React" on a job. A listing with no stated experience gets a neutral experience score.
+
+Uploaded PDF and DOCX resumes are read once to find skills; only the skill names are stored, not the text. The candidate chooses which suggested skills to add. Legacy `.doc` files and scanned PDFs are stored but not read.
+
+After each crawl, new listings are scored for every candidate with job alerts on; matches at or above their threshold appear in the bell menu.
+
 ## Structure
 
 ```
 server/           Rust API (axum + sqlx + Postgres)
   migrations/     SQL schema
   seed/           companies.json, demo-jobs.json (generated by scripts/export-seed.mjs)
-  src/routes/     auth, catalog, account, applications, resume
+  seed/job-sources.json  where each company's openings are read from
+  src/crawler/    discovery: polite fetcher (robots.txt), source adapters, normalisation, scheduler
+  src/routes/     auth, catalog, account, applications, resume, discovery
+  src/matching.rs, skills.rs, resume_parse.rs
 scripts/          export-seed.mjs, api-smoke.mjs
 src/
   types/          Domain types (Company, Job, Candidate, Application, …)
@@ -96,9 +149,10 @@ src/
 ## Data integrity
 
 - **Companies** (`src/data/companies.ts`): 20 companies with a Vadodara presence, researched on 5 Dec 2026 from each official website. A career-page URL is filled in only if it is linked from the official site *and* loaded during research; otherwise it is empty and marked **"Career page not verified"**. Each record lists its verification sources.
-- **Jobs**: simulated and labelled **DEMO DATA** throughout the UI (`verification = 'demo'` in the database). They are not live vacancies.
+- **Live jobs** (`verification = 'live'`): read from the official source and labelled **Official source**, with a link to the original listing and when it was last checked.
+- **Demo jobs** (`verification = 'demo'`): simulated and labelled **DEMO DATA**. Once live listings exist they are hidden unless you tick "Include demo listings"; the static website preview (no API) shows only these.
 - **Applications**: real records in the user's own tracker. MATRIX has not sent anything to any employer; status changes are the candidate's own notes.
 
 ## Next
 
-Phase 2b replaces demo jobs with a crawler for the verified career pages. `lib/matching.ts` returns the same `MatchBreakdown` shape the Job Matching Agent should return.
+Phase 3: AI agents (resume tailoring, the assistant), which will return the same `MatchBreakdown` shape. Email delivery for alerts needs a mail provider and a sender domain first.

@@ -28,6 +28,11 @@ services:
       CORS_ORIGIN: http://localhost:5173
       COOKIE_SECURE: "false"
       SEED_DEMO_JOBS: "true"
+      # job discovery from official career sources
+      CRAWL_ENABLED: ${CRAWL_ENABLED:-true}
+      CRAWL_INTERVAL_HOURS: ${CRAWL_INTERVAL_HOURS:-6}
+      # optional: enables POST /api/admin/crawl (min. 16 characters)
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

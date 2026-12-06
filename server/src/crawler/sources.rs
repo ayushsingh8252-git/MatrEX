@@ -1,0 +1,728 @@
+//! One adapter per kind of official source. Each returns the openings the
+//! source currently publishes for Vadodara (or with no location stated).
+
+use anyhow::Context;
+use chrono::{DateTime, Utc};
+use regex::Regex;
+use scraper::{Html, Selector};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use url::Url;
+
+use super::{fetch::Fetcher, normalize as n};
+
+/// A listing as read from its source, before normalisation.
+#[derive(Debug, Default, Clone)]
+pub struct RawJob {
+    pub external_id: String,
+    pub title: String,
+    pub places: Vec<String>,
+    pub text: String,
+    pub source_url: String,
+    pub posted_at: Option<DateTime<Utc>>,
+    pub valid_through: Option<DateTime<Utc>>,
+    pub job_type: Option<String>,
+    pub work_mode: Option<String>,
+    pub experience_text: Option<String>,
+    pub department: Option<String>,
+    pub skills: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Source {
+    Lever {
+        site: String,
+    },
+    Workable {
+        account: String,
+    },
+    Workday {
+        host: String,
+        tenant: String,
+        site: String,
+        search: String,
+    },
+    Keka {
+        subdomain: String,
+        embed: String,
+    },
+    Jsonld {
+        url: String,
+    },
+    Links {
+        url: String,
+        pattern: String,
+        #[serde(default)]
+        follow: bool,
+    },
+    Manual,
+}
+
+impl Source {
+    pub fn from_row(kind: &str, config: &Value) -> anyhow::Result<Self> {
+        let mut v = config.clone();
+        if !v.is_object() {
+            v = json!({});
+        }
+        v["kind"] = Value::String(kind.to_string());
+        serde_json::from_value(v).with_context(|| format!("invalid {kind} source config"))
+    }
+
+    pub async fn fetch(&self, f: &Fetcher) -> anyhow::Result<Vec<RawJob>> {
+        match self {
+            Source::Lever { site } => lever(f, site).await,
+            Source::Workable { account } => workable(f, account).await,
+            Source::Workday {
+                host,
+                tenant,
+                site,
+                search,
+            } => workday(f, host, tenant, site, search).await,
+            Source::Keka { subdomain, embed } => keka(f, subdomain, embed).await,
+            Source::Jsonld { url } => {
+                let html = f.get_text(url).await?;
+                Ok(jsonld_jobs(&html, url)
+                    .into_iter()
+                    .filter(in_scope)
+                    .collect())
+            }
+            Source::Links {
+                url,
+                pattern,
+                follow,
+            } => links(f, url, pattern, *follow).await,
+            Source::Manual => Ok(Vec::new()),
+        }
+    }
+}
+
+/// Vadodara openings, plus listings that state no location at all.
+fn in_scope(j: &RawJob) -> bool {
+    j.places.is_empty() || j.places.iter().any(|p| n::is_vadodara(p))
+}
+
+/* ----------------------------------------------------------------- Lever */
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LeverPosting {
+    id: String,
+    text: String,
+    #[serde(default)]
+    categories: LeverCategories,
+    created_at: Option<i64>,
+    #[serde(default)]
+    description_plain: String,
+    #[serde(default)]
+    lists: Vec<LeverList>,
+    #[serde(default)]
+    additional_plain: String,
+    hosted_url: String,
+    workplace_type: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct LeverCategories {
+    commitment: Option<String>,
+    department: Option<String>,
+    location: Option<String>,
+    all_locations: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct LeverList {
+    text: String,
+    content: String,
+}
+
+async fn lever(f: &Fetcher, site: &str) -> anyhow::Result<Vec<RawJob>> {
+    let url = format!("https://api.lever.co/v0/postings/{site}?mode=json");
+    let postings: Vec<LeverPosting> = f.get_json(&url).await?;
+    Ok(postings
+        .into_iter()
+        .map(|p| {
+            let mut places = p.categories.all_locations.clone().unwrap_or_default();
+            if let Some(l) = &p.categories.location {
+                places.push(l.clone());
+            }
+            let mut text = p.description_plain.clone();
+            for l in &p.lists {
+                text.push_str(&format!("\n{}\n{}", l.text, n::fragment_text(&l.content)));
+            }
+            text.push('\n');
+            text.push_str(&p.additional_plain);
+            RawJob {
+                external_id: p.id,
+                title: n::clean_title(&p.text),
+                places,
+                text: n::tidy_lines(&text),
+                source_url: p.hosted_url,
+                posted_at: p.created_at.and_then(DateTime::from_timestamp_millis),
+                job_type: p.categories.commitment,
+                work_mode: p.workplace_type,
+                department: p.categories.department,
+                ..Default::default()
+            }
+        })
+        .filter(in_scope)
+        .collect())
+}
+
+/* -------------------------------------------------------------- Workable */
+
+#[derive(Deserialize)]
+struct WorkableAccount {
+    jobs: Vec<WorkableJob>,
+}
+
+#[derive(Deserialize)]
+struct WorkableJob {
+    title: String,
+    shortcode: String,
+    employment_type: Option<String>,
+    #[serde(default)]
+    telecommuting: bool,
+    department: Option<String>,
+    url: String,
+    published_on: Option<String>,
+    created_at: Option<String>,
+    city: Option<String>,
+    #[serde(default)]
+    locations: Vec<WorkableLocation>,
+    description: Option<String>,
+    experience: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct WorkableLocation {
+    city: Option<String>,
+}
+
+async fn workable(f: &Fetcher, account: &str) -> anyhow::Result<Vec<RawJob>> {
+    let url = format!("https://apply.workable.com/api/v1/widget/accounts/{account}?details=true");
+    let acc: WorkableAccount = f.get_json(&url).await?;
+    Ok(acc
+        .jobs
+        .into_iter()
+        .map(|j| {
+            let mut places: Vec<String> =
+                j.locations.iter().filter_map(|l| l.city.clone()).collect();
+            if let Some(c) = j.city {
+                places.push(c);
+            }
+            RawJob {
+                external_id: j.shortcode,
+                title: n::clean_title(&j.title),
+                places,
+                text: j
+                    .description
+                    .as_deref()
+                    .map(n::fragment_text)
+                    .unwrap_or_default(),
+                source_url: j.url,
+                posted_at: j
+                    .published_on
+                    .or(j.created_at)
+                    .as_deref()
+                    .and_then(n::parse_date),
+                job_type: j.employment_type,
+                work_mode: j.telecommuting.then(|| "remote".to_string()),
+                experience_text: j.experience,
+                department: j.department,
+                ..Default::default()
+            }
+        })
+        .filter(in_scope)
+        .collect())
+}
+
+/* --------------------------------------------------------------- Workday */
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WdList {
+    #[serde(default)]
+    total: usize,
+    #[serde(default)]
+    job_postings: Vec<WdPosting>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WdPosting {
+    external_path: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WdDetail {
+    job_posting_info: WdInfo,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WdInfo {
+    id: Option<String>,
+    title: String,
+    #[serde(default)]
+    job_description: String,
+    location: Option<String>,
+    #[serde(default)]
+    additional_locations: Vec<String>,
+    posted_on: Option<String>,
+    start_date: Option<String>,
+    end_date: Option<String>,
+    time_type: Option<String>,
+    remote_type: Option<String>,
+    external_url: Option<String>,
+    job_req_id: Option<String>,
+}
+
+async fn workday(
+    f: &Fetcher,
+    host: &str,
+    tenant: &str,
+    site: &str,
+    search: &str,
+) -> anyhow::Result<Vec<RawJob>> {
+    let base = format!("https://{host}/wday/cxs/{tenant}/{site}");
+    let mut paths = Vec::new();
+    let mut offset = 0;
+    loop {
+        let body =
+            json!({ "appliedFacets": {}, "limit": 20, "offset": offset, "searchText": search });
+        let page: WdList = f.post_json(&format!("{base}/jobs"), &body).await?;
+        let n_page = page.job_postings.len();
+        paths.extend(
+            page.job_postings
+                .into_iter()
+                .filter_map(|p| p.external_path),
+        );
+        offset += 20;
+        if n_page < 20 || offset >= page.total.min(100) {
+            break;
+        }
+    }
+    let now = Utc::now();
+    let mut out = Vec::new();
+    // each detail is a separate request; cap per source to stay polite
+    for path in paths.into_iter().take(30) {
+        let d: WdDetail = match f.get_json(&format!("{base}{path}")).await {
+            Ok(d) => d,
+            Err(e) => {
+                tracing::warn!("workday detail {path}: {e:#}");
+                continue;
+            }
+        };
+        let i = d.job_posting_info;
+        let mut places = i.additional_locations.clone();
+        if let Some(l) = &i.location {
+            places.insert(0, l.clone());
+        }
+        let job = RawJob {
+            external_id: i.job_req_id.or(i.id).unwrap_or_else(|| path.clone()),
+            title: n::clean_title(&i.title),
+            places,
+            text: n::fragment_text(&i.job_description),
+            source_url: i
+                .external_url
+                .unwrap_or_else(|| format!("https://{host}/{site}{path}")),
+            posted_at: i.start_date.as_deref().and_then(n::parse_date).or_else(|| {
+                i.posted_on
+                    .as_deref()
+                    .and_then(|p| n::parse_relative_posted(p, now))
+            }),
+            valid_through: i.end_date.as_deref().and_then(n::parse_date),
+            job_type: i.time_type,
+            work_mode: i.remote_type,
+            ..Default::default()
+        };
+        // the search is full-text; keep only roles actually located in Vadodara
+        if job.places.iter().any(|p| n::is_vadodara(p)) {
+            out.push(job);
+        }
+    }
+    Ok(out)
+}
+
+/* ------------------------------------------------------------------ Keka */
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KekaJob {
+    id: i64,
+    title: String,
+    #[serde(default)]
+    description: String,
+    department_name: Option<String>,
+    #[serde(default)]
+    job_locations: Vec<KekaLocation>,
+    experience: Option<String>,
+    published_on: Option<String>,
+    #[serde(default)]
+    skill_names: Vec<Value>,
+}
+
+#[derive(Deserialize)]
+struct KekaLocation {
+    city: Option<String>,
+    name: Option<String>,
+}
+
+async fn keka(f: &Fetcher, subdomain: &str, embed: &str) -> anyhow::Result<Vec<RawJob>> {
+    let url = format!("https://{subdomain}.keka.com/careers/api/embedjobs/default/active/{embed}");
+    let jobs: Vec<KekaJob> = f.get_json(&url).await?;
+    Ok(jobs
+        .into_iter()
+        .map(|j| RawJob {
+            external_id: j.id.to_string(),
+            title: n::clean_title(&j.title),
+            places: j
+                .job_locations
+                .iter()
+                .filter_map(|l| l.city.clone().or_else(|| l.name.clone()))
+                .filter(|c| !c.trim().is_empty())
+                .collect(),
+            text: n::fragment_text(&j.description),
+            source_url: format!("https://{subdomain}.keka.com/careers/jobdetails/{}", j.id),
+            posted_at: j.published_on.as_deref().and_then(n::parse_date),
+            experience_text: j.experience,
+            department: j.department_name,
+            skills: j
+                .skill_names
+                .iter()
+                .filter_map(|v| match v {
+                    Value::String(s) => Some(s.clone()),
+                    Value::Object(o) => o.get("name").and_then(Value::as_str).map(str::to_string),
+                    _ => None,
+                })
+                .collect(),
+            ..Default::default()
+        })
+        .filter(in_scope)
+        .collect())
+}
+
+/* ------------------------------------------------- schema.org JobPosting */
+
+fn as_list(v: &Value) -> Vec<&Value> {
+    match v {
+        Value::Array(a) => a.iter().collect(),
+        Value::Null => Vec::new(),
+        other => vec![other],
+    }
+}
+
+fn str_of(v: &Value) -> Option<String> {
+    match v {
+        Value::String(s) => Some(s.clone()),
+        Value::Array(a) => a.first().and_then(str_of),
+        Value::Object(o) => o.get("name").or_else(|| o.get("@id")).and_then(str_of),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn is_job_posting(v: &Value) -> bool {
+    as_list(&v["@type"])
+        .iter()
+        .any(|t| t.as_str() == Some("JobPosting"))
+}
+
+fn collect_postings<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+    match v {
+        Value::Array(a) => a.iter().for_each(|x| collect_postings(x, out)),
+        Value::Object(o) => {
+            if is_job_posting(v) {
+                out.push(v);
+            } else if let Some(g) = o.get("@graph") {
+                collect_postings(g, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Every JobPosting in the page's JSON-LD blocks.
+pub fn jsonld_jobs(html: &str, page_url: &str) -> Vec<RawJob> {
+    let doc = Html::parse_document(html);
+    let Ok(sel) = Selector::parse(r#"script[type="application/ld+json"]"#) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for script in doc.select(&sel) {
+        let raw: String = script.text().collect();
+        let Ok(v) = serde_json::from_str::<Value>(raw.trim()) else {
+            continue;
+        };
+        let mut postings = Vec::new();
+        collect_postings(&v, &mut postings);
+        for p in postings {
+            let Some(title) = str_of(&p["title"]) else {
+                continue;
+            };
+            let url = str_of(&p["url"]).unwrap_or_else(|| page_url.to_string());
+            let places: Vec<String> = as_list(&p["jobLocation"])
+                .iter()
+                .filter_map(|l| {
+                    let a = &l["address"];
+                    str_of(&a["addressLocality"]).or_else(|| str_of(&a["addressRegion"]))
+                })
+                .collect();
+            let exp = match &p["experienceRequirements"] {
+                Value::Object(o) => o
+                    .get("monthsOfExperience")
+                    .and_then(Value::as_f64)
+                    .map(|m| format!("{}+ years", (m / 12.0).round())),
+                other => str_of(other),
+            };
+            out.push(RawJob {
+                external_id: str_of(&p["identifier"])
+                    .or_else(|| str_of(&p["@id"]))
+                    .unwrap_or_else(|| url.clone()),
+                title: n::clean_title(&title),
+                places,
+                text: str_of(&p["description"])
+                    .map(|d| n::fragment_text(&d))
+                    .unwrap_or_default(),
+                source_url: url,
+                posted_at: str_of(&p["datePosted"]).as_deref().and_then(n::parse_date),
+                valid_through: str_of(&p["validThrough"])
+                    .as_deref()
+                    .and_then(n::parse_date),
+                job_type: str_of(&p["employmentType"]),
+                work_mode: str_of(&p["jobLocationType"]),
+                experience_text: exp,
+                department: str_of(&p["occupationalCategory"]),
+                skills: as_list(&p["skills"])
+                    .iter()
+                    .filter_map(|s| str_of(s))
+                    .collect(),
+            });
+        }
+    }
+    out
+}
+
+/* ------------------------------------------------- linked job detail pages */
+
+/// Text that is a call to action, not a job title.
+fn generic_link_text(t: &str) -> bool {
+    let l = t.trim().to_lowercase();
+    l.len() < 3
+        || [
+            "apply",
+            "apply now",
+            "read more",
+            "view details",
+            "view job",
+            "know more",
+            "learn more",
+            "details",
+            "view",
+        ]
+        .contains(&l.as_str())
+}
+
+/// WordPress job plugins/themes expose taxonomy terms as post classes, e.g.
+/// `job_location-vadodara job_type-on-site job_role-full-time`.
+fn wp_terms(doc: &Html) -> (Vec<String>, Option<String>, Option<String>) {
+    let sel =
+        Selector::parse(r#"[class*="job_location-"], [class*="job_type-"], [class*="job_role-"]"#)
+            .expect("valid selector");
+    let (mut places, mut mode, mut role) = (Vec::new(), None, None);
+    if let Some(el) = doc.select(&sel).next() {
+        for c in el.value().classes() {
+            if let Some(v) = c.strip_prefix("job_location-") {
+                places.push(v.replace('-', " "));
+            } else if let Some(v) = c.strip_prefix("job_type-") {
+                mode = Some(v.replace('-', " "));
+            } else if let Some(v) = c.strip_prefix("job_role-") {
+                role = Some(v.replace('-', " "));
+            }
+        }
+    }
+    (places, mode, role)
+}
+
+struct Link {
+    url: String,
+    /// Best title candidate: the anchor's `title` attribute, a heading
+    /// inside it, or its text.
+    title: String,
+    /// All text of the anchor (cards often show location and experience).
+    text: String,
+}
+
+fn link_title(el: scraper::ElementRef) -> String {
+    let heading = Selector::parse("h1, h2, h3, h4, h5, h6, strong").expect("valid selector");
+    el.value()
+        .attr("title")
+        .map(str::to_string)
+        .filter(|t| !generic_link_text(t))
+        .or_else(|| {
+            el.select(&heading)
+                .map(n::element_text)
+                .find(|t| !generic_link_text(t))
+        })
+        .unwrap_or_else(|| n::element_text(el))
+}
+
+async fn links(f: &Fetcher, url: &str, pattern: &str, follow: bool) -> anyhow::Result<Vec<RawJob>> {
+    let re = Regex::new(pattern).context("bad link pattern")?;
+    let base = Url::parse(url)?;
+    let html = f.get_text(url).await?;
+    let found: Vec<Link> = {
+        let doc = Html::parse_document(&html);
+        let a = Selector::parse("a[href]").expect("valid selector");
+        let mut v: Vec<Link> = Vec::new();
+        for el in doc.select(&a) {
+            let Some(href) = el.value().attr("href") else {
+                continue;
+            };
+            let Ok(abs) = base.join(href) else { continue };
+            let mut abs = abs.to_string();
+            if let Some(i) = abs.find('#') {
+                abs.truncate(i);
+            }
+            if abs == url || !re.is_match(&abs) {
+                continue;
+            }
+            let link = Link {
+                title: link_title(el),
+                text: n::element_text(el),
+                url: abs,
+            };
+            match v.iter_mut().find(|l| l.url == link.url) {
+                // prefer a descriptive anchor over "Apply"/"Read more"
+                Some(existing)
+                    if generic_link_text(&existing.title) && !generic_link_text(&link.title) =>
+                {
+                    *existing = link
+                }
+                Some(_) => {}
+                None => v.push(link),
+            }
+        }
+        v
+    };
+
+    let mut out = Vec::new();
+    for link in found.into_iter().take(40) {
+        if !follow {
+            // the job page may not be crawled: use what the listing shows
+            if generic_link_text(&link.title) {
+                continue;
+            }
+            out.push(RawJob {
+                external_id: link.url.clone(),
+                title: n::clean_title(&link.title),
+                places: if n::is_vadodara(&link.text) {
+                    vec!["Vadodara".into()]
+                } else {
+                    Vec::new()
+                },
+                experience_text: Some(link.text.clone()),
+                source_url: link.url,
+                ..Default::default()
+            });
+            continue;
+        }
+        let page = match f.get_text(&link.url).await {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::warn!("job page {}: {e:#}", link.url);
+                continue;
+            }
+        };
+        if let Some(mut j) = jsonld_jobs(&page, &link.url).into_iter().next() {
+            j.source_url = link.url.clone();
+            j.external_id = link.url;
+            out.push(j);
+            continue;
+        }
+        let doc = Html::parse_document(&page);
+        let h1 = Selector::parse("h1").expect("valid selector");
+        let og = Selector::parse(r#"meta[property="og:title"]"#).expect("valid selector");
+        let title = doc
+            .select(&h1)
+            .map(n::element_text)
+            .find(|t| !t.is_empty() && !generic_link_text(t))
+            .or_else(|| {
+                doc.select(&og)
+                    .next()
+                    .and_then(|m| m.value().attr("content"))
+                    .map(str::to_string)
+            })
+            .or_else(|| (!generic_link_text(&link.title)).then(|| link.title.clone()));
+        let Some(title) = title else { continue };
+        let text = n::page_text(&doc);
+        let (mut places, mode, role) = wp_terms(&doc);
+        if places.is_empty() && n::is_vadodara(&text) {
+            places.push("Vadodara".into());
+        }
+        out.push(RawJob {
+            external_id: link.url.clone(),
+            title: n::clean_title(&title),
+            places,
+            work_mode: mode,
+            job_type: role,
+            text: text.chars().take(6000).collect(),
+            source_url: link.url,
+            ..Default::default()
+        });
+    }
+    Ok(out.into_iter().filter(in_scope).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_jsonld_postings() {
+        let html = r#"<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization"},
+          {"@type":"JobPosting","title":"Senior Business Analyst - L3","url":"https://x.keka.com/careers/jobdetails/1",
+           "datePosted":"2026-11-18","jobLocation":{"@type":"Place","address":{"addressLocality":"Vadodara"}}}]}</script>"#;
+        let jobs = jsonld_jobs(html, "https://example.com/careers/");
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].title, "Senior Business Analyst - L3");
+        assert_eq!(jobs[0].places, vec!["Vadodara".to_string()]);
+        assert!(jobs[0].posted_at.is_some());
+    }
+
+    #[test]
+    fn reads_wordpress_job_terms() {
+        let doc = Html::parse_document(
+            r#"<div class="post-1 currentopenings hentry job_type-on-site job_role-full-time job_location-abu-dhabi"><h1>X</h1></div>"#,
+        );
+        let (places, mode, role) = wp_terms(&doc);
+        assert_eq!(places, vec!["abu dhabi".to_string()]);
+        assert_eq!(mode.as_deref(), Some("on site"));
+        assert_eq!(role.as_deref(), Some("full time"));
+    }
+
+    #[test]
+    fn card_title_prefers_title_attribute() {
+        let doc = Html::parse_fragment(
+            r#"<a href="/x" title="QA Analyst"><div><h3>QA Analyst</h3><p>Vadodara &bull; 3 - 4 Years &bull; 1 Vacancy</p></div></a>"#,
+        );
+        let a = Selector::parse("a").unwrap();
+        let el = doc.select(&a).next().unwrap();
+        assert_eq!(link_title(el), "QA Analyst");
+        assert!(n::is_vadodara(&n::element_text(el)));
+        assert_eq!(n::experience(&n::element_text(el)), Some((3.0, 4.0)));
+    }
+
+    #[test]
+    fn source_config_parses() {
+        let s = Source::from_row("keka", &json!({"subdomain":"a","embed":"b"})).unwrap();
+        assert!(matches!(s, Source::Keka { .. }));
+        assert!(matches!(
+            Source::from_row("manual", &Value::Null).unwrap(),
+            Source::Manual
+        ));
+    }
+}

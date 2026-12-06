@@ -22,7 +22,7 @@ import { usePrepareApplication } from "@/components/jobs/usePrepareApplication";
 import { JobCard } from "@/components/jobs/JobCard";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
-import { Badge, DemoBadge } from "@/components/ui/Badge";
+import { Badge, SourceBadge } from "@/components/ui/Badge";
 import { MatchRing } from "@/components/ui/MatchRing";
 import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/Button";
 import { EmptyState, ErrorState, Notice, Skeleton } from "@/components/ui/Feedback";
@@ -80,7 +80,7 @@ export default function JobDetail() {
                     <Link to={`/companies/${company.id}`} className="text-[14px] font-medium text-ink-600 hover:text-ink-950">
                       {company.name}
                     </Link>
-                    <DemoBadge />
+                    <SourceBadge verification={job.verification} />
                     {job.status === "closed" && <Badge>Closed</Badge>}
                   </div>
                   <h1 className="mt-1 text-2xl font-semibold tracking-[-0.025em] text-ink-950 sm:text-[28px]">{job.title}</h1>
@@ -96,33 +96,55 @@ export default function JobDetail() {
             </div>
 
             <div className="space-y-7 p-6">
-              <Notice icon={<Info className="size-4" />}>
-                This is a <strong className="font-semibold">simulated listing</strong> for the Phase 1 demo. Check{" "}
-                <a href={job.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
-                  {company.name}'s official career page
-                </a>{" "}
-                for real openings.
-              </Notice>
+              {job.status === "closed" ? (
+                <Notice icon={<Info className="size-4" />}>
+                  This listing is <strong className="font-semibold">no longer published</strong> on {company.name}'s careers
+                  source. It is kept here because it is in your tracker or saved jobs.
+                </Notice>
+              ) : job.verification === "demo" ? (
+                <Notice icon={<Info className="size-4" />}>
+                  This is a <strong className="font-semibold">simulated listing</strong> for the demo. Check{" "}
+                  <a href={job.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
+                    {company.name}'s official career page
+                  </a>{" "}
+                  for real openings.
+                </Notice>
+              ) : (
+                <Notice icon={<Info className="size-4" />}>
+                  Read from{" "}
+                  <a href={job.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
+                    {company.name}'s official listing
+                  </a>
+                  . MATRIX shows a summary; check the full description and apply there.
+                </Notice>
+              )}
 
               <section>
                 <h2 className="text-[15px] font-semibold text-ink-950">About the role</h2>
                 <p className="mt-2 text-[14.5px] leading-relaxed text-ink-600">{job.summary}</p>
               </section>
 
-              <section>
-                <h2 className="text-[15px] font-semibold text-ink-950">What you'll do</h2>
-                <ul className="mt-3 space-y-2">
-                  {job.responsibilities.map((r) => (
-                    <li key={r} className="flex gap-2.5 text-[14.5px] text-ink-600">
-                      <span className="mt-2 size-1.5 shrink-0 rounded-full bg-ink-300" />
-                      {r}
-                    </li>
-                  ))}
-                </ul>
-              </section>
+              {job.responsibilities.length > 0 && (
+                <section>
+                  <h2 className="text-[15px] font-semibold text-ink-950">
+                    {job.verification === "live" ? "From the listing" : "What you'll do"}
+                  </h2>
+                  <ul className="mt-3 space-y-2">
+                    {job.responsibilities.map((r) => (
+                      <li key={r} className="flex gap-2.5 text-[14.5px] text-ink-600">
+                        <span className="mt-2 size-1.5 shrink-0 rounded-full bg-ink-300" />
+                        {r}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
+              {job.skills.length > 0 && (
               <section>
-                <h2 className="text-[15px] font-semibold text-ink-950">Required skills</h2>
+                <h2 className="text-[15px] font-semibold text-ink-950">
+                  {job.verification === "live" ? "Skills mentioned" : "Required skills"}
+                </h2>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {job.skills.map((s) => {
                     const hit = match.matchedSkills.includes(s);
@@ -141,6 +163,7 @@ export default function JobDetail() {
                   })}
                 </div>
               </section>
+              )}
             </div>
           </Card>
 
@@ -167,10 +190,16 @@ export default function JobDetail() {
               </div>
             </div>
             <dl className="mt-4 space-y-2 border-t border-ink-100 pt-4 text-[13px]">
-              <Row label="Skills matched" value={`${match.matchedSkills.length} of ${job.skills.length}`} ok={match.matchedSkills.length / job.skills.length >= 0.6} />
+              <Row
+                label="Skills matched"
+                value={job.skills.length ? `${match.matchedSkills.length} of ${job.skills.length}` : "None listed"}
+                ok={job.skills.length > 0 && match.matchedSkills.length / job.skills.length >= 0.6}
+              />
               <Row
                 label="Experience"
-                value={match.experienceFit === "within" ? "Within range" : match.experienceFit === "under" ? "Below range" : "Above range"}
+                value={
+                  { within: "Within range", under: "Below range", over: "Above range", unknown: "Not stated" }[match.experienceFit]
+                }
                 ok={match.experienceFit === "within"}
               />
               <Row label="Location" value={match.locationFit ? "Matches preferences" : "Outside preferences"} ok={match.locationFit} />
@@ -224,7 +253,11 @@ export default function JobDetail() {
               <Meta label="Last checked">{formatRelative(job.lastCheckedAt)}</Meta>
               <Meta label="Status">{job.status === "open" ? "Open" : "Closed"}</Meta>
               <Meta label="Verification">
-                <span className="font-medium text-amber-700">Demo — not verified live</span>
+                {job.verification === "live" ? (
+                  <span className="font-medium text-signal-700">Live — read from the official source</span>
+                ) : (
+                  <span className="font-medium text-amber-700">Demo — not verified live</span>
+                )}
               </Meta>
             </dl>
           </Card>
