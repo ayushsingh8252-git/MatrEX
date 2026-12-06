@@ -21,7 +21,7 @@ export function AgentsRoadmap() {
   const sectionRef = useRef<HTMLElement>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // Physical keyboard: press D / M / R / A / O while the section is on screen.
+  // Physical keyboard: press A / Y / U / S / H while the section is on screen.
   useEffect(() => {
     let visible = false;
     const el = sectionRef.current;
@@ -126,7 +126,7 @@ export function AgentsRoadmap() {
           <div className="mt-6 flex justify-center">
             <p className="rounded-full bg-gradient-to-r from-signal-400 via-sun-400 to-coral-400 p-px">
               <span className="block rounded-full bg-[#0b0d14] px-4 py-1.5 text-[12.5px] text-ink-200">
-                Tap a key — or press <Kbd>D</Kbd> <Kbd>M</Kbd> <Kbd>R</Kbd> <Kbd>A</Kbd> <Kbd>O</Kbd> on your keyboard
+                Tap a key — or press <Kbd>A</Kbd> <Kbd>Y</Kbd> <Kbd>U</Kbd> <Kbd>S</Kbd> <Kbd>H</Kbd> on your keyboard
               </span>
             </p>
           </div>

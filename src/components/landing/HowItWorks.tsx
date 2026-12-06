@@ -1,4 +1,4 @@
-import { Bell, FileCheck2, Radar, Target } from "lucide-react";
+import { Bell, Check, MessageCircle, MousePointerClick, Radar } from "lucide-react";
 import { SectionHeading, Accent } from "@/components/ui/SectionHeading";
 import { cn } from "@/lib/cn";
 import { Bolt, Eyeball, Magnifier, PaperPlane } from "./doodles";
@@ -15,29 +15,29 @@ const STEPS = [
   {
     n: "01",
     icon: Radar,
-    title: "Discover fresh opportunities",
-    body: "We maintain a directory of companies and their official career pages. New openings are picked up from the source, not reposted from job boards.",
+    title: "We find roles that fit you",
+    body: "MATRIX watches official company career pages and scores every new opening against your resume, with matched and missing skills shown openly.",
     visual: <DiscoverVisual />,
   },
   {
     n: "02",
-    icon: Target,
-    title: "Match your profile",
-    body: "Upload your resume and set preferred roles and locations. Every opening gets a transparent match score with matched and missing skills.",
-    visual: <MatchVisual />,
+    icon: MessageCircle,
+    title: "Get pinged on WhatsApp",
+    body: "When a strong match goes live, you get a WhatsApp message with the role, the match score and how fresh it is. No app to open and no inbox to dig through.",
+    visual: <WhatsAppVisual />,
   },
   {
     n: "03",
-    icon: FileCheck2,
-    title: "Prepare applications",
-    body: "Create an application workspace per role. AI-tailored resumes and cover letters arrive next — always grounded in your real experience.",
-    visual: <PrepareVisual />,
+    icon: MousePointerClick,
+    title: "One tap. The agent applies.",
+    body: "Tap Apply and the application agent opens the company's own careers site, fills the form from your profile and tailored resume, and shows you everything before it submits.",
+    visual: <FormFillVisual />,
   },
   {
     n: "04",
     icon: Bell,
-    title: "Track your progress",
-    body: "From prepared to offer, keep every application, status change and recruiter response in one timeline.",
+    title: "Hear back on WhatsApp too",
+    body: "Every submission lands in your timeline. When a recruiter replies or the status changes, you get a WhatsApp message right away.",
     visual: <TrackVisual />,
   },
 ];
@@ -50,10 +50,10 @@ export function HowItWorks() {
           eyebrow="How it works"
           title={
             <>
-              From career page to offer, <Accent>in one flow.</Accent>
+              A WhatsApp ping, one tap, <Accent>application sent.</Accent>
             </>
           }
-          description="MATRIX starts at the source — the company — and works forward to you. Four steps replace hours of searching across portals."
+          description="No job boards and no forms to fill by hand. MATRIX finds the opening at the source, messages you on WhatsApp, and its agent applies on the company's own site once you say yes."
         />
         <div className="mt-16 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4 lg:gap-5">
           {STEPS.map(({ n, icon: Icon, title, body, visual }, i) => (
@@ -95,10 +95,6 @@ export function HowItWorks() {
 
 /* --- tiny illustrative UIs (pure markup, no data) --- */
 
-function Row({ w, accent, className }: { w: string; accent?: boolean; className?: string }) {
-  return <div className={cn("h-2 rounded-full", accent ? "bg-signal-400" : "bg-ink-200", className)} style={{ width: w }} />;
-}
-
 function DiscoverVisual() {
   return (
     <div className="w-full max-w-[220px] space-y-2">
@@ -113,44 +109,68 @@ function DiscoverVisual() {
   );
 }
 
-function MatchVisual() {
+function WhatsAppVisual() {
   return (
-    <div className="w-full max-w-[220px] rounded-lg border border-ink-200 bg-white p-3 shadow-card">
-      {[
-        ["Skills", "78%"],
-        ["Experience", "100%"],
-        ["Location", "100%"],
-      ].map(([k, v], i) => (
-        <div key={k} className={cn("flex items-center gap-2", i > 0 && "mt-2")}>
-          <span className="w-16 text-[10px] text-ink-500">{k}</span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-100">
-            <div className="h-full rounded-full bg-signal-500 transition-all duration-700 group-hover:opacity-80" style={{ width: v }} />
-          </div>
+    <div className="w-full max-w-[225px] overflow-hidden rounded-xl border-2 border-ink-950 bg-[#efeae2] shadow-[3px_3px_0_rgb(10_13_18)]">
+      <div className="flex items-center gap-1.5 bg-[#075e54] px-2.5 py-1.5">
+        <span className="grid size-4 place-items-center rounded-full bg-signal-400 text-[8px] font-black text-ink-950">M</span>
+        <span className="text-[9.5px] font-semibold text-white">MATRIX</span>
+        <span className="ml-auto size-1.5 rounded-full bg-signal-300 animate-pulse-dot" />
+      </div>
+      <div className="p-2">
+        <div className="rounded-lg rounded-tl-none bg-white px-2 py-1.5 text-[9px] leading-snug text-ink-800 shadow-card">
+          <b>New match · 91%</b>
+          <br />
+          Backend Engineer, posted 2h ago on the company's careers page
+          <span className="mt-0.5 block text-right text-[7.5px] text-ink-400">9:41</span>
         </div>
-      ))}
-    </div>
-  );
-}
-
-function PrepareVisual() {
-  return (
-    <div className="relative w-full max-w-[200px]">
-      <div className="absolute -top-2 left-4 h-24 w-full -rotate-3 rounded-lg border border-ink-200 bg-white" />
-      <div className="relative space-y-1.5 rounded-lg border border-ink-200 bg-white p-3 shadow-card">
-        <Row w="45%" className="bg-ink-800" />
-        <Row w="90%" />
-        <Row w="75%" />
-        <Row w="60%" accent />
-        <Row w="82%" />
+        <div className="mt-1 grid grid-cols-2 gap-1">
+          <span className="rounded-md bg-white py-1 text-center text-[9px] font-semibold text-[#027eb5] ring-2 ring-signal-400 transition group-hover:bg-signal-50">
+            Apply for me
+          </span>
+          <span className="rounded-md bg-white py-1 text-center text-[9px] font-semibold text-[#027eb5]">Skip</span>
+        </div>
       </div>
     </div>
   );
 }
 
-function TrackVisual() {
-  const steps = ["Prepared", "Submitted", "Interview"];
+function FormFillVisual() {
+  const fields = [
+    ["Full name", "88%"],
+    ["Email", "70%"],
+    ["Resume", "55%"],
+  ];
   return (
-    <div className="flex w-full max-w-[220px] items-center">
+    <div className="relative w-full max-w-[220px] overflow-hidden rounded-lg border-2 border-ink-950 bg-white shadow-[3px_3px_0_rgb(10_13_18)]">
+      <div className="flex items-center gap-1 border-b border-ink-200 bg-ink-50 px-2 py-1">
+        <span className="size-1.5 rounded-full bg-coral-400" />
+        <span className="size-1.5 rounded-full bg-sun-400" />
+        <span className="size-1.5 rounded-full bg-signal-400" />
+        <span className="ml-1.5 truncate rounded bg-white px-1.5 font-mono text-[8px] text-ink-500">careers.company.com/apply</span>
+      </div>
+      <div className="space-y-1.5 p-2.5">
+        {fields.map(([label, w]) => (
+          <div key={label} className="flex items-center gap-1.5">
+            <span className="w-11 text-[8.5px] text-ink-500">{label}</span>
+            <div className="flex h-3.5 flex-1 items-center rounded border border-ink-200 px-1">
+              <div className="h-1 rounded-full bg-ink-300" style={{ width: w }} />
+            </div>
+            <Check className="size-2.5 text-signal-600" strokeWidth={3} />
+          </div>
+        ))}
+        <div className="mt-1 rounded bg-ink-950 py-1 text-center text-[8.5px] font-semibold text-signal-300">Review &amp; submit</div>
+      </div>
+      <MousePointerClick className="absolute right-3 bottom-2 size-4 fill-white text-ink-950 transition duration-500 group-hover:-translate-x-6 group-hover:-translate-y-1" />
+    </div>
+  );
+}
+
+function TrackVisual() {
+  const steps = ["Applied", "Viewed", "Interview"];
+  return (
+    <div className="w-full max-w-[220px]">
+    <div className="flex items-center">
       {steps.map((s, i) => (
         <div key={s} className="flex flex-1 items-center">
           <div className="flex flex-col items-center gap-1.5">
@@ -162,6 +182,10 @@ function TrackVisual() {
           {i < steps.length - 1 && <div className="mx-1 mb-4 h-px flex-1 bg-ink-300" />}
         </div>
       ))}
+    </div>
+      <div className="mt-2.5 ml-auto w-fit rounded-lg rounded-tr-none border border-ink-200 bg-[#d9fdd3] px-2 py-1 text-[9px] text-ink-800 shadow-card">
+        Recruiter replied, interview Thursday?
+      </div>
     </div>
   );
 }

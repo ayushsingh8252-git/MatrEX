@@ -1,8 +1,8 @@
 import { ArrowRight, Info } from "lucide-react";
 import type { Catalog } from "@/hooks/useCatalog";
-import { SectionHeading } from "@/components/ui/SectionHeading";
+import { SectionHeading, Accent } from "@/components/ui/SectionHeading";
 import { ButtonLink } from "@/components/ui/Button";
-import { JobCard, JobCardSkeleton } from "@/components/jobs/JobCard";
+import { OpportunityCard, OpportunityCardSkeleton } from "./OpportunityCard";
 import { Notice } from "@/components/ui/Feedback";
 
 export function LatestOpportunities({ catalog }: { catalog?: Catalog }) {
@@ -14,7 +14,11 @@ export function LatestOpportunities({ catalog }: { catalog?: Catalog }) {
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <SectionHeading
           eyebrow="Latest opportunities"
-          title="Fresh roles, newest first."
+          title={
+            <>
+              Fresh roles, <Accent>newest first.</Accent>
+            </>
+          }
           description={
             catalog?.hasLive
               ? "Openings read from official company career sources, scored against a sample profile until you sign in."
@@ -39,18 +43,18 @@ export function LatestOpportunities({ catalog }: { catalog?: Catalog }) {
             career-page links are real and verified; the openings themselves are not live vacancies.
           </Notice>
         )}
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid grid-cols-1 gap-x-6 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
           {catalog
-            ? latest.map((j) => (
-                <JobCard
+            ? latest.map((j, i) => (
+                <OpportunityCard
                   key={j.id}
+                  index={i}
                   job={j}
                   company={catalog.companyMap.get(j.companyId)!}
                   match={catalog.matches.get(j.id)}
-                  variant="compact"
                 />
               ))
-            : Array.from({ length: 6 }).map((_, i) => <JobCardSkeleton key={i} />)}
+            : Array.from({ length: 6 }).map((_, i) => <OpportunityCardSkeleton key={i} />)}
         </div>
       </div>
     </section>

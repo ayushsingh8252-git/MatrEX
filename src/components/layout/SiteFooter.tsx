@@ -25,7 +25,7 @@ const COLUMNS = [
     links: [
       { label: "How it works", to: "/#how-it-works" },
       { label: "Agent roadmap", to: "/#agents" },
-      { label: "Companies", to: "/#companies" },
+      { label: "Why MATRIX", to: "/#why" },
       { label: "Login", to: "/login" },
     ],
   },

@@ -16,7 +16,7 @@ export interface AgentSpec {
 export const AGENTS: AgentSpec[] = [
   {
     id: "discovery",
-    key: "D",
+    key: "A",
     name: "Job Discovery Agent",
     tagline: "Watches official career pages",
     description: "Periodically checks each company's career page, detects changes and extracts structured job data.",
@@ -26,7 +26,7 @@ export const AGENTS: AgentSpec[] = [
   },
   {
     id: "matching",
-    key: "M",
+    key: "Y",
     name: "Job Matching Agent",
     tagline: "Reads your resume, ranks openings",
     description: "Evaluates job requirements against your resume and preferences to recommend relevant vacancies.",
@@ -36,7 +36,7 @@ export const AGENTS: AgentSpec[] = [
   },
   {
     id: "resume",
-    key: "R",
+    key: "U",
     name: "Resume Optimisation Agent",
     tagline: "Tailors resumes and cover letters",
     description: "Customises your resume and drafts a relevant cover letter for a specific role.",
@@ -46,7 +46,7 @@ export const AGENTS: AgentSpec[] = [
   },
   {
     id: "application",
-    key: "A",
+    key: "S",
     name: "Application Agent",
     tagline: "Fills forms, waits for your go-ahead",
     description: "Opens supported application pages, fills forms and prepares answers for your review.",
@@ -56,7 +56,7 @@ export const AGENTS: AgentSpec[] = [
   },
   {
     id: "outreach",
-    key: "O",
+    key: "H",
     name: "Recruiter Outreach Agent",
     tagline: "Drafts outreach to official channels",
     description: "Identifies publicly available official recruiting channels and drafts personalised messages.",
