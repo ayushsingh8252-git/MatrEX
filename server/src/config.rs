@@ -1,4 +1,20 @@
-use std::path::PathBuf;
+use std::{fmt, path::PathBuf};
+
+/// A secret that never appears in `Debug` output or logs.
+#[derive(Clone)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret(…)")
+    }
+}
 
 /// Runtime configuration, read from environment variables.
 #[derive(Debug, Clone)]
@@ -24,6 +40,12 @@ pub struct Config {
     pub crawler_user_agent: String,
     /// Enables `POST /api/admin/crawl` when set (send it as `x-admin-token`).
     pub admin_token: Option<String>,
+    /// Public address of the frontend, used in links sent to candidates.
+    pub app_url: String,
+    /// Telegram job alerts are on when the bot token is set.
+    pub telegram_bot_token: Option<Secret>,
+    /// The bot's username without "@", for t.me links.
+    pub telegram_bot_username: Option<String>,
 }
 
 impl Config {
@@ -34,11 +56,34 @@ impl Config {
                 .map(|v| matches!(v.as_str(), "1" | "true" | "yes"))
                 .unwrap_or(d)
         };
+        let cors_origin = var("CORS_ORIGIN", "http://localhost:5173");
+        let telegram_bot_token = std::env::var("TELEGRAM_BOT_TOKEN")
+            .ok()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty());
+        if let Some(t) = &telegram_bot_token {
+            let valid = t.split_once(':').is_some_and(|(id, rest)| {
+                !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()) && rest.len() >= 30
+            });
+            anyhow::ensure!(
+                valid,
+                "TELEGRAM_BOT_TOKEN does not look like a BotFather token (123456:ABC…)"
+            );
+        }
+        let telegram_bot_username = std::env::var("TELEGRAM_BOT_USERNAME")
+            .ok()
+            .map(|u| u.trim().trim_start_matches('@').to_string())
+            .filter(|u| !u.is_empty());
+        anyhow::ensure!(
+            telegram_bot_token.is_none() || telegram_bot_username.is_some(),
+            "TELEGRAM_BOT_USERNAME must be set together with TELEGRAM_BOT_TOKEN"
+        );
         Ok(Self {
             database_url: std::env::var("DATABASE_URL")
                 .map_err(|_| anyhow::anyhow!("DATABASE_URL must be set"))?,
             bind_addr: var("BIND_ADDR", "0.0.0.0:8080"),
-            cors_origin: var("CORS_ORIGIN", "http://localhost:5173"),
+            app_url: var("APP_URL", &cors_origin).trim_end_matches('/').to_string(),
+            cors_origin,
             cookie_secure: flag("COOKIE_SECURE", true),
             session_days: var("SESSION_DAYS", "30").parse().unwrap_or(30),
             upload_dir: PathBuf::from(var("UPLOAD_DIR", "./data/uploads")),
@@ -55,6 +100,8 @@ impl Config {
                 "Mozilla/5.0 (compatible; JobDiscoveryBot/0.1)",
             ),
             admin_token: std::env::var("ADMIN_TOKEN").ok().filter(|t| t.len() >= 16),
+            telegram_bot_token: telegram_bot_token.map(Secret),
+            telegram_bot_username,
         })
     }
 }

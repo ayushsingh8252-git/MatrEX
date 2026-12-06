@@ -168,7 +168,7 @@ pub async fn current_user(state: &AppState, headers: &HeaderMap) -> ApiResult<Op
         return Ok(None);
     };
     let row: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT u.id, u.email::text FROM sessions s JOIN users u ON u.id = s.user_id \
+        "SELECT u.id, COALESCE(u.email::text, '') FROM sessions s JOIN users u ON u.id = s.user_id \
          WHERE s.token_hash = $1 AND s.expires_at > now()",
     )
     .bind(sha256(token.as_bytes()))

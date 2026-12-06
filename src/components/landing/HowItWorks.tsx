@@ -22,9 +22,9 @@ const STEPS = [
   {
     n: "02",
     icon: MessageCircle,
-    title: "Get pinged on WhatsApp",
-    body: "When a strong match goes live, you get a WhatsApp message with the role, the match score and how fresh it is. No app to open and no inbox to dig through.",
-    visual: <WhatsAppVisual />,
+    title: "Get pinged on Telegram",
+    body: "When a strong match goes live, you get a Telegram message with the role, the match score and how fresh it is. No app to open and no inbox to dig through.",
+    visual: <TelegramVisual />,
   },
   {
     n: "03",
@@ -36,8 +36,8 @@ const STEPS = [
   {
     n: "04",
     icon: Bell,
-    title: "Hear back on WhatsApp too",
-    body: "Every submission lands in your timeline. When a recruiter replies or the status changes, you get a WhatsApp message right away.",
+    title: "Hear back on Telegram too",
+    body: "Every submission lands in your timeline. When a recruiter replies or the status changes, you get a Telegram message right away.",
     visual: <TrackVisual />,
   },
 ];
@@ -50,10 +50,10 @@ export function HowItWorks() {
           eyebrow="How it works"
           title={
             <>
-              A WhatsApp ping, one tap, <Accent>application sent.</Accent>
+              A Telegram ping, one tap, <Accent>application sent.</Accent>
             </>
           }
-          description="No job boards and no forms to fill by hand. MATRIX finds the opening at the source, messages you on WhatsApp, and its agent applies on the company's own site once you say yes."
+          description="No job boards and no forms to fill by hand. MATRIX finds the opening at the source, messages you on Telegram, and its agent applies on the company's own site once you say yes."
         />
         <div className="mt-16 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4 lg:gap-5">
           {STEPS.map(({ n, icon: Icon, title, body, visual }, i) => (
@@ -109,12 +109,13 @@ function DiscoverVisual() {
   );
 }
 
-function WhatsAppVisual() {
+function TelegramVisual() {
   return (
-    <div className="w-full max-w-[225px] overflow-hidden rounded-xl border-2 border-ink-950 bg-[#efeae2] shadow-[3px_3px_0_rgb(10_13_18)]">
-      <div className="flex items-center gap-1.5 bg-[#075e54] px-2.5 py-1.5">
+    <div className="w-full max-w-[225px] overflow-hidden rounded-xl border-2 border-ink-950 bg-[#dfe8ef] shadow-[3px_3px_0_rgb(10_13_18)]">
+      <div className="flex items-center gap-1.5 bg-[#517da2] px-2.5 py-1.5">
         <span className="grid size-4 place-items-center rounded-full bg-signal-400 text-[8px] font-black text-ink-950">M</span>
         <span className="text-[9.5px] font-semibold text-white">MATRIX</span>
+        <span className="text-[8px] text-white/70">bot</span>
         <span className="ml-auto size-1.5 rounded-full bg-signal-300 animate-pulse-dot" />
       </div>
       <div className="p-2">
@@ -125,10 +126,10 @@ function WhatsAppVisual() {
           <span className="mt-0.5 block text-right text-[7.5px] text-ink-400">9:41</span>
         </div>
         <div className="mt-1 grid grid-cols-2 gap-1">
-          <span className="rounded-md bg-white py-1 text-center text-[9px] font-semibold text-[#027eb5] ring-2 ring-signal-400 transition group-hover:bg-signal-50">
-            Apply for me
+          <span className="rounded-md bg-[#517da2]/75 py-1 text-center text-[9px] font-semibold text-white ring-2 ring-signal-400 transition group-hover:bg-[#517da2]">
+            ✅ Apply
           </span>
-          <span className="rounded-md bg-white py-1 text-center text-[9px] font-semibold text-[#027eb5]">Skip</span>
+          <span className="rounded-md bg-[#517da2]/75 py-1 text-center text-[9px] font-semibold text-white">Skip</span>
         </div>
       </div>
     </div>
@@ -183,7 +184,7 @@ function TrackVisual() {
         </div>
       ))}
     </div>
-      <div className="mt-2.5 ml-auto w-fit rounded-lg rounded-tr-none border border-ink-200 bg-[#d9fdd3] px-2 py-1 text-[9px] text-ink-800 shadow-card">
+      <div className="mt-2.5 ml-auto w-fit rounded-lg rounded-br-none border border-ink-200 bg-[#effdde] px-2 py-1 text-[9px] text-ink-800 shadow-card">
         Recruiter replied, interview Thursday?
       </div>
     </div>

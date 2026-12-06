@@ -107,46 +107,57 @@ pub async fn create(
     user: AuthUser,
     Json(body): Json<CreateBody>,
 ) -> ApiResult<(StatusCode, Json<Application>)> {
+    let (id, created) = prepare(&state.db, user.id, &body.job_id).await?;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(load_one(&state, user.id, id).await?)))
+}
+
+/// Adds a job to the candidate's tracker as "Prepared". Returns the
+/// application id and whether it was created now (false: already tracked).
+/// Nothing is sent to the employer.
+pub async fn prepare(db: &sqlx::PgPool, user_id: Uuid, job_id: &str) -> ApiResult<(Uuid, bool)> {
     let job_exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1)")
-        .bind(&body.job_id)
-        .fetch_one(&state.db)
+        .bind(job_id)
+        .fetch_one(db)
         .await?;
     if !job_exists {
         return Err(AppError::NotFound("Job not found".into()));
     }
-    let mut tx = state.db.begin().await?;
-    let new_id = Uuid::new_v4();
+    let mut tx = db.begin().await?;
     let inserted: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO applications (id, user_id, job_id, status) VALUES ($1, $2, $3, 'Prepared') \
-         ON CONFLICT (user_id, job_id) DO NOTHING RETURNING id",
+        "INSERT INTO applications (id, user_id, job_id, status) VALUES ($1, $2, $3, 'Prepared')          ON CONFLICT (user_id, job_id) DO NOTHING RETURNING id",
     )
-    .bind(new_id)
-    .bind(user.id)
-    .bind(&body.job_id)
+    .bind(Uuid::new_v4())
+    .bind(user_id)
+    .bind(job_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (id, status) = match inserted {
+    let result = match inserted {
         Some(id) => {
             sqlx::query("INSERT INTO application_events (application_id, status, note) VALUES ($1, 'Prepared', $2)")
                 .bind(id)
                 .bind(status_note("Prepared"))
                 .execute(&mut *tx)
                 .await?;
-            (id, StatusCode::CREATED)
+            (id, true)
         }
         None => {
             let id: Uuid = sqlx::query_scalar(
                 "SELECT id FROM applications WHERE user_id = $1 AND job_id = $2",
             )
-            .bind(user.id)
-            .bind(&body.job_id)
+            .bind(user_id)
+            .bind(job_id)
             .fetch_one(&mut *tx)
             .await?;
-            (id, StatusCode::OK)
+            (id, false)
         }
     };
     tx.commit().await?;
-    Ok((status, Json(load_one(&state, user.id, id).await?)))
+    Ok(result)
 }
 
 #[derive(Deserialize)]

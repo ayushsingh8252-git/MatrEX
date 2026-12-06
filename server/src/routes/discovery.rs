@@ -86,22 +86,27 @@ pub async fn matches(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> ApiResult<Json<HashMap<String, MatchBreakdown>>> {
+    Ok(Json(score_open_jobs(&state.db, user.id).await?.into_iter().collect()))
+}
+
+/// Scores every open job for one candidate. Shared with the Telegram bot.
+pub async fn score_open_jobs(
+    db: &sqlx::PgPool,
+    user_id: Uuid,
+) -> ApiResult<Vec<(String, MatchBreakdown)>> {
     let profile = sqlx::query_as::<_, ProfileRow>(
-        "SELECT user_id, full_name, contact_email, phone, headline, current_location, preferred_locations, \
-           total_experience_years, role_title, current_company, expected_salary_lpa, skills, preferred_roles, education \
-         FROM candidate_profiles WHERE user_id = $1",
+        "SELECT user_id, full_name, contact_email, phone, headline, current_location, preferred_locations,            total_experience_years, role_title, current_company, expected_salary_lpa, skills, preferred_roles, education          FROM candidate_profiles WHERE user_id = $1",
     )
-    .bind(user.id)
-    .fetch_one(&state.db)
+    .bind(user_id)
+    .fetch_one(db)
     .await?;
     let facts = CandidateFacts::from_profile(&profile);
     let jobs: Vec<MatchJobRow> = sqlx::query_as(
-        "SELECT id, title, location, work_mode, skills, experience_min, experience_max, experience_stated \
-         FROM jobs WHERE status = 'open'",
+        "SELECT id, title, location, work_mode, skills, experience_min, experience_max, experience_stated          FROM jobs WHERE status = 'open'",
     )
-    .fetch_all(&state.db)
+    .fetch_all(db)
     .await?;
-    let out = jobs
+    Ok(jobs
         .into_iter()
         .map(
             |(id, title, location, work_mode, skills, emin, emax, stated)| {
@@ -118,8 +123,7 @@ pub async fn matches(
                 (id, m)
             },
         )
-        .collect();
-    Ok(Json(out))
+        .collect())
 }
 
 /* --------------------------------------------------------- notifications */

@@ -35,7 +35,7 @@ const COMPARE = [
     points: [
       "Openings straight from company career pages",
       "Tailored from your real resume, never invented",
-      "WhatsApp ping, one tap, and the agent fills the form",
+      "Telegram ping, one tap, and the agent fills the form",
     ],
   },
 ];
@@ -188,13 +188,13 @@ function Bubble({ me, children, time }: { me?: boolean; children: ReactNode; tim
       <div
         className={cn(
           "max-w-[82%] rounded-xl px-3 py-2 text-[12.5px] leading-snug text-ink-800 shadow-card",
-          me ? "rounded-tr-none bg-[#d9fdd3]" : "rounded-tl-none bg-white",
+          me ? "rounded-br-none bg-[#effdde]" : "rounded-bl-none bg-white",
         )}
       >
         {children}
         <span className="mt-1 flex items-center justify-end gap-1 text-[9.5px] text-ink-400">
           {time}
-          {me && <CheckCheck className="size-3 text-[#53bdeb]" />}
+          {me && <CheckCheck className="size-3 text-[#4fae4e]" />}
         </span>
       </div>
     </div>
@@ -203,12 +203,12 @@ function Bubble({ me, children, time }: { me?: boolean; children: ReactNode; tim
 
 function ChatMockup() {
   return (
-    <div className="mx-auto max-w-[400px] overflow-hidden rounded-[28px] border-2 border-ink-950 bg-[#efeae2] shadow-[6px_6px_0_#32d583]">
-      <div className="flex items-center gap-2.5 bg-[#075e54] px-4 py-3">
+    <div className="mx-auto max-w-[400px] overflow-hidden rounded-[28px] border-2 border-ink-950 bg-[#dfe8ef] shadow-[6px_6px_0_#32d583]">
+      <div className="flex items-center gap-2.5 bg-[#517da2] px-4 py-3">
         <span className="grid size-8 place-items-center rounded-full border-2 border-ink-950 bg-signal-400 text-[13px] font-black text-ink-950">M</span>
         <div className="leading-tight">
           <p className="text-[13px] font-semibold text-white">MATRIX</p>
-          <p className="text-[10.5px] text-white/70">your job agent · online</p>
+          <p className="text-[10.5px] text-white/70">your job agent · bot</p>
         </div>
       </div>
       <div className="space-y-2.5 p-4">

@@ -1,9 +1,10 @@
 mod account;
-mod applications;
+pub(crate) mod applications;
 mod auth;
 mod catalog;
-mod discovery;
-mod resume;
+pub(crate) mod discovery;
+pub(crate) mod resume;
+mod telegram;
 
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -50,6 +51,13 @@ pub fn router(state: AppState) -> Router {
         .route("/me/matches", get(discovery::matches))
         .route("/me/notifications", get(discovery::notifications))
         .route("/me/notifications/read", post(discovery::mark_read))
+        .route(
+            "/me/telegram",
+            get(telegram::status)
+                .put(telegram::update)
+                .delete(telegram::unlink),
+        )
+        .route("/me/telegram/link", post(telegram::link))
         .route("/me/export", get(account::export))
         .route("/me", delete(account::delete_account))
         .route(

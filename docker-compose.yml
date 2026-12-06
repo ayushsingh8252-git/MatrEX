@@ -33,6 +33,12 @@ services:
       CRAWL_INTERVAL_HOURS: ${CRAWL_INTERVAL_HOURS:-6}
       # optional: enables POST /api/admin/crawl (min. 16 characters)
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      # Telegram job alerts (Phase 2d). Put the BotFather token in .env next to
+      # this file; leave it empty to turn Telegram off.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      # Frontend address used in links the bot sends.
+      APP_URL: ${APP_URL:-http://localhost:5173}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

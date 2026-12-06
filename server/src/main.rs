@@ -3,7 +3,7 @@
 //! Accounts and sessions, candidate profile/resume/applications/saved jobs/
 //! settings, the company directory, job discovery from official career
 //! sources (Phase 2b) and server-side matching with resume skill extraction
-//! and in-app job alerts (Phase 2c).
+//! and in-app job alerts (Phase 2c), and job alerts on Telegram (Phase 2d).
 
 mod auth;
 mod config;
@@ -15,6 +15,7 @@ mod resume_parse;
 mod routes;
 mod seed;
 mod skills;
+mod telegram;
 
 use std::sync::Arc;
 
@@ -32,6 +33,8 @@ pub struct AppState {
     pub limiter: Arc<LoginLimiter>,
     /// Held while a crawl runs, so scheduled and manual runs never overlap.
     pub crawl_lock: Arc<tokio::sync::Mutex<()>>,
+    /// The Telegram bot, when TELEGRAM_BOT_TOKEN is set.
+    pub telegram: Option<Arc<telegram::api::Bot>>,
 }
 
 #[tokio::main]
@@ -67,13 +70,20 @@ async fn main() -> anyhow::Result<()> {
         ]);
 
     let bind = config.bind_addr.clone();
+    let telegram = config
+        .telegram_bot_token
+        .as_ref()
+        .map(|t| telegram::api::Bot::new(t.expose()).map(Arc::new))
+        .transpose()?;
     let state = AppState {
         db,
         config: Arc::new(config),
         limiter: Arc::new(LoginLimiter::default()),
         crawl_lock: Arc::new(tokio::sync::Mutex::new(())),
+        telegram,
     };
     crawler::spawn_scheduler(state.clone());
+    telegram::spawn(state.clone());
     let app = routes::router(state)
         .layer(cors)
         .layer(TraceLayer::new_for_http());

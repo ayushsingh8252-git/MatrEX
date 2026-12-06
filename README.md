@@ -4,13 +4,15 @@
 
 MATRIX is a company-centric job discovery platform. It maintains a directory of companies and their official career pages, surfaces fresh openings, matches them to a candidate's profile and (in later phases) assists with approval-gated applications.
 
-**Current: Phases 2a–2c.** React frontend + Rust API + PostgreSQL.
+**Current: Phases 2a–2d.** React frontend + Rust API + PostgreSQL.
 
 - **Accounts & data (2a):** profiles, resume upload, saved jobs, settings and the application tracker live on the server, so a user's data follows them between devices.
 - **Job discovery (2b):** a crawler reads openings from each company's official careers source every 6 hours, keeps them in step and closes listings that disappear.
 - **Matching (2c):** match scores are computed on the server; uploaded resumes (PDF/DOCX) are read for skills; candidates get in-app alerts for new roles above their threshold.
+- **Telegram sign-up (2e):** people can sign up in the bot with their phone number and set up their profile there (resume, experience, up to 5 locations).
+- **Telegram alerts (2d):** candidates connect Telegram from Settings and get the same alerts there, with **Apply** (adds the job to their tracker as Prepared) and **Skip** buttons.
 
-Not built yet: AI agents, email delivery and real applications. MATRIX never contacts employers.
+Not built yet: AI agents, email and WhatsApp delivery, and real applications. MATRIX never contacts employers.
 
 ## Run
 
@@ -46,6 +48,9 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `CRAWL_DELAY_MS` | API | `1500`. Pause between two requests to the same host (min. 500) |
 | `CRAWLER_USER_AGENT` | API | `Mozilla/5.0 (compatible; JobDiscoveryBot/0.1)`. Add a contact URL before running in production |
 | `ADMIN_TOKEN` | API | unset. When set (16+ chars), enables `POST /api/admin/crawl` with header `x-admin-token` |
+| `TELEGRAM_BOT_TOKEN` | API | unset. The token from @BotFather; turns Telegram alerts on. Put it in `.env` (git-ignored) |
+| `TELEGRAM_BOT_USERNAME` | API | unset. The bot's username, without `@`. Required with the token |
+| `APP_URL` | API | `CORS_ORIGIN`. Public frontend address, used in links the bot sends. "View in MATRIX" buttons appear only when it isn't localhost |
 | `VITE_API_PROXY` | Vite | `http://localhost:8080` |
 | `VITE_API_BASE_URL` | frontend | empty (same origin). Set it only when the API is on another origin |
 
@@ -66,7 +71,18 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `GET/POST /me/applications`, `PATCH/DELETE /me/applications/{id}` | tracker. Creating one never contacts the employer |
 | `GET /me/saved`, `PUT/DELETE /me/saved/{jobId}` | saved jobs |
 | `GET/PUT /me/settings`, `GET /me/activity` | preferences, activity derived from real events |
+| `GET/PUT/DELETE /me/telegram`, `POST /me/telegram/link` | Telegram status, pause/resume alerts, disconnect; one-time connect link (valid 15 min) |
 | `GET /me/export`, `DELETE /me` | download all my data; delete the account (password required) |
+
+### Telegram alerts
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) and put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in `.env` next to `docker-compose.yml`.
+2. `docker compose up --build -d`. The log shows `telegram: bot @<name> connected`.
+3. In MATRIX, open **Settings → Telegram alerts → Connect Telegram** and tap **Start** in the chat that opens.
+
+People can also start in Telegram with no MATRIX account. Messaging the bot shows a welcome screen with **Share my phone number** (Telegram confirms the number is theirs) and **I already have a MATRIX account**. Sharing the number creates an account with no email or password. The bot then asks for a resume (PDF/DOCX, or typed skills), years of experience and up to 5 locations, and sends the best open matches straight away. If the number matches one typed into a website profile, the accounts are not merged, because that number was never verified; the person chooses. `/delete` removes a Telegram-created account entirely, and only disconnects a website account.
+
+The bot long-polls Telegram, so it needs no public URL and works on localhost. Run only one API instance with the token set: two pollers on one bot conflict. New `job_match` alerts are delivered within about 15 seconds of the crawl creating them. Bot commands: `/profile`, `/resume`, `/locations`, `/matches`, `/stop`, `/start`, `/delete`, `/help`.
 
 Security: Argon2 password hashes; random 256-bit session tokens, stored only as SHA-256; failed logins rate-limited per email; unknown emails take as long as wrong passwords; uploads stored under random keys outside the web root.
 

@@ -31,6 +31,18 @@ export interface Settings {
   requireApproval: boolean;
 }
 
+export interface TelegramStatus {
+  /** The server has a Telegram bot configured. */
+  available: boolean;
+  botUsername: string | null;
+  connected: boolean;
+  telegramUsername: string | null;
+  alertsEnabled: boolean;
+  linkedAt: string | null;
+  /** The candidate blocked the bot in Telegram. */
+  blocked: boolean;
+}
+
 export class ApiError extends Error {
   status: number;
   /** Field-level validation messages, keyed by the request's field names. */
@@ -140,6 +152,14 @@ export const api = {
   getMatches: () => http<Record<string, MatchBreakdown>>("GET", "/me/matches"),
   listNotifications: () => http<AppNotification[]>("GET", "/me/notifications"),
   markNotificationsRead: () => http<void>("POST", "/me/notifications/read"),
+
+  /* ---- Telegram alerts ---- */
+  getTelegram: () => http<TelegramStatus>("GET", "/me/telegram"),
+  /** One-time link that opens the bot; tapping Start there connects the chat. */
+  createTelegramLink: () => http<{ url: string; expiresAt: string }>("POST", "/me/telegram/link"),
+  setTelegramAlerts: (alertsEnabled: boolean) => http<TelegramStatus>("PUT", "/me/telegram", { alertsEnabled }),
+  disconnectTelegram: () => http<void>("DELETE", "/me/telegram"),
+
   exportUrl: `${API_BASE_URL}/api/me/export`,
   deleteAccount: (password: string) => http<void>("DELETE", "/me", { password }),
 };

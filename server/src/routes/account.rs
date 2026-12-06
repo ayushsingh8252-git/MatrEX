@@ -432,6 +432,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "applications": load_applications(&state, user.id).await?,
         "savedJobIds": saved_ids(&state, user.id).await?,
         "notifications": super::discovery::load_notifications(&state, user.id, 1000).await?,
+        "telegram": super::telegram::load_status(&state, user.id).await?,
     });
     let json = serde_json::to_vec_pretty(&body).map_err(|e| AppError::Internal(e.into()))?;
     Ok((

@@ -82,6 +82,32 @@ pub async fn upload(
     if bytes.is_empty() {
         return Err(AppError::BadRequest("The file is empty.".into()));
     }
+    store(&state, user.id, &name, bytes).await?;
+    Ok(Json(load_candidate(&state, user.id).await?))
+}
+
+/// What was read from a stored resume.
+pub struct StoredResume {
+    /// parsed | unsupported | failed
+    pub parse_status: &'static str,
+    pub skills: Vec<String>,
+}
+
+/// Checks, stores and reads a resume for a user, replacing any earlier one.
+/// Shared by the website upload and the Telegram bot.
+pub async fn store(
+    state: &AppState,
+    user_id: Uuid,
+    name: &str,
+    bytes: Vec<u8>,
+) -> ApiResult<StoredResume> {
+    if bytes.len() > MAX_BYTES {
+        return Err(AppError::PayloadTooLarge("File is larger than 5 MB.".into()));
+    }
+    if bytes.is_empty() {
+        return Err(AppError::BadRequest("The file is empty.".into()));
+    }
+    let name = clean_name(name);
     let content_type = sniff(&bytes, &name).ok_or_else(|| {
         AppError::UnsupportedMedia(
             "Please upload a PDF or Word document (.pdf, .doc, .docx).".into(),
@@ -95,18 +121,14 @@ pub async fn upload(
 
     let previous: Option<String> =
         sqlx::query_scalar("SELECT storage_key FROM resumes WHERE user_id = $1")
-            .bind(user.id)
+            .bind(user_id)
             .fetch_optional(&state.db)
             .await?;
     let saved = sqlx::query(
-        "INSERT INTO resumes (id, user_id, original_name, content_type, size_bytes, sha256, storage_key) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7) \
-         ON CONFLICT (user_id) DO UPDATE SET id = EXCLUDED.id, original_name = EXCLUDED.original_name, \
-           content_type = EXCLUDED.content_type, size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256, \
-           storage_key = EXCLUDED.storage_key, uploaded_at = now()",
+        "INSERT INTO resumes (id, user_id, original_name, content_type, size_bytes, sha256, storage_key)          VALUES ($1, $2, $3, $4, $5, $6, $7)          ON CONFLICT (user_id) DO UPDATE SET id = EXCLUDED.id, original_name = EXCLUDED.original_name,            content_type = EXCLUDED.content_type, size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256,            storage_key = EXCLUDED.storage_key, uploaded_at = now()",
     )
     .bind(Uuid::new_v4())
-    .bind(user.id)
+    .bind(user_id)
     .bind(&name)
     .bind(content_type)
     .bind(bytes.len() as i64)
@@ -124,12 +146,15 @@ pub async fn upload(
 
     let parsed = crate::resume_parse::parse(bytes, content_type.to_string()).await;
     sqlx::query("UPDATE resumes SET parse_status = $2, extracted_skills = $3 WHERE user_id = $1")
-        .bind(user.id)
+        .bind(user_id)
         .bind(parsed.status)
         .bind(&parsed.skills)
         .execute(&state.db)
         .await?;
-    Ok(Json(load_candidate(&state, user.id).await?))
+    Ok(StoredResume {
+        parse_status: parsed.status,
+        skills: parsed.skills,
+    })
 }
 
 pub async fn download(State(state): State<AppState>, user: AuthUser) -> ApiResult<Response> {

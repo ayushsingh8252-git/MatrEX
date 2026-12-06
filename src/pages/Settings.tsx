@@ -12,6 +12,7 @@ import { Notice } from "@/components/ui/Feedback";
 import { Field, Input } from "@/components/ui/Form";
 import { api, ApiError } from "@/services/api";
 import { formatDate } from "@/lib/date";
+import { TelegramCard } from "@/components/settings/TelegramCard";
 
 export default function Settings() {
   useDocumentTitle("Settings");
@@ -45,7 +46,7 @@ export default function Settings() {
       <PageHeader title="Settings" description="Notifications, approvals and your account." />
       <div className="grid max-w-3xl gap-6">
         <Card>
-          <CardHeader title="Notifications" description="Job alerts appear in the bell at the top of MATRIX. Email delivery isn't live yet." action={<Bell className="size-4 text-ink-400" />} />
+          <CardHeader title="Notifications" description="Job alerts appear in the bell at the top of MATRIX, and in Telegram if you connect it below. Email delivery isn't live yet." action={<Bell className="size-4 text-ink-400" />} />
           <div className="divide-y divide-ink-100 px-5 pt-2 pb-2">
             <Row title="New matching jobs" body="Alert me in MATRIX when a newly discovered role scores above my match threshold.">
               <Switch label="New matching jobs" checked={settings.emailAlerts} onChange={(v) => updateSettings({ emailAlerts: v })} />
@@ -70,6 +71,8 @@ export default function Settings() {
             </Row>
           </div>
         </Card>
+
+        <TelegramCard />
 
         <Card>
           <CardHeader title="Approvals" description="How MATRIX acts on your behalf." action={<ShieldCheck className="size-4 text-ink-400" />} />
