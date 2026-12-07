@@ -118,6 +118,8 @@ export interface AskData {
   key: string;
   label: string;
   input: "text" | "resume";
+  /** Every missing answer, so the web can ask for them in one form. */
+  all?: { key: string; label: string; hint?: string | null }[];
 }
 
 export interface AgentStep {
@@ -272,6 +274,7 @@ export const api = {
   getAgentRun: (id: string) => http<AgentRun>("GET", `/me/agent/runs/${id}`),
   agentEventsUrl: (id: string) => `${API_BASE_URL}/api/me/agent/runs/${id}/events`,
   answerAgent: (id: string, key: string, value = "") => http<AgentRun>("POST", `/me/agent/runs/${id}/answer`, { key, value }),
+  answerAgentMany: (id: string, answers: Record<string, string>) => http<AgentRun>("POST", `/me/agent/runs/${id}/answers`, { answers }),
   approveAgent: (id: string, draft?: { subject: string; body: string }) => http<AgentRun>("POST", `/me/agent/runs/${id}/approve`, draft ?? {}),
   confirmAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/confirm`),
   cancelAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/cancel`),
@@ -279,6 +282,9 @@ export const api = {
   browserSubmitAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/submit`),
   browserSelfAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/self`),
   agentShotUrl: (id: string, seq: number) => `${API_BASE_URL}/api/me/agent/runs/${id}/shots/${seq}`,
+  /** The cloud browser's live view during an "I'm not a robot" check. */
+  agentLiveUrl: (id: string) => `${API_BASE_URL}/api/me/agent/runs/${id}/live`,
+  agentLiveClick: (id: string, x: number, y: number) => http<void>("POST", `/me/agent/runs/${id}/live/click`, { x, y }),
 
   getAnswers: () => http<AnswerBank>("GET", "/me/answers"),
   setAnswer: (key: string, answer: string) => http<AnswerBank>("PUT", `/me/answers/${encodeURIComponent(key)}`, { answer }),

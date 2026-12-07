@@ -24,6 +24,7 @@ use crate::{error::ApiResult, AppState};
 const JSON_LIMIT: usize = 256 * 1024;
 
 pub use admin::spawn_retention;
+pub use worker::LiveMap;
 
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
@@ -99,6 +100,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me/agent/runs/{id}", get(agent::get))
         .route("/me/agent/runs/{id}/events", get(agent::events))
         .route("/me/agent/runs/{id}/answer", post(agent::answer))
+        .route("/me/agent/runs/{id}/answers", post(agent::answer_many))
         .route("/me/agent/runs/{id}/approve", post(agent::approve))
         .route("/me/agent/runs/{id}/confirm", post(agent::confirm))
         .route("/me/agent/runs/{id}/cancel", post(agent::cancel))
@@ -113,6 +115,12 @@ pub fn router(state: AppState) -> Router {
             post(worker::step).layer(DefaultBodyLimit::max(5 * 1024 * 1024)),
         )
         .route("/worker/runs/{id}/look", post(worker::look))
+        .route(
+            "/worker/runs/{id}/live",
+            post(worker::live).layer(DefaultBodyLimit::max(5 * 1024 * 1024)),
+        )
+        .route("/me/agent/runs/{id}/live", get(worker::live_frame))
+        .route("/me/agent/runs/{id}/live/click", post(worker::live_click))
         .route("/worker/runs/{id}/submitting", post(worker::submitting))
         .route("/worker/runs/{id}/result", post(worker::result))
         .route(

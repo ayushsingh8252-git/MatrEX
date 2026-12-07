@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import {
   ArrowLeft,
@@ -124,6 +124,8 @@ export default function AgentRunPage() {
   const email = stepEmail?.streaming ? stepEmail : isEmail(run.draft) ? run.draft : stepEmail;
   const shotUrl = lastShot ? api.agentShotUrl(run.id, lastShot.seq) : undefined;
   const flagged = (lastApproval?.data as { flagged?: string[] } | undefined)?.flagged ?? [];
+  const captcha = !!(run.draft as { browser?: { captcha?: boolean } } | undefined)?.browser?.captcha;
+  const liveCheck = run.status === "browser" && !!latest?.data && "live" in latest.data && (latest.data as { live?: boolean }).live === true;
 
   /** Approves the email and opens it in Gmail in one click. */
   const approveAndOpen = async (d: { subject: string; body: string }) => {
@@ -148,14 +150,26 @@ export default function AgentRunPage() {
       );
       break;
     case "browser":
-      now = (
+      now = liveCheck ? (
+        <Panel tone="turn" title="Tick “I'm not a robot”" subtitle="This is MATRIX's browser on the company's page, live. Click the box below, and any pictures Google asks for. I press Submit as soon as it's accepted.">
+          <LiveView runId={run.id} />
+        </Panel>
+      ) : (
         <Panel tone="live" title={latest?.title ?? "Opening the company's page…"} subtitle="MATRIX's browser is working on the company's page. Nothing is submitted without you." spinner>
           {shotUrl && <Shot url={shotUrl} alt={lastShot!.title} />}
         </Panel>
       );
       break;
     case "needs_input":
-      now = lastAsk && (
+      now = lastAsk && (lastAsk.data as AskData).input === "text" && ((lastAsk.data as AskData).all?.length ?? 0) > 1 ? (
+        <Panel tone="turn" title={`${(lastAsk.data as AskData).all!.length} details before I can apply`} subtitle="I'll save them to your profile, so I won't ask again.">
+          <MultiAskForm
+            fields={(lastAsk.data as AskData).all!}
+            busy={busy}
+            onSave={(answers) => act(() => api.answerAgentMany(run.id, answers)).then(() => {})}
+          />
+        </Panel>
+      ) : lastAsk && (
         <Panel tone="turn" title={lastAsk.title} subtitle={lastAsk.detail ?? "I'll save it to your profile, so I won't ask again."}>
           <AskForm ask={lastAsk.data as AskData} busy={busy} onAnswer={(value) => act(() => api.answerAgent(run.id, (lastAsk.data as AskData).key, value)).then(() => {})} />
         </Panel>
@@ -199,7 +213,15 @@ export default function AgentRunPage() {
       break;
     case "awaiting_submit":
       now = (
-        <Panel tone="turn" title="Check the filled form" subtitle="Nothing has been submitted. If it looks right, MATRIX presses the company's Submit button once.">
+        <Panel
+          tone="turn"
+          title="Check the filled form"
+          subtitle={
+            captcha
+              ? "Nothing has been submitted. The form has an “I'm not a robot” check: after you tap Submit it, you tick it here in a live view, and MATRIX presses Submit once."
+              : "Nothing has been submitted. If it looks right, MATRIX presses the company's Submit button once."
+          }
+        >
           {flagged.length > 0 && (
             <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900">
               <p className="flex items-center gap-1.5 font-semibold">
@@ -362,6 +384,47 @@ function Panel({
   );
 }
 
+/** The browser's live frames; a click on the picture is a click on the page. */
+function LiveView({ runId }: { runId: string }) {
+  const [n, setN] = useState(0);
+  const [dot, setDot] = useState<{ x: number; y: number; id: number }>();
+  const img = useRef<HTMLImageElement>(null);
+  const next = (delay: number) => {
+    const t = setTimeout(() => setN((v) => v + 1), delay);
+    return () => clearTimeout(t);
+  };
+  return (
+    <div className="relative overflow-hidden rounded-lg border-2 border-amber-300 bg-ink-50">
+      <img
+        ref={img}
+        src={`${api.agentLiveUrl(runId)}?n=${n}`}
+        alt="Live view of MATRIX's browser"
+        onLoad={() => next(500)}
+        onError={() => next(1200)}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const x = (e.clientX - r.left) / r.width;
+          const y = (e.clientY - r.top) / r.height;
+          setDot({ x, y, id: Date.now() });
+          void api.agentLiveClick(runId, x, y).catch(() => {});
+        }}
+        className="block min-h-40 w-full cursor-pointer select-none"
+        draggable={false}
+      />
+      {dot && (
+        <span
+          key={dot.id}
+          className="pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-amber-400/70"
+          style={{ left: `${dot.x * 100}%`, top: `${dot.y * 100}%` }}
+        />
+      )}
+      <span className="absolute top-2 left-2 inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+        <span className="size-1.5 animate-pulse rounded-full bg-white" /> LIVE
+      </span>
+    </div>
+  );
+}
+
 function Shot({ url, alt, tall }: { url: string; alt: string; tall?: boolean }) {
   return (
     <a href={url} target="_blank" rel="noreferrer" title="Open the full screenshot" className="block overflow-hidden rounded-lg border border-ink-200 bg-ink-50">
@@ -408,6 +471,54 @@ function AskForm({ ask, busy, onAnswer }: { ask: AskData; busy: boolean; onAnswe
       </div>
       <Button type="submit" size="lg" variant="signal" disabled={busy || !value.trim()}>
         Continue
+      </Button>
+    </form>
+  );
+}
+
+function MultiAskForm({
+  fields,
+  busy,
+  onSave,
+}: {
+  fields: NonNullable<AskData["all"]>;
+  busy: boolean;
+  onSave: (answers: Record<string, string>) => Promise<void>;
+}) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const ready = fields.every((f) => values[f.key]?.trim());
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setErrs({});
+        try {
+          await onSave(Object.fromEntries(fields.map((f) => [f.key, values[f.key].trim()])));
+        } catch (err) {
+          if (err instanceof ApiError) setErrs(err.fields);
+        }
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        {fields.map((f, i) => (
+          <label key={f.key} className="block">
+            <span className="text-[12.5px] font-medium text-ink-700">{f.label}</span>
+            <Input
+              autoFocus={i === 0}
+              className="mt-1"
+              value={values[f.key] ?? ""}
+              maxLength={1000}
+              placeholder={f.hint?.replace(/^For example:\s*/i, "") ?? ""}
+              onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+            />
+            {errs[f.key] && <span className="mt-1 block text-xs text-red-600">{errs[f.key]}</span>}
+          </label>
+        ))}
+      </div>
+      <Button type="submit" size="lg" variant="signal" disabled={busy || !ready}>
+        Save and continue
       </Button>
     </form>
   );

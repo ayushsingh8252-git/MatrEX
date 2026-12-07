@@ -38,6 +38,7 @@ with counsel. Everything below is planned as if it applies now.
 | Answer bank: notice period, current CTC, work authorisation, relocation, links, custom answers | Filling applications | The employer, per approved application | Until deleted |
 | Applications, agent runs, drafts | Tracking; the live agent screen | No one | Until deleted |
 | Cloud browser screenshots (they show the filled form) | Proof of what was filled and submitted | No one; Telegram if the run came from there | **30 days after the run ends** (hourly job) |
+| Live view frames during an "I'm not a robot" check, and the candidate's clicks on them | Letting the candidate tick the check themselves | No one (shown only to the signed-in candidate who owns the run) | Kept in memory only, never written to disk; dropped when the check or the run ends |
 | AI prompts: name, role, experience, location, skills, job description; form labels | AI help | Groq, **only with opt-in** | Not stored by MATRIX; see Groq's API retention terms |
 | Cloud browser screenshots and page text sent for reading (the filled form shows the candidate's answers and contact details) | Finding the form, checking it before approval, reading the result | Google (Gemini API), **only with opt-in** | Not stored by MATRIX beyond the screenshot itself; see Google's Gemini API terms (paid tier: not used for training) |
 | Telegram chat id and username; phone if shared at Telegram sign-up | Alerts and the apply loop | Telegram | Until disconnected or deleted |

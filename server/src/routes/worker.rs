@@ -31,7 +31,7 @@ use super::{
     applications::{build_pack, record_status},
 };
 use crate::{
-    auth::sha256,
+    auth::{sha256, AuthUser},
     error::{ApiResult, AppError, Validator},
     AppState,
 };
@@ -158,6 +158,9 @@ pub struct StepBody {
     detail: Option<String>,
     /// JPEG screenshot of the page after the action, base64.
     screenshot: Option<String>,
+    /// The candidate is asked to act in the live view (an "I'm not a robot" check).
+    #[serde(default)]
+    live: bool,
 }
 
 /// One action of the browser, with a screenshot of the page after it.
@@ -197,7 +200,7 @@ pub async fn step(
         &body.kind,
         body.title.trim(),
         body.detail.as_deref(),
-        shot.as_ref().map(|_| json!({ "shot": true })),
+        shot.as_ref().map(|_| if body.live { json!({ "shot": true, "live": true }) } else { json!({ "shot": true }) }),
     )
     .await?;
     if shot.is_some() {
@@ -277,7 +280,9 @@ pub async fn look(
                 "This is a screenshot of a job application form that software filled in for a candidate. It has NOT been submitted. \
                  List problems a careful person would catch before pressing Submit: error messages shown on the page, required fields \
                  (marked * or 'required') that are still empty, or a value that is clearly in the wrong field (such as an email address in a phone field). \
-                 Don't judge the answers themselves. Fields without * or 'required' are optional: never mention them, even when empty.                  Keep each problem under 20 words. \
+                 Don't judge the answers themselves. Fields without * or 'required' are optional: never mention them, even when empty. \
+                 Never mention an \"I'm not a robot\" box or any captcha: the candidate ticks it just before Submit. \
+                 Keep each problem under 20 words. \
                  An empty list means it looks ready. {LOOK_RULES}\n<page>\n{page}\n</page>"
             ),
             json!({ "type": "object", "properties": { "problems": { "type": "array", "items": { "type": "string" } } }, "required": ["problems"] }),
@@ -323,7 +328,7 @@ pub async fn look(
         "filled" => {
             let problems: Vec<String> = answer["problems"]
                 .as_array()
-                .map(|a| a.iter().filter_map(|p| p.as_str()).map(|p| p.trim().chars().take(160).collect::<String>()).filter(|p| !p.is_empty()).take(5).collect())
+                .map(|a| a.iter().filter_map(|p| p.as_str()).map(|p| p.trim().chars().take(160).collect::<String>()).filter(|p| !p.is_empty() && !about_robot_check(p)).take(5).collect())
                 .unwrap_or_default();
             // Kept for the approval step, which the result of this fill adds.
             sqlx::query("UPDATE agent_runs SET draft = jsonb_set(COALESCE(draft, '{}'::jsonb), '{browserCheck}', $2) WHERE id = $1")
@@ -367,12 +372,127 @@ fn mentions_any(text: &str, labels: &[String]) -> bool {
     })
 }
 
+/// A note about the "I'm not a robot" box, which the candidate ticks at
+/// submit time, so it's never a problem with the filled form.
+fn about_robot_check(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["captcha", "not a robot", "robot check"].iter().any(|w| t.contains(w))
+}
+
 /// Buttons the browser never presses to find a form.
 fn refused_button(text: &str) -> bool {
     let t = text.to_lowercase();
     ["sign in", "sign up", "log in", "login", "register", "create account", "create an account", "subscribe", "submit"]
         .iter()
         .any(|w| t.contains(w))
+}
+
+/* ------------------------------------------------------------ live view */
+
+/// The browser's live view during an "I'm not a robot" check: its latest
+/// frame and the candidate's clicks waiting to be made. In memory only: a
+/// check takes minutes, and nothing here outlives the run.
+#[derive(Default)]
+pub struct Live {
+    frame: Vec<u8>,
+    clicks: Vec<(f64, f64)>,
+}
+
+pub type LiveMap = std::sync::Mutex<std::collections::HashMap<Uuid, Live>>;
+
+fn live_map(state: &AppState) -> std::sync::MutexGuard<'_, std::collections::HashMap<Uuid, Live>> {
+    state.live.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[derive(Deserialize)]
+pub struct LiveBody {
+    /// JPEG of the browser's viewport, base64.
+    screenshot: String,
+}
+
+/// The worker posts a frame and collects the candidate's clicks (as
+/// fractions of the frame). 409: the run was stopped, so stop.
+pub async fn live(
+    State(state): State<AppState>,
+    _w: Worker,
+    Path(run_id): Path<Uuid>,
+    Json(body): Json<LiveBody>,
+) -> ApiResult<Json<Value>> {
+    if let Err(e) = in_browser(&state, run_id).await {
+        live_map(&state).remove(&run_id);
+        return Err(e);
+    }
+    let frame = base64::engine::general_purpose::STANDARD
+        .decode(&body.screenshot)
+        .map_err(|_| AppError::BadRequest("Screenshot isn't base64.".into()))?;
+    if frame.len() > MAX_SHOT_BYTES || !frame.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Err(AppError::BadRequest("Screenshot must be a JPEG under 3 MB.".into()));
+    }
+    sqlx::query("UPDATE agent_runs SET browser_claimed_at = now() WHERE id = $1")
+        .bind(run_id)
+        .execute(&state.db)
+        .await?;
+    let clicks = {
+        let mut map = live_map(&state);
+        let live = map.entry(run_id).or_default();
+        live.frame = frame;
+        std::mem::take(&mut live.clicks)
+    };
+    Ok(Json(json!({ "clicks": clicks.into_iter().map(|(x, y)| json!({ "x": x, "y": y })).collect::<Vec<_>>() })))
+}
+
+async fn own_browser_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<()> {
+    let ok: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM agent_runs WHERE id = $1 AND user_id = $2 AND status = 'browser')")
+        .bind(run_id)
+        .bind(user_id)
+        .fetch_one(&state.db)
+        .await?;
+    if ok {
+        Ok(())
+    } else {
+        Err(AppError::NotFound("No live view for this run.".into()))
+    }
+}
+
+/// The latest frame of the live view, for the candidate.
+pub async fn live_frame(State(state): State<AppState>, user: AuthUser, Path(run_id): Path<Uuid>) -> ApiResult<Response> {
+    own_browser_run(&state, user.id, run_id).await?;
+    let frame = live_map(&state).get(&run_id).map(|l| l.frame.clone()).filter(|f| !f.is_empty());
+    let frame = frame.ok_or_else(|| AppError::NotFound("No live view yet.".into()))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        frame,
+    )
+        .into_response())
+}
+
+#[derive(Deserialize)]
+pub struct ClickBody {
+    x: f64,
+    y: f64,
+}
+
+/// A click of the candidate's on the live view, made in the browser next.
+pub async fn live_click(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+    Json(body): Json<ClickBody>,
+) -> ApiResult<StatusCode> {
+    own_browser_run(&state, user.id, run_id).await?;
+    Validator::default()
+        .check((0.0..=1.0).contains(&body.x) && (0.0..=1.0).contains(&body.y), "x", "Click outside the view.")
+        .finish()?;
+    let mut map = live_map(&state);
+    let live = map.get_mut(&run_id).ok_or_else(|| AppError::NotFound("No live view yet.".into()))?;
+    if live.clicks.len() < 10 {
+        live.clicks.push((body.x, body.y));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Called right before pressing Submit. 409 means stop: the candidate
@@ -404,6 +524,9 @@ pub struct ResultBody {
     left: Vec<String>,
     #[serde(default)]
     page: String,
+    /// The form has an "I'm not a robot" check the candidate ticks at submit.
+    #[serde(default)]
+    captcha: bool,
 }
 
 #[derive(Deserialize)]
@@ -420,6 +543,7 @@ pub async fn result(
     Json(body): Json<ResultBody>,
 ) -> ApiResult<Json<Value>> {
     let task = in_browser(&state, run_id).await?;
+    live_map(&state).remove(&run_id);
     let db = &state.db;
     let reason: String = body.reason.chars().take(500).collect();
     let left: Vec<String> = body.left.iter().take(30).map(|l| l.chars().take(120).collect()).collect();
@@ -440,6 +564,7 @@ pub async fn result(
                 "labels": body.filled.iter().take(60).map(|f| f.label.chars().take(120).collect::<String>()).collect::<Vec<_>>(),
                 "left": left,
                 "page": body.page.chars().take(500).collect::<String>(),
+                "captcha": body.captcha,
             });
             sqlx::query("UPDATE agent_runs SET draft = $2, browser_task = NULL WHERE id = $1")
                 .bind(run_id)
@@ -465,6 +590,9 @@ pub async fn result(
                     left.join(", ")
                 )
             };
+            if body.captcha {
+                detail.push_str(" The form has an “I'm not a robot” check: after you tap Submit it, you tick it in the live view here, and I press Submit as soon as it's accepted.");
+            }
             if !flagged.is_empty() {
                 let flagged: Vec<&str> = flagged.iter().map(|p| p.trim_end_matches('.')).collect();
                 detail.push_str(&format!(" The AI flagged: {}. Fix these on the page yourself if they're real.", flagged.join("; ")));
@@ -536,6 +664,8 @@ fn reason_kind(reason: &str) -> &'static str {
         "address refused"
     } else if r.contains("couldn't find") {
         "form not found"
+    } else if r.contains("robot") {
+        "captcha not finished"
     } else if r.starts_with("the page shows") {
         "page rejected"
     } else if r.contains("confirm") || r.contains("received") {
@@ -561,6 +691,8 @@ mod tests {
         assert!(!super::contains_text("Apply now", "Application received"));
         assert!(!super::contains_text("anything", "  "));
         assert!(super::refused_button("Sign in to apply") && super::refused_button("Submit") && !super::refused_button("I'm interested"));
+        assert!(super::about_robot_check("The CAPTCHA verification 'I'm not a robot' is not checked"));
+        assert!(!super::about_robot_check("Email field shows an error"));
     }
 
     #[test]

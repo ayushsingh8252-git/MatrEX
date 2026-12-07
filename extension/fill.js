@@ -193,11 +193,15 @@ export function matrixFill(input) {
   const controls = [...doc.querySelectorAll("input, textarea, select")].filter(
     (el) => visible(el) && (el.tagName !== "INPUT" || TEXTY.test(el.type) || el.type === "radio" || el.type === "file"),
   );
+  // a select with no answer yet: no value, or a first option like "Select…"
+  const placeholder = (el) => !el.value || (el.selectedIndex === 0 && /^\s*(select|choose|please|-)/i.test(el.options[0]?.text || ""));
+  // Nobody chose this option: the browser's or the page's own default
+  // ("Immediate" as the first notice period). Ours replaces it.
+  const untouched = (el) =>
+    [...el.options].every((o) => o.selected === o.defaultSelected) || (el.selectedIndex === 0 && !el.options[0]?.defaultSelected);
   const empty = (el) => {
     if (!(el instanceof HTMLSelectElement)) return !el.value;
-    if (!el.value) return true;
-    // a first option like "Select…" counts as empty
-    return el.selectedIndex === 0 && /^\s*(select|choose|please|-)/i.test(el.options[0]?.text || "");
+    return placeholder(el) || untouched(el);
   };
   const keyFor = (label) => {
     if (mapping[label]) return [mapping[label], "ai"];
@@ -270,6 +274,10 @@ export function matrixFill(input) {
     const value = key && valueFor(key);
     if (value && fill(el, value)) {
       filled.push({ label: label || key, key: key === "first_name" || key === "last_name" ? "full_name" : key, how });
+    } else if (el instanceof HTMLSelectElement && !placeholder(el)) {
+      // A default we couldn't improve on: it stays, so it isn't "required and empty".
+      if (!key && label && !NEVER.test(norm(label)) && !OWN_CALL.test(norm(label))) unmatched.push(label);
+      if (label) left.push(label);
     } else {
       // Fields like "Expected CTC" are the candidate's call, never matched.
       if (!key && label && !NEVER.test(norm(label)) && !OWN_CALL.test(norm(label))) unmatched.push(label);

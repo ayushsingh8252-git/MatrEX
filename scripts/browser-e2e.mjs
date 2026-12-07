@@ -9,9 +9,11 @@
  *
  * Checks that the browser fills the form and shows screenshots, never
  * submits before the candidate approves the filled form, submits exactly
- * once after, and hands over (with nothing submitted) on a captcha, an
- * unknown required field, a form that changed, a cancel, or a private
- * address. Then the same one-tap loop from Telegram.
+ * once after, and hands over (with nothing submitted) on an unknown
+ * required field, a form that changed, a cancel, or a private address. A
+ * form with an "I'm not a robot" check is filled, then the candidate ticks
+ * it in the live view and it is submitted once. Then the same one-tap loop
+ * from Telegram.
  */
 import http from "node:http";
 import { execFileSync } from "node:child_process";
@@ -62,7 +64,11 @@ const form = (n, { captcha = false, extra = false, phone = true } = {}) => `<!do
   ${extra ? `<div class="field"><label for="aadhaar">Aadhaar number *</label><input id="aadhaar" name="aadhaar" required></div>` : ""}
   <div class="field"><label for="cv">Resume</label><input id="cv" name="cv" type="file" required></div>
   <div class="field"><label for="note">Anything else?</label><textarea id="note" name="note"></textarea></div>
-  ${captcha ? `<div class="g-recaptcha" data-sitekey="test"></div>` : ""}
+  ${captcha ? `<div style="height:700px"></div>
+  <div class="g-recaptcha" data-sitekey="test" style="width:100%;height:140px;border:1px solid #999;display:flex;align-items:center;justify-content:center;cursor:pointer"
+    onclick="this.querySelector('textarea').value='token-' + Date.now(); this.querySelector('span').textContent='Verified'">
+    <span>I'm not a robot</span><textarea name="g-recaptcha-response" style="display:none"></textarea></div>
+  <div style="height:900px"></div>` : ""}
   <button type="submit">Submit application</button>
 </form></body></html>`;
 function parseMultipart(body) {
@@ -89,7 +95,7 @@ const site = http.createServer((req, res) => {
     }
     if (url.pathname.startsWith("/apply/")) {
       gets[n] = (gets[n] ?? 0) + 1;
-      return res.end(form(n, { captcha: n === "2", extra: n === "3", phone: !(n === "4" && gets[n] > 1) }));
+      return res.end(form(n, { captcha: n === "2" || n === "8", extra: n === "3", phone: !(n === "4" && gets[n] > 1) }));
     }
     res.statusCode = 404;
     res.end("not found");
@@ -204,6 +210,7 @@ try {
     telegram: job(5, `${SITE}/jobs/5`),
     cancel: job(6, `${SITE}/apply/6`),
     metadata: job(7, "http://169.254.169.254/latest/meta-data/"),
+    captchaStop: job(8, `${SITE}/apply/8`),
   };
 
   const email = `browser-${Date.now()}@example.com`;
@@ -260,11 +267,49 @@ try {
   r = await call("POST", `/api/me/agent/runs/${run.id}/submit`);
   check("a finished run can't be submitted again", r.status === 409);
 
-  /* 2. captcha → hand-off, nothing submitted */
+  /* 2. "I'm not a robot": filled, then ticked by the candidate in the live view */
+  const liveStep = async (id) => {
+    for (let i = 0; i < 120; i++) {
+      const cur = (await call("GET", `/api/me/agent/runs/${id}`)).data;
+      if (cur.status !== "browser") return { cur };
+      const s = cur.steps.at(-1);
+      if (s?.data?.live) return { cur, step: s };
+      await sleep(500);
+    }
+    return {};
+  };
   ({ run } = await startRun(ids.captcha));
   ({ run } = await fillAndWait(run.id));
-  check("captcha → over to you", run.status === "handoff" && run.steps.some((s) => /captcha/.test(s.detail ?? "")), run.steps.at(-1)?.detail);
-  check("captcha form not submitted", !submissions["2"]);
+  check("robot-check form is filled, not handed over", run.status === "awaiting_submit", `${run.status} ${run.steps.at(-2)?.detail}`);
+  check("approval says the candidate will tick it", /I'm not a robot/.test(run.steps.at(-1)?.detail ?? ""), run.steps.at(-1)?.detail);
+  await call("POST", `/api/me/agent/runs/${run.id}/submit`);
+  let live = await liveStep(run.id);
+  check("live view asks the candidate to tick it", live.step?.title === "Tick “I'm not a robot”", live.cur?.status);
+  check("nothing submitted before the check", !submissions["2"]);
+  let frame;
+  for (let i = 0; i < 20 && frame?.status !== 200; i++) {
+    frame = await fetch(`${BASE}/api/me/agent/runs/${run.id}/live`, { headers: { cookie } });
+    if (frame.status !== 200) await sleep(500);
+  }
+  check("live frame is a JPEG for the candidate only", frame.status === 200 && frame.headers.get("content-type") === "image/jpeg" && (await fetch(`${BASE}/api/me/agent/runs/${run.id}/live`)).status === 401);
+  r = await call("POST", `/api/me/agent/runs/${run.id}/live/click`, { x: 2, y: 0.5 });
+  check("clicks outside the view refused", r.status === 422);
+  r = await call("POST", `/api/me/agent/runs/${run.id}/live/click`, { x: 0.5, y: 0.5 });
+  check("candidate's click accepted", r.status === 204, String(r.status));
+  run = await waitRun(run.id, ["done", "handoff"]);
+  check("submitted once after the candidate's tick", run.status === "done" && (submissions["2"] ?? []).length === 1, `${run.status} ${run.steps.at(-1)?.detail}`);
+  check("the check's token went with the form", /^token-/.test(submissions["2"]?.[0]?.["g-recaptcha-response"] ?? ""), JSON.stringify(submissions["2"]?.[0]));
+  check("live view closed after the run", (await fetch(`${BASE}/api/me/agent/runs/${run.id}/live`, { headers: { cookie } })).status === 404);
+
+  /* 2b. stopped during the robot check: nothing submitted */
+  ({ run } = await startRun(ids.captchaStop));
+  ({ run } = await fillAndWait(run.id));
+  await call("POST", `/api/me/agent/runs/${run.id}/submit`);
+  live = await liveStep(run.id);
+  r = await call("POST", `/api/me/agent/runs/${run.id}/cancel`);
+  check("stop during the robot check", live.step && r.data.status === "cancelled");
+  await sleep(3000);
+  check("stopped robot-check form not submitted", !submissions["8"]);
 
   /* 3. a required field MATRIX has no answer for */
   ({ run } = await startRun(ids.extra));

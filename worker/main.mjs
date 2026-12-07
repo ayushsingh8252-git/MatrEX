@@ -16,6 +16,10 @@
  * it, and to read the page after Submit. The API checks each answer against
  * the page's own text; without AI the worker works as before.
  *
+ * An "I'm not a robot" check is never answered by MATRIX: at submit, the
+ * candidate ticks it in a live view of this browser (frames go to the API,
+ * the candidate's clicks come back), and Submit is pressed once it passes.
+ *
  * It never logs in, solves captchas or opens private addresses.
  */
 import { chromium } from "playwright";
@@ -27,6 +31,9 @@ const TOKEN = process.env.WORKER_TOKEN ?? "";
 const allowed = makeGuard((process.env.WORKER_ALLOW_HOSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
 const IDLE_MS = 1000;
 const MAX_SHOT = 2_500_000;
+const VIEW = { width: 1280, height: 900 };
+/** How long the candidate has to finish an "I'm not a robot" check. */
+const HUMAN_MS = Number(process.env.HUMAN_CHECK_SECONDS ?? 240) * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -57,10 +64,31 @@ function pageBlockers() {
     const s = getComputedStyle(el);
     return s.display !== "none" && s.visibility !== "hidden" && el.getClientRects().length > 0;
   };
-  if (document.querySelector("iframe[src*='recaptcha'], iframe[src*='hcaptcha'], iframe[src*='turnstile'], .g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]"))
-    return "The form has a captcha, which only a person should answer.";
   if ([...document.querySelectorAll("input[type=password]")].some(shown)) return "The page asks you to sign in, and MATRIX doesn't sign in for you.";
   return null;
+}
+/** A visible check only a person may answer ("I'm not a robot"); invisible scoring badges don't count. */
+function captchaOn() {
+  const seen = (el) => {
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return r.width > 30 && r.height > 30 && s.display !== "none" && s.visibility !== "hidden";
+  };
+  const frames = [...document.querySelectorAll("iframe")].filter(seen).map((f) => f.src || "");
+  if (frames.some((u) => /recaptcha\/(api2|enterprise)\/anchor/.test(u) && !/size=invisible/.test(u))) return "recaptcha";
+  if (frames.some((u) => /hcaptcha\.com/.test(u))) return "hcaptcha";
+  if (frames.some((u) => /challenges\.cloudflare\.com/.test(u))) return "turnstile";
+  return [...document.querySelectorAll(".g-recaptcha, .h-captcha, .cf-turnstile")].some(seen) ? "captcha" : null;
+}
+/** The check was passed: its widget put a token in the form. */
+function captchaPassed() {
+  return [...document.querySelectorAll("[name='g-recaptcha-response'], [name='h-captcha-response'], [name='cf-turnstile-response']")].some(
+    (e) => (e.value || "").length > 10,
+  );
+}
+function captchaToView() {
+  const el = document.querySelector("iframe[src*='recaptcha/api2/anchor'], iframe[src*='recaptcha/enterprise/anchor'], iframe[src*='hcaptcha'], iframe[src*='challenges.cloudflare'], .g-recaptcha, .h-captcha, .cf-turnstile");
+  el?.scrollIntoView({ block: "center" });
 }
 function fieldCount() {
   return [...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=search]), textarea, select")].filter(
@@ -93,9 +121,9 @@ function outcome() {
 async function work(browser, job) {
   const { runId, task } = job;
   /** Posts a step; returns its seq when it carries a screenshot. */
-  const step = async (kind, title, detail, page) => {
+  const step = async (kind, title, detail, page, live = false) => {
     const shot = page ? await screenshot(page) : undefined;
-    const r = await api("POST", `/api/worker/runs/${runId}/step`, { kind, title, detail, screenshot: shot });
+    const r = await api("POST", `/api/worker/runs/${runId}/step`, { kind, title, detail, screenshot: shot, live });
     return shot && r.status === 200 ? r.data.seq : null;
   };
   /** Asks the API to have the AI read the screenshot of step `seq`; null without AI. */
@@ -106,9 +134,40 @@ async function work(browser, job) {
     return r?.status === 200 && !r.data?.skipped ? r.data : null;
   };
   const result = (body) => api("POST", `/api/worker/runs/${runId}/result`, body);
+  /**
+   * The candidate ticks "I'm not a robot" in a live view of this page.
+   * Returns true once it passed, false when time ran out, "stopped" when
+   * the candidate stopped the run.
+   */
+  const humanCheck = async (page) => {
+    await page.evaluate(captchaToView);
+    await sleep(500);
+    await step(
+      "observe",
+      "Tick “I'm not a robot”",
+      "The company's form has a check only you may answer. Tick it in the live view below, and solve any picture puzzle it shows. I'll press Submit as soon as it's accepted.",
+      page,
+      true,
+    );
+    const end = Date.now() + HUMAN_MS;
+    while (Date.now() < end) {
+      if (await page.evaluate(captchaPassed).catch(() => false)) return true;
+      const buf = await page.screenshot({ type: "jpeg", quality: 60 }).catch(() => null);
+      if (!buf) return false;
+      const r = await api("POST", `/api/worker/runs/${runId}/live`, { screenshot: buf.toString("base64") }).catch(() => null);
+      if (r?.status === 409) return "stopped";
+      const clicks = r?.data?.clicks ?? [];
+      for (const c of clicks) {
+        await page.mouse.click(Math.round(c.x * VIEW.width), Math.round(c.y * VIEW.height));
+        await sleep(200);
+      }
+      await sleep(clicks.length ? 400 : 700);
+    }
+    return false;
+  };
   let pressed = false;
 
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: false, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: VIEW, acceptDownloads: false, serviceWorkers: "block" });
   await ctx.route("**/*", async (route) => ((await allowed(route.request().url())) ? route.continue() : route.abort("blockedbyclient")));
   try {
     if (!(await allowed(job.applyUrl))) {
@@ -161,7 +220,8 @@ async function work(browser, job) {
     for (const f of r.filled) await step("act", `Filled ${f.label}`.slice(0, 200));
     if (r.resume) await step("act", "Attached your resume");
     const filledKeys = [...new Set(r.filled.map((f) => f.key))].sort();
-    const report = { filled: r.filled.map(({ label, key }) => ({ label, key })), left: r.left, page: page.url() };
+    const captcha = !!(await page.evaluate(captchaOn));
+    const report = { filled: r.filled.map(({ label, key }) => ({ label, key })), left: r.left, page: page.url(), captcha };
 
     if (r.requiredLeft.length) {
       const reason = `These required fields need answers MATRIX doesn't have: ${r.requiredLeft.join(", ")}. Add them in Settings → Application answers, or fill them yourself.`;
@@ -169,7 +229,12 @@ async function work(browser, job) {
       return await result({ outcome: "blocked", reason, ...report });
     }
     if (task === "fill") {
-      const seq = await step("observe", "Here's the filled form", `${r.filled.length} fields filled${r.resume ? ", resume attached" : ""}. Nothing submitted.`, page);
+      const seq = await step(
+        "observe",
+        "Here's the filled form",
+        `${r.filled.length} fields filled${r.resume ? ", resume attached" : ""}. Nothing submitted.${captcha ? " The form has an “I'm not a robot” check, which you'll tick when you submit." : ""}`,
+        page,
+      );
       await look("filled", seq, page); // the API adds the AI's check to the live screen
       return await result({ outcome: "filled", ...report });
     }
@@ -186,6 +251,20 @@ async function work(browser, job) {
       const reason = "I couldn't find the form's Submit button, so I didn't submit it.";
       await step("observe", "Stopped here", reason, page);
       return await result({ outcome: "blocked", reason, ...report });
+    }
+    if (captcha) {
+      const passed = await humanCheck(page);
+      if (passed === "stopped") {
+        log(`run ${runId}: stopped during the robot check`);
+        return; // nothing pressed
+      }
+      if (!passed) {
+        const reason = "The “I'm not a robot” check wasn't finished in time, so nothing was submitted.";
+        await step("observe", "Stopped here", reason, page);
+        return await result({ outcome: "blocked", reason, ...report });
+      }
+      await step("act", "The check passed", "Pressing the company's Submit button now.", page);
+      await page.evaluate(markSubmit); // the widget may have moved it
     }
     const go = await api("POST", `/api/worker/runs/${runId}/submitting`);
     if (go.status !== 200) {

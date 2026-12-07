@@ -75,6 +75,13 @@ pub fn step_message(
                     Some(json!([[button("Continue", format!("ag:cont:{run_id}"))], stop()])),
                 ))
             } else {
+                // The web asks for every missing detail in one form; here it's one at a time.
+                let data = step.data.as_ref();
+                let title = data.and_then(|d| d["question"].as_str()).unwrap_or(title);
+                let detail = match data.and_then(|d| d.get("question")) {
+                    Some(_) => data.and_then(|d| d["hint"].as_str()).map(escape).unwrap_or_default(),
+                    None => detail,
+                };
                 let hint = if detail.is_empty() { String::new() } else { format!("\n<i>{detail}</i>") };
                 Some((
                     format!("❓ <b>{}</b>{hint}\n\nReply with your answer.", escape(title)),
@@ -155,6 +162,10 @@ pub fn step_message(
             Some(json!([stop()])),
         )),
         ("act", "You approved the filled form") => Some(("🚀 Submitting the form…".to_string(), None)),
+        ("observe", "Tick “I'm not a robot”") => Some((
+            "🧩 <b>One check only you can do.</b> The company's form asks you to tick “I'm not a robot”. Open the live view in MATRIX, tick it, and I'll press Submit right after.".to_string(),
+            edit_url.map(|u| json!([[url_button("Open the live view", u)]])),
+        )),
         ("observe", t) if t.contains("browser") || t.contains("confirm") || t.contains("didn't accept") => {
             Some((format!("⚠️ <b>{}</b>\n{detail}", escape(t)), None))
         }
@@ -265,7 +276,8 @@ async fn feed_once(state: &AppState, bot: &Bot) -> anyhow::Result<()> {
         }
         let edit_url = super::public_url(state, &format!("/agent/{run_id}"));
         let cloud = state.cloud_browser() && agent::cloud_eligible(draft.as_ref());
-        let message = if shot { None } else { step_message(run_id, &channel, &step, draft.as_ref(), edit_url.as_deref(), cloud) };
+        let live = step.data.as_ref().is_some_and(|d| d["live"] == true);
+        let message = if shot && !live { None } else { step_message(run_id, &channel, &step, draft.as_ref(), edit_url.as_deref(), cloud) };
         if let Some((html, keyboard)) = message {
             match bot.send_message(chat_id, &html, keyboard).await {
                 Ok(_) | Err(TgError::Blocked) => {}
@@ -486,6 +498,10 @@ mod tests {
         assert!(kb.unwrap().to_string().contains(&format!("ag:stop:{id}")));
         let (html, kb) = step_message(id, "email", &step("ask", "I need your resume", None, Some(json!({"key":"resume","input":"resume"}))), None, None, false).unwrap();
         assert!(html.contains("PDF or Word") && kb.unwrap().to_string().contains("ag:cont:"));
+        // Several missing: the web shows one form, Telegram still asks one question.
+        let data = json!({"key":"notice_period","input":"text","question":"I need your notice period","hint":"For example: 30 days","all":[{},{}]});
+        let (html, _) = step_message(id, "email", &step("ask", "I need 2 details from you", Some("They're saved"), Some(data)), None, None, false).unwrap();
+        assert!(html.contains("I need your notice period") && html.contains("30 days") && !html.contains("2 details"));
     }
 
     #[test]

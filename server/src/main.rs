@@ -45,6 +45,8 @@ pub struct AppState {
     pub vision: Option<Arc<llm::Vision>>,
     /// When the cloud browser worker last asked for work (unix seconds).
     pub worker_seen: Arc<std::sync::atomic::AtomicI64>,
+    /// Live views of the cloud browser during "I'm not a robot" checks.
+    pub live: Arc<routes::LiveMap>,
 }
 
 impl AppState {
@@ -122,6 +124,7 @@ async fn main() -> anyhow::Result<()> {
         llm,
         vision,
         worker_seen: Arc::new(std::sync::atomic::AtomicI64::new(0)),
+        live: Arc::default(),
     };
     if state.config.worker_token.is_some() {
         tracing::info!("cloud browser worker API on");

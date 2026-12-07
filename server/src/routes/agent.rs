@@ -331,8 +331,23 @@ async fn advance(state: &AppState, run_id: Uuid) -> ApiResult<()> {
         .await?;
         tokio::time::sleep(PACE).await;
         ensure_running(db, run_id).await?;
-        add_step(db, run_id, "ask", &ask.title, ask.hint.as_deref(), Some(json!({ "key": ask.key, "label": ask.label, "input": ask.input })))
-            .await?;
+        // `all`: every missing answer, so the web can ask for them in one form.
+        let all = all_missing(&pack);
+        let (title, hint) = if ask.input == "text" && all.len() > 1 {
+            (format!("I need {} details from you", all.len()), Some("They're saved to your profile, so I won't ask again."))
+        } else {
+            (ask.title.clone(), ask.hint.as_deref())
+        };
+        add_step(
+            db,
+            run_id,
+            "ask",
+            &title,
+            hint,
+            // `question`: the one question at a time, for Telegram.
+            Some(json!({ "key": ask.key, "label": ask.label, "input": ask.input, "all": all, "question": ask.title, "hint": ask.hint })),
+        )
+        .await?;
         transition(db, run_id, "running", "needs_input").await?;
         return Ok(());
     }
@@ -443,6 +458,46 @@ struct Ask {
     hint: Option<String>,
     /// "text" or "resume"
     input: &'static str,
+}
+
+/// Every required answer the package lacks (not the resume), with hints.
+fn all_missing(pack: &Pack) -> Vec<Value> {
+    pack.fields
+        .iter()
+        .filter(|f| f.required && f.value.is_none())
+        .map(|f| {
+            let hint = super::answers::standard(&f.key).map(|s| s.hint);
+            json!({ "key": f.key, "label": f.label, "hint": hint })
+        })
+        .collect()
+}
+
+/// Tidies a typed answer into the shape forms expect: "30" → "30 days",
+/// "430000" (rupees) → "4.3" lakh, "yes" → "Yes".
+fn tidy_answer(key: &str, value: &str) -> String {
+    let v = value.trim();
+    let plain_number = |s: &str| s.replace(',', "").parse::<f64>().ok();
+    match key {
+        "notice_period" => match plain_number(v) {
+            Some(n) if n == 0.0 => "Immediate".to_string(),
+            Some(n) if n.fract() == 0.0 && n > 0.0 && n <= 365.0 => format!("{n} days"),
+            _ => v.to_string(),
+        },
+        "current_ctc_lpa" | "expected_ctc" => match plain_number(v) {
+            // a yearly amount in rupees, not lakhs
+            Some(n) if n >= 10_000.0 => {
+                let lakhs = (n / 100_000.0 * 100.0).round() / 100.0;
+                format!("{lakhs}")
+            }
+            _ => v.to_string(),
+        },
+        "willing_to_relocate" => match v.to_lowercase().as_str() {
+            "y" | "yes" => "Yes".to_string(),
+            "n" | "no" => "No".to_string(),
+            _ => v.to_string(),
+        },
+        _ => v.to_string(),
+    }
 }
 
 fn first_missing(pack: &Pack) -> Option<Ask> {
@@ -903,8 +958,50 @@ pub async fn answer_run(state: &AppState, user_id: Uuid, run_id: Uuid, key: &str
     if !transition(&state.db, run_id, "needs_input", "running").await? {
         return Err(AppError::Conflict("The agent isn't waiting for an answer.".into()));
     }
-    let shown = if key == "resume" { "Resume found on your profile.".to_string() } else { value };
+    let shown = if key == "resume" { "Resume found on your profile.".to_string() } else { tidy_answer(key, &value) };
     add_step(&state.db, run_id, "act", &format!("Saved your {}", label.to_lowercase()), Some(&shown), None).await?;
+    spawn_advance(state.clone(), run_id);
+    load_run(state, user_id, run_id).await
+}
+
+/// Several answers at once (the web's one-form version of the agent's
+/// questions): only the ones the agent asked for.
+pub async fn answer_many_run(state: &AppState, user_id: Uuid, run_id: Uuid, answers: &[(String, String)]) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    if run.status != "needs_input" {
+        return Err(AppError::Conflict("The agent isn't waiting for an answer.".into()));
+    }
+    let asked: Vec<String> = run
+        .steps
+        .iter()
+        .rev()
+        .find(|s| s.kind == "ask")
+        .and_then(|s| s.data.as_ref())
+        .and_then(|d| d["all"].as_array())
+        .map(|a| a.iter().filter_map(|f| f["key"].as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let mut v = Validator::default();
+    for (key, value) in answers {
+        v.check(asked.contains(key), key, "The agent didn't ask for this.")
+            .check(!value.trim().is_empty(), key, "Write an answer.")
+            .check(value.chars().count() <= 1000, key, "Keep it under 1000 characters.");
+    }
+    v.check(!answers.is_empty(), "answers", "Write an answer.").finish()?;
+    let mut saved = Vec::new();
+    for (key, value) in answers {
+        let label = save_answer(state, user_id, key, value.trim()).await.map_err(|e| match e {
+            // name the field the problem is in
+            AppError::Validation(mut f) => AppError::Validation(f.remove("value").map(|m| [(key.clone(), m)].into_iter().collect()).unwrap_or(f)),
+            other => other,
+        })?;
+        saved.push(format!("{label}: {}", tidy_answer(key, value)));
+    }
+    if !transition(&state.db, run_id, "needs_input", "running").await? {
+        return Err(AppError::Conflict("The agent isn't waiting for an answer.".into()));
+    }
+    let title = if saved.len() == 1 { "Saved your answer".to_string() } else { format!("Saved your {} answers", saved.len()) };
+    add_step(&state.db, run_id, "act", &title, Some(&saved.join("
+")), None).await?;
     spawn_advance(state.clone(), run_id);
     load_run(state, user_id, run_id).await
 }
@@ -1095,35 +1192,44 @@ pub(crate) async fn add_over_to_you(db: &sqlx::PgPool, run_id: Uuid, detail: &st
 }
 
 pub async fn cancel_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
-    let run = load_run(state, user_id, run_id).await?;
-    let mut cancelled = false;
-    if run.status == "browser" {
-        // Once the browser is pressing Submit, it can't be called back.
-        let stopped = sqlx::query(
-            "UPDATE agent_runs SET status = 'cancelled', updated_at = now(), finished_at = now()              WHERE id = $1 AND status = 'browser' AND browser_task <> 'submitting'",
-        )
-        .bind(run_id)
-        .execute(&state.db)
-        .await?;
-        if stopped.rows_affected() == 0 {
-            return Err(AppError::Conflict("MATRIX's browser is pressing Submit right now, so this can't be stopped.".into()));
-        }
-        add_step(&state.db, run_id, "done", "You cancelled this run", Some("Nothing was submitted."), None).await?;
+    // The run moves on by itself (running → needs_input, say), so a status
+    // read here can be stale by the time it's changed: read it again and retry.
+    for _ in 0..5 {
+        let run = load_run(state, user_id, run_id).await?;
+        let detail = if run.status == "browser" {
+            // Once the browser is pressing Submit, it can't be called back.
+            let stopped = sqlx::query(
+                "UPDATE agent_runs SET status = 'cancelled', updated_at = now(), finished_at = now() \
+                 WHERE id = $1 AND status = 'browser' AND browser_task <> 'submitting'",
+            )
+            .bind(run_id)
+            .execute(&state.db)
+            .await?;
+            if stopped.rows_affected() == 0 {
+                let now: Option<(String, Option<String>)> =
+                    sqlx::query_as("SELECT status, browser_task FROM agent_runs WHERE id = $1")
+                        .bind(run_id)
+                        .fetch_optional(&state.db)
+                        .await?;
+                if matches!(&now, Some((s, Some(t))) if s == "browser" && t == "submitting") {
+                    return Err(AppError::Conflict("MATRIX's browser is pressing Submit right now, so this can't be stopped.".into()));
+                }
+                continue;
+            }
+            "Nothing was submitted."
+        } else if ["running", "needs_input", "awaiting_approval", "awaiting_submit", "handoff"].contains(&run.status.as_str()) {
+            if !transition(&state.db, run_id, &run.status, "cancelled").await? {
+                continue;
+            }
+            "Nothing was sent."
+        } else {
+            return Err(AppError::Conflict("This run has already finished.".into()));
+        };
+        add_step(&state.db, run_id, "done", "You cancelled this run", Some(detail), None).await?;
         crate::audit::record(&state.db, user_id, "agent_cancelled", json!({ "runId": run_id })).await?;
         return load_run(state, user_id, run_id).await;
     }
-    for from in ["running", "needs_input", "awaiting_approval", "awaiting_submit", "handoff"] {
-        if run.status == from && transition(&state.db, run_id, from, "cancelled").await? {
-            cancelled = true;
-            break;
-        }
-    }
-    if !cancelled {
-        return Err(AppError::Conflict("This run has already finished.".into()));
-    }
-    add_step(&state.db, run_id, "done", "You cancelled this run", Some("Nothing was sent."), None).await?;
-    crate::audit::record(&state.db, user_id, "agent_cancelled", json!({ "runId": run_id })).await?;
-    load_run(state, user_id, run_id).await
+    Err(AppError::Conflict("The run is changing right now. Try again.".into()))
 }
 
 /* ---------------------------------------------------------------- routes */
@@ -1252,6 +1358,21 @@ pub async fn answer(
 }
 
 #[derive(Deserialize)]
+pub struct AnswersBody {
+    answers: std::collections::BTreeMap<String, String>,
+}
+
+pub async fn answer_many(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+    Json(body): Json<AnswersBody>,
+) -> ApiResult<Json<Run>> {
+    let answers: Vec<(String, String)> = body.answers.into_iter().take(30).collect();
+    Ok(Json(answer_many_run(&state, user.id, run_id, &answers).await?))
+}
+
+#[derive(Deserialize)]
 pub struct ApproveBody {
     subject: Option<String>,
     body: Option<String>,
@@ -1350,6 +1471,8 @@ pub async fn shot(
 
 /// Stores an answer where it belongs (answer bank or profile); returns its label.
 async fn save_answer(state: &AppState, user_id: Uuid, key: &str, value: &str) -> ApiResult<String> {
+    let value = tidy_answer(key, value);
+    let value = value.as_str();
     if let Some(s) = super::answers::standard(key) {
         super::answers::upsert(state, user_id, key, s.question, value).await?;
         return Ok(s.question.to_string());
@@ -1388,6 +1511,17 @@ async fn save_answer(state: &AppState, user_id: Uuid, key: &str, value: &str) ->
 #[cfg(test)]
 mod tests {
     use super::check_opening;
+
+    #[test]
+    fn tidies_answers() {
+        assert_eq!(super::tidy_answer("notice_period", "30"), "30 days");
+        assert_eq!(super::tidy_answer("notice_period", "0"), "Immediate");
+        assert_eq!(super::tidy_answer("notice_period", "2 months"), "2 months");
+        assert_eq!(super::tidy_answer("current_ctc_lpa", "430000"), "4.3");
+        assert_eq!(super::tidy_answer("current_ctc_lpa", "4,30,000"), "4.3");
+        assert_eq!(super::tidy_answer("current_ctc_lpa", "6"), "6");
+        assert_eq!(super::tidy_answer("willing_to_relocate", "yes"), "Yes");
+    }
 
     #[test]
     fn drops_only_sentences_naming_unlisted_skills() {

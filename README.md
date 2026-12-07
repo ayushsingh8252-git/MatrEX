@@ -84,7 +84,8 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `POST /me/agent/runs/{id}/browser`, `/submit`, `/self`; `GET /me/agent/runs/{id}/shots/{seq}` | cloud browser: fill the form, submit the approved filled form, finish it yourself; step screenshots |
 | `GET /me/audit` | what MATRIX did for the candidate and what was sent where (the full log is in `/me/export`) |
 | `GET /admin/metrics?days=30`, `POST /admin/retention` | agent funnel, channels, AI, browser, extension and limits; run the screenshot retention job now (need `ADMIN_TOKEN`) |
-| `POST /worker/claim`, `/worker/runs/{id}/step`, `/submitting`, `/result` | for the cloud browser worker only (`WORKER_TOKEN`) |
+| `GET /me/agent/runs/{id}/live`, `POST /me/agent/runs/{id}/live/click`; `POST /me/agent/runs/{id}/answers` | live view of the browser during an "I'm not a robot" check, and the candidate's clicks on it; several missing answers at once |
+| `POST /worker/claim`, `/worker/runs/{id}/step`, `/look`, `/live`, `/submitting`, `/result` | for the cloud browser worker only (`WORKER_TOKEN`) |
 | `GET /ext/me`, `/ext/runs?url=`, `/ext/runs/{id}/fill`, `/ext/resume`; `POST /ext/runs/{id}/map`, `/report`, `/confirm` | for the browser extension only (`Authorization: Bearer mxe_…`); acts only on runs the candidate approved |
 | `GET /me/export`, `DELETE /me` | download all my data; delete the account (password required) |
 
@@ -130,9 +131,13 @@ If AI help is on, the labels no rule recognised are sent to the text AI, which o
 3. It stops at the filled form. Nothing is submitted until the candidate taps **Submit it**.
 4. The worker then fills the form again, checks that the same fields were filled as in the approved screenshot, and presses Submit once. It reports what the page said.
 
-The worker hands back to the candidate, with nothing submitted, on a captcha, a sign-in page, a required question MATRIX has no answer for, or a form that changed. It never opens private or internal addresses, and it runs on its own Docker network with no route to the database.
+**"I'm not a robot" checks.** MATRIX never answers these itself. A form with a reCAPTCHA, hCaptcha or Turnstile box is still filled. After **Submit it**, the agent screen shows a live, clickable view of the worker's browser, and Telegram sends an **Open the live view** link. The candidate ticks the box there, and solves any picture puzzle. The worker presses Submit as soon as the check passes. If it isn't done within `HUMAN_CHECK_SECONDS` (default 240) or the run is stopped, nothing is submitted.
+
+The worker hands back to the candidate, with nothing submitted, on a sign-in page, a required question MATRIX has no answer for, or a form that changed. It never opens private or internal addresses, and it runs on its own Docker network with no route to the database.
 
 Run it with `WORKER_TOKEN` (32+ characters) in `.env` and `docker compose --profile worker up --build -d`. "Fill it for me" appears once the worker is polling. Test: `scripts/browser-e2e.mjs` runs a fixture careers site and a mock Bot API (the command is in the file's header).
+
+**Watch it apply without sending anything real.** Add `WORKER_ALLOW_HOSTS=host.docker.internal` to `.env`, restart the stack, and run `node scripts/demo-site.mjs`. It adds three practice jobs (search "Practice"), and the applications they receive are printed in that terminal. "Practice: Support Engineer" has an "I'm not a robot" box to tick in the live view. Stop it with Ctrl+C, which removes the practice jobs.
 
 Testing: `node scripts/extension-e2e.mjs` runs the filler against fixture forms in jsdom and the extension's flow against the API.
 
