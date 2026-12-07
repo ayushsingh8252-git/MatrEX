@@ -66,11 +66,12 @@ status updates after submission.
 | E ✅ | AI-drafted emails (Claude API), checked against the profile; template fallback | Drafts streaming in as they are written |
 | F ✅ | Browser extension fills forms (Keka-style and generic labels, Claude for unknown labels) | Each field filled, reported by the extension |
 | G ✅ | Cloud browser worker: one tap from Telegram or web; submits only after the filled form is approved | Live page screenshots after every action |
-| H | Limits, audit, metrics, DPDP review | – |
+| H ✅ | Limits, audit, metrics, DPDP review ([DPDP-REVIEW.md](DPDP-REVIEW.md)); AI help is opt-in | The candidate's own audit trail in Settings |
 
 Each phase ends with: smoke test passing against a real database
 (`scripts/api-smoke.mjs`; `scripts/telegram-e2e.mjs` for the bot, against a
 mock Bot API; `scripts/llm-e2e.mjs` for AI drafts, against a mock Claude API;
 `scripts/extension-e2e.mjs` for the extension; `scripts/browser-e2e.mjs` for
-the cloud browser, against a fixture careers site), typecheck and Rust tests passing, then a push to
+the cloud browser, against a fixture careers site; `scripts/limits-e2e.mjs` for
+limits, audit and retention), typecheck and Rust tests passing, then a push to
 `main`.

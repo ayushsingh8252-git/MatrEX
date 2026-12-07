@@ -1165,6 +1165,7 @@ pub async fn on_callback(state: &AppState, bot: &Bot, query: &CallbackQuery) -> 
             if p.telegram_only {
                 resume::delete_file_for(state, user_id).await?;
                 crate::routes::agent::delete_shots_for(state, user_id).await?;
+                crate::audit::anonymize(&state.db, user_id).await?;
                 sqlx::query("INSERT INTO audit_log (user_id, action) VALUES ($1, 'account_deleted')")
                     .bind(user_id)
                     .execute(&state.db)

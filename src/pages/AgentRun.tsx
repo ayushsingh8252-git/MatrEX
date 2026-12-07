@@ -279,6 +279,9 @@ function StepItem({ step, shotUrl, children }: { step: AgentStep; shotUrl?: stri
           {step.detail}
         </p>
       )}
+      {step.data && "shotPurged" in step.data && (
+        <p className="mt-1 text-[12px] text-ink-400 italic">Screenshot deleted 30 days after this run ended.</p>
+      )}
       {shotUrl && (
         <a href={shotUrl} target="_blank" rel="noreferrer" className="mt-2 block overflow-hidden rounded-lg border border-ink-200 bg-ink-50" title="Open the full screenshot">
           <img src={shotUrl} alt={`Screenshot: ${step.title}`} loading="lazy" className="max-h-72 w-full object-cover object-top" />

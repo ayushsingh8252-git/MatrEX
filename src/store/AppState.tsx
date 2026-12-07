@@ -63,7 +63,7 @@ interface AppState {
   dismissToast: (id: number) => void;
 }
 
-const DEFAULT_SETTINGS: Settings = { emailAlerts: true, weeklyDigest: true, minMatchForAlerts: 70, requireApproval: true };
+const DEFAULT_SETTINGS: Settings = { emailAlerts: true, weeklyDigest: true, minMatchForAlerts: 70, aiDrafts: false, requireApproval: true };
 
 const EMPTY_CANDIDATE: Candidate = {
   id: "",

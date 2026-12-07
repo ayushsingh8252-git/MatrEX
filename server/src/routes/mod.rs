@@ -1,4 +1,5 @@
 mod account;
+mod admin;
 pub(crate) mod agent;
 pub(crate) mod answers;
 pub(crate) mod applications;
@@ -22,6 +23,8 @@ use crate::{error::ApiResult, AppState};
 /// Max request body for JSON endpoints; resume upload has its own larger limit.
 const JSON_LIMIT: usize = 256 * 1024;
 
+pub use admin::spawn_retention;
+
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(health))
@@ -37,6 +40,9 @@ pub fn router(state: AppState) -> Router {
         .route("/jobs/{id}", get(catalog::get_job))
         .route("/sources", get(discovery::sources))
         .route("/admin/crawl", post(discovery::run_crawl))
+        .route("/admin/metrics", get(admin::metrics))
+        .route("/admin/retention", post(admin::retention))
+        .route("/me/audit", get(admin::my_audit))
         // the signed-in candidate
         .route(
             "/me/profile",

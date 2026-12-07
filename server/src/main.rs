@@ -6,6 +6,7 @@
 //! and in-app job alerts (Phase 2c), and job alerts on Telegram (Phase 2d).
 
 mod ats;
+mod audit;
 mod auth;
 mod config;
 mod crawler;
@@ -113,6 +114,7 @@ async fn main() -> anyhow::Result<()> {
     }
     crawler::spawn_scheduler(state.clone());
     telegram::spawn(state.clone());
+    routes::spawn_retention(state.clone());
     let app = routes::router(state)
         .layer(cors)
         .layer(TraceLayer::new_for_http());

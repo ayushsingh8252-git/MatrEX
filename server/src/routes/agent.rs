@@ -32,6 +32,10 @@ use crate::{
 const PACE: Duration = Duration::from_millis(600);
 /// Runs a candidate may start per day.
 const DAILY_RUNS: i64 = 20;
+/// Applications sent to one company in 30 days before MATRIX waits.
+const PER_COMPANY: i64 = 3;
+/// Forms MATRIX's cloud browser fills per candidate per day.
+const DAILY_BROWSER: i64 = 10;
 const ACTIVE: &str = "('running', 'needs_input', 'awaiting_approval', 'browser', 'awaiting_submit', 'handoff')";
 
 /* ---------------------------------------------------------------- models */
@@ -336,6 +340,7 @@ async fn advance(state: &AppState, run_id: Uuid) -> ApiResult<()> {
     tokio::time::sleep(PACE).await;
 
     let matched = matched_skills(state, user_id, &job).await?;
+    let ai = ai_for(state, user_id).await?;
     let draft = if email {
         let to = pack.apply_email.clone().unwrap_or_default();
         let skills_note = if matched.is_empty() {
@@ -343,7 +348,7 @@ async fn advance(state: &AppState, run_id: Uuid) -> ApiResult<()> {
         } else {
             format!(", and mention the skills this role asks for that you have ({})", matched.join(", "))
         };
-        let think = if state.claude.is_some() {
+        let think = if ai.is_some() {
             format!(
                 "I'll write a short email to {to}. Claude writes the opening from your profile{skills_note}; I'll check it doesn't claim anything you haven't told MATRIX. Your details and resume go in as they are."
             )
@@ -354,7 +359,7 @@ async fn advance(state: &AppState, run_id: Uuid) -> ApiResult<()> {
         add_step(db, run_id, "think", "Writing your application", Some(&think), None).await?;
         tokio::time::sleep(PACE).await;
         ensure_running(db, run_id).await?;
-        match state.claude.clone() {
+        match ai {
             Some(claude) => ai_email(state, &claude, run_id, user_id, &pack, &job, &matched, &to).await?,
             None => {
                 let d = email_draft(&pack, &job, &matched, &to, None);
@@ -518,6 +523,18 @@ fn email_draft(pack: &Pack, job: &JobCtx, matched: &[String], to: &str, opening:
     })
 }
 
+/// The Claude client, when AI is configured and the candidate opted in to
+/// AI writing help (it sends profile facts to Anthropic).
+pub(crate) async fn ai_for(state: &AppState, user_id: Uuid) -> ApiResult<Option<std::sync::Arc<crate::llm::Claude>>> {
+    let Some(claude) = state.claude.clone() else { return Ok(None) };
+    let consent: bool = sqlx::query_scalar("SELECT ai_drafts FROM user_settings WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await?
+        .unwrap_or(false);
+    Ok(consent.then_some(claude))
+}
+
 const AI_SYSTEM: &str = "You write the opening of a job application email for a candidate in India.\n\
 Use only the facts inside <candidate> and <job>. Never add experience, employers, degrees, skills, numbers, \
 projects or achievements that are not listed there; if something isn't listed, leave it out. \
@@ -617,6 +634,13 @@ async fn ai_email(
             check_opening(&r.text, &allowed)
         }
     };
+    crate::audit::record(
+        db,
+        user_id,
+        "ai_draft",
+        json!({ "runId": run_id, "used": problem.is_none() && reply.is_ok(), "reason": problem.clone(), "sent": ["profile facts", "job description"] }),
+    )
+    .await?;
     let (final_draft, detail) = match (&reply, problem) {
         (Ok(r), None) => {
             let mut d = email_draft(pack, job, matched, to, Some(&r.text));
@@ -712,8 +736,27 @@ pub async fn start_run(state: &AppState, user_id: Uuid, application_id: Uuid, so
     .fetch_one(&state.db)
     .await?;
     if today >= DAILY_RUNS {
+        crate::audit::record(&state.db, user_id, "limit_hit", json!({ "limit": "daily_runs" })).await?;
         return Err(AppError::TooManyRequests(format!(
             "You can start {DAILY_RUNS} agent runs a day. Try again tomorrow."
+        )));
+    }
+
+    // Don't flood one employer: at most PER_COMPANY applications sent to the
+    // same company in 30 days.
+    let (company, sent): (String, i64) = sqlx::query_as(
+        "SELECT c.name, (SELECT count(*) FROM applications a2 JOIN jobs j2 ON j2.id = a2.job_id \
+            WHERE a2.user_id = $2 AND j2.company_id = c.id AND a2.applied_at > now() - interval '30 days') \
+         FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id WHERE a.id = $1",
+    )
+    .bind(application_id)
+    .bind(user_id)
+    .fetch_one(&state.db)
+    .await?;
+    if sent >= PER_COMPANY {
+        crate::audit::record(&state.db, user_id, "limit_hit", json!({ "limit": "per_company", "company": company })).await?;
+        return Err(AppError::TooManyRequests(format!(
+            "You've applied to {company} {sent} times in the last 30 days. To keep your applications welcome, MATRIX waits before sending more there."
         )));
     }
 
@@ -734,6 +777,13 @@ pub async fn start_run(state: &AppState, user_id: Uuid, application_id: Uuid, so
         let id = active().await?.ok_or_else(|| AppError::Conflict("Try again.".into()))?;
         return Ok((false, load_run(state, user_id, id).await?));
     }
+    crate::audit::record(
+        &state.db,
+        user_id,
+        "agent_started",
+        json!({ "runId": id, "applicationId": application_id, "channel": if apply_email.is_some() { "email" } else { "page" }, "source": source }),
+    )
+    .await?;
     spawn_advance(state.clone(), id);
     Ok((true, load_run(state, user_id, id).await?))
 }
@@ -841,7 +891,13 @@ pub async fn approve_run(
         )
     };
     add_step(&state.db, run_id, "act", title, Some(detail), None).await?;
+    crate::audit::record(&state.db, user_id, "agent_approved", json!({ "runId": run_id, "channel": run.channel, "target": target(&run.channel, &draft) })).await?;
     load_run(state, user_id, run_id).await
+}
+
+/// Where an application goes: the email address or the apply page.
+fn target(channel: &str, draft: &Value) -> Value {
+    if channel == "email" { draft["to"].clone() } else { draft["applyUrl"].clone() }
 }
 
 /// The candidate confirms they sent the email or submitted the form.
@@ -860,6 +916,14 @@ pub async fn confirm_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiRe
     };
     add_step(&state.db, run_id, "done", "Application sent", Some(&note), None).await?;
     record_status(&state.db, run.application_id, "Submitted", &note).await?;
+    let draft = run.draft.clone().unwrap_or(Value::Null);
+    crate::audit::record(
+        &state.db,
+        user_id,
+        "application_sent",
+        json!({ "runId": run_id, "channel": run.channel, "by": "candidate", "target": target(&run.channel, &draft) }),
+    )
+    .await?;
     load_run(state, user_id, run_id).await
 }
 
@@ -875,6 +939,12 @@ pub async fn browser_fill_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> 
         return Err(AppError::Conflict(
             "MATRIX's browser isn't available right now. Use the extension or fill the form yourself.".into(),
         ));
+    }
+    if crate::audit::count_today(&state.db, user_id, "browser_fill").await? >= DAILY_BROWSER {
+        crate::audit::record(&state.db, user_id, "limit_hit", json!({ "limit": "daily_browser" })).await?;
+        return Err(AppError::TooManyRequests(format!(
+            "MATRIX's browser fills {DAILY_BROWSER} forms a day for you. Use the extension, or try again tomorrow."
+        )));
     }
     if !transition(&state.db, run_id, "awaiting_approval", "browser").await? {
         return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
@@ -892,6 +962,8 @@ pub async fn browser_fill_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> 
         None,
     )
     .await?;
+    let draft = run.draft.clone().unwrap_or(Value::Null);
+    crate::audit::record(&state.db, user_id, "browser_fill", json!({ "runId": run_id, "target": draft["applyUrl"] })).await?;
     load_run(state, user_id, run_id).await
 }
 
@@ -917,6 +989,7 @@ pub async fn browser_submit_run(state: &AppState, user_id: Uuid, run_id: Uuid) -
         None,
     )
     .await?;
+    crate::audit::record(&state.db, user_id, "browser_submit_approved", json!({ "runId": run_id })).await?;
     load_run(state, user_id, run_id).await
 }
 
@@ -950,6 +1023,7 @@ pub async fn cancel_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiRes
             return Err(AppError::Conflict("MATRIX's browser is pressing Submit right now, so this can't be stopped.".into()));
         }
         add_step(&state.db, run_id, "done", "You cancelled this run", Some("Nothing was submitted."), None).await?;
+        crate::audit::record(&state.db, user_id, "agent_cancelled", json!({ "runId": run_id })).await?;
         return load_run(state, user_id, run_id).await;
     }
     for from in ["running", "needs_input", "awaiting_approval", "awaiting_submit", "handoff"] {
@@ -962,6 +1036,7 @@ pub async fn cancel_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiRes
         return Err(AppError::Conflict("This run has already finished.".into()));
     }
     add_step(&state.db, run_id, "done", "You cancelled this run", Some("Nothing was sent."), None).await?;
+    crate::audit::record(&state.db, user_id, "agent_cancelled", json!({ "runId": run_id })).await?;
     load_run(state, user_id, run_id).await
 }
 
@@ -1102,9 +1177,9 @@ pub async fn approve(
     Path(run_id): Path<Uuid>,
     Json(input): Json<ApproveBody>,
 ) -> ApiResult<Json<Run>> {
-    // The web screen always sends the (possibly edited) subject and body.
-    let (subject, body) = (Some(input.subject.unwrap_or_default()), Some(input.body.unwrap_or_default()));
-    Ok(Json(approve_run(&state, user.id, run_id, subject, body).await?))
+    // The web screen sends the (possibly edited) subject and body; a field
+    // left out keeps the agent's draft, and an empty one is refused.
+    Ok(Json(approve_run(&state, user.id, run_id, input.subject, input.body).await?))
 }
 
 pub async fn confirm(

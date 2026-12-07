@@ -27,6 +27,8 @@ export interface Settings {
   emailAlerts: boolean;
   weeklyDigest: boolean;
   minMatchForAlerts: number;
+  /** Consent to AI writing help (sends profile facts to Anthropic). */
+  aiDrafts: boolean;
   /** Always true: agents can prepare, only the candidate approves. */
   requireApproval: boolean;
 }
@@ -107,7 +109,9 @@ export interface PageDraft {
 
 /** A step with a screenshot taken by MATRIX's cloud browser. */
 export interface StepShot {
-  shot: true;
+  shot?: true;
+  /** The screenshot was deleted (30 days after the run ended). */
+  shotPurged?: true;
 }
 
 export interface AskData {
@@ -140,6 +144,12 @@ export interface AgentRun {
 }
 
 export const AGENT_ACTIVE: AgentRunStatus[] = ["running", "needs_input", "awaiting_approval", "browser", "awaiting_submit", "handoff"];
+
+export interface AuditEntry {
+  action: string;
+  detail: Record<string, unknown>;
+  at: string;
+}
 
 export interface ExtensionStatus {
   connected: boolean;
@@ -280,6 +290,7 @@ export const api = {
   unsaveJob: (jobId: string) => http<string[]>("DELETE", `/me/saved/${encodeURIComponent(jobId)}`),
 
   getSettings: () => http<Settings>("GET", "/me/settings"),
+  getAudit: () => http<AuditEntry[]>("GET", "/me/audit"),
   updateSettings: (s: Settings) => http<Settings>("PUT", "/me/settings", s),
 
   listActivities: () => http<Activity[]>("GET", "/me/activity"),

@@ -213,6 +213,9 @@ try {
   const form = new FormData();
   form.append("file", new Blob(["%PDF-1.4\n%%EOF"], { type: "application/pdf" }), "Asha_CV.pdf");
   await fetch(`${BASE}/api/me/resume`, { method: "POST", headers: { cookie }, body: form });
+  // opt in to AI help, so labels can be matched with Claude when it's configured
+  r = await call("GET", "/api/me/settings");
+  await call("PUT", "/api/me/settings", { ...r.data, aiDrafts: true });
 
   // a job that applies on the company's page (no careers email)
   const [jobId, applyUrl] = psql(

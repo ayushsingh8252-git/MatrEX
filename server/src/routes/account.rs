@@ -211,7 +211,7 @@ pub async fn put_profile(
 
 async fn load_settings(state: &AppState, user_id: Uuid) -> ApiResult<Settings> {
     let mut s = sqlx::query_as::<_, Settings>(
-        "SELECT email_alerts, weekly_digest, min_match_for_alerts FROM user_settings WHERE user_id = $1",
+        "SELECT email_alerts, weekly_digest, min_match_for_alerts, ai_drafts FROM user_settings WHERE user_id = $1",
     )
     .bind(user_id)
     .fetch_one(&state.db)
@@ -239,16 +239,23 @@ pub async fn put_settings(
             "Choose a value between 0 and 100.",
         )
         .finish()?;
+    let before = load_settings(&state, user.id).await?;
     sqlx::query(
-        "UPDATE user_settings SET email_alerts = $2, weekly_digest = $3, min_match_for_alerts = $4, updated_at = now() \
-         WHERE user_id = $1",
+        "UPDATE user_settings SET email_alerts = $2, weekly_digest = $3, min_match_for_alerts = $4, ai_drafts = $5, \
+           updated_at = now() WHERE user_id = $1",
     )
     .bind(user.id)
     .bind(s.email_alerts)
     .bind(s.weekly_digest)
     .bind(s.min_match_for_alerts)
+    .bind(s.ai_drafts)
     .execute(&state.db)
     .await?;
+    // Giving or withdrawing consent for AI writing help is part of the record.
+    if before.ai_drafts != s.ai_drafts {
+        let action = if s.ai_drafts { "ai_consent_given" } else { "ai_consent_withdrawn" };
+        crate::audit::record(&state.db, user.id, action, json!({})).await?;
+    }
     Ok(Json(load_settings(&state, user.id).await?))
 }
 
@@ -435,6 +442,8 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "savedJobIds": saved_ids(&state, user.id).await?,
         "notifications": super::discovery::load_notifications(&state, user.id, 1000).await?,
         "telegram": super::telegram::load_status(&state, user.id).await?,
+        "browserExtension": super::extension::load_status(&state, user.id).await?,
+        "auditLog": crate::audit::load(&state.db, user.id, 5000).await?,
     });
     let json = serde_json::to_vec_pretty(&body).map_err(|e| AppError::Internal(e.into()))?;
     Ok((
@@ -471,6 +480,7 @@ pub async fn delete_account(
     }
     resume::delete_file_for(&state, user.id).await?;
     super::agent::delete_shots_for(&state, user.id).await?;
+    crate::audit::anonymize(&state.db, user.id).await?;
     sqlx::query("INSERT INTO audit_log (user_id, action) VALUES ($1, 'account_deleted')")
         .bind(user.id)
         .execute(&state.db)

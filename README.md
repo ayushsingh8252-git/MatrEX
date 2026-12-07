@@ -78,6 +78,8 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `GET/PUT/DELETE /me/telegram`, `POST /me/telegram/link` | Telegram status, pause/resume alerts, disconnect; one-time connect link (valid 15 min) |
 | `GET/DELETE /me/extension`, `POST /me/extension/token` | browser extension status, disconnect; a new connection code (shown once, replaces the old) |
 | `POST /me/agent/runs/{id}/browser`, `/submit`, `/self`; `GET /me/agent/runs/{id}/shots/{seq}` | cloud browser: fill the form, submit the approved filled form, finish it yourself; step screenshots |
+| `GET /me/audit` | what MATRIX did for the candidate and what was sent where (the full log is in `/me/export`) |
+| `GET /admin/metrics?days=30`, `POST /admin/retention` | agent funnel, channels, AI, browser, extension and limits; run the screenshot retention job now (need `ADMIN_TOKEN`) |
 | `POST /worker/claim`, `/worker/runs/{id}/step`, `/submitting`, `/result` | for the cloud browser worker only (`WORKER_TOKEN`) |
 | `GET /ext/me`, `/ext/runs?url=`, `/ext/runs/{id}/fill`, `/ext/resume`; `POST /ext/runs/{id}/map`, `/report`, `/confirm` | for the browser extension only (`Authorization: Bearer mxe_…`); acts only on runs the candidate approved |
 | `GET /me/export`, `DELETE /me` | download all my data; delete the account (password required) |
@@ -96,7 +98,7 @@ The bot long-polls Telegram, so it needs no public URL and works on localhost. R
 
 ### AI-drafted emails
 
-With `ANTHROPIC_API_KEY` set, the agent asks Claude to write the opening of each application email, and the live screen shows it as it is written. Only the opening comes from Claude; the greeting, the candidate's details (notice period, CTC and so on) and the signature are filled in from the profile and answer bank. The prompt holds the profile facts and the job's description, marked as data so text copied from a careers page can't steer it. The phone number, email address and resume file are not sent. Before a draft is shown for approval, MATRIX checks that it isn't empty, too long or full of placeholders, and that it names no skill the candidate hasn't listed (skills in the role's title are allowed). If any check fails, if Claude can't be reached, or if Claude declines, the agent uses the fixed template and says why. Server-side refusal fallbacks are on (`fallbacks: "default"`): if the main model's safety checks decline a request, the API retries it on a fallback model within the same call.
+With `ANTHROPIC_API_KEY` set, and only for candidates who turn on **AI writing help** in Settings (off by default, because it sends profile facts to Anthropic), the agent asks Claude to write the opening of each application email, and the live screen shows it as it is written. Only the opening comes from Claude; the greeting, the candidate's details (notice period, CTC and so on) and the signature are filled in from the profile and answer bank. The prompt holds the profile facts and the job's description, marked as data so text copied from a careers page can't steer it. The phone number, email address and resume file are not sent. Before a draft is shown for approval, MATRIX checks that it isn't empty, too long or full of placeholders, and that it names no skill the candidate hasn't listed (skills in the role's title are allowed). If any check fails, if Claude can't be reached, or if Claude declines, the agent uses the fixed template and says why. Server-side refusal fallbacks are on (`fallbacks: "default"`): if the main model's safety checks decline a request, the API retries it on a fallback model within the same call.
 
 Testing without a real key: `scripts/llm-e2e.mjs` runs a mock Claude API on port 8098. Start the API with `ANTHROPIC_API_KEY=test-key-not-real ANTHROPIC_BASE_URL=http://host.docker.internal:8098 docker compose up -d`, then run `node scripts/llm-e2e.mjs`. Run `scripts/api-smoke.mjs` without the key: it checks the template wording.
 
@@ -125,6 +127,16 @@ The worker hands back to the candidate, with nothing submitted, on a captcha, a 
 Run it with `WORKER_TOKEN` (32+ characters) in `.env` and `docker compose --profile worker up --build -d`. "Fill it for me" appears once the worker is polling. Test: `scripts/browser-e2e.mjs` runs a fixture careers site and a mock Bot API (the command is in the file's header).
 
 Testing: `node scripts/extension-e2e.mjs` runs the filler against fixture forms in jsdom and the extension's flow against the API.
+
+### Limits, audit and retention
+
+- **Limits:** 20 agent runs a day per candidate; 3 applications to one company in 30 days; 10 cloud-browser form fills a day; 30 Claude label matches a day.
+- **Audit:** every start, approval, application sent (with where it went), AI use, consent change and limit hit is audit-logged. Candidates see theirs in Settings and in their data download. Deleting an account keeps only anonymous "what happened when" rows.
+- **Retention:** cloud-browser screenshots are deleted 30 days after the run ends, by an hourly job.
+- **Metrics:** `GET /api/admin/metrics` shows the agent funnel and where runs stop.
+- **DPDP:** [docs/DPDP-REVIEW.md](docs/DPDP-REVIEW.md) covers the data inventory, what is in place and what is still open.
+
+Test: `ADMIN_TOKEN=e2e-admin-token-0123456789 docker compose up -d`, then `node scripts/limits-e2e.mjs`.
 
 Testing the bot without Telegram: `scripts/telegram-e2e.mjs` runs a mock Bot API on port 8099. Start the API with `TELEGRAM_BOT_TOKEN=123456:e2e-test-token-not-a-real-bot-token-000 TELEGRAM_BOT_USERNAME=matrix_test_bot TELEGRAM_API_BASE=http://host.docker.internal:8099 docker compose up -d`, then run `node scripts/telegram-e2e.mjs`. Leave `TELEGRAM_API_BASE` unset in real use.
 
@@ -215,4 +227,4 @@ src/
 
 ## Next
 
-The application agent, from the package to a live agent screen and one-tap apply, is planned phase by phase in [docs/APPLY-AGENT-PLAN.md](docs/APPLY-AGENT-PLAN.md). Email delivery for alerts needs a mail provider and a sender domain first.
+The application agent is built end to end: phases A–H in [docs/APPLY-AGENT-PLAN.md](docs/APPLY-AGENT-PLAN.md) cover everything from the application package to the live agent screen, the extension, one-tap apply and the DPDP controls. Before launch, the open items in [docs/DPDP-REVIEW.md](docs/DPDP-REVIEW.md) remain: privacy notice, 18+ declaration, grievance contact, breach runbook and processor agreements. Email delivery for alerts needs a mail provider and a sender domain first.

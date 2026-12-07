@@ -15,6 +15,7 @@ import { formatDate } from "@/lib/date";
 import { TelegramCard } from "@/components/settings/TelegramCard";
 import { ApplicationAnswersCard } from "@/components/settings/ApplicationAnswersCard";
 import { ExtensionCard } from "@/components/settings/ExtensionCard";
+import { AuditCard } from "@/components/settings/AuditCard";
 
 export default function Settings() {
   useDocumentTitle("Settings");
@@ -89,8 +90,16 @@ export default function Settings() {
                 <Switch label="Require approval" checked disabled onChange={() => undefined} />
               </span>
             </Row>
+            <Row
+              title="AI writing help"
+              body="Claude (by Anthropic) writes the opening of application emails and matches unusual form labels to your saved answers. To do that, MATRIX sends Anthropic your name, current role, experience, location, skills and the job description. It doesn't send your phone number, email address or resume file. Off until you turn it on; you can turn it off at any time."
+            >
+              <Switch label="AI writing help" checked={settings.aiDrafts} onChange={(v) => updateSettings({ aiDrafts: v })} />
+            </Row>
           </div>
         </Card>
+
+        <AuditCard />
 
         <Card>
           <CardHeader title="Your data & account" description={user ? `Signed in as ${user.email} · member since ${formatDate(user.createdAt)}` : undefined} action={<UserRound className="size-4 text-ink-400" />} />

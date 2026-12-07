@@ -279,6 +279,10 @@ pub struct Settings {
     pub email_alerts: bool,
     pub weekly_digest: bool,
     pub min_match_for_alerts: i32,
+    /// Consent to AI writing help, which sends profile facts and the job
+    /// description to Anthropic (Phase H; off until turned on).
+    #[serde(default)]
+    pub ai_drafts: bool,
     /// Always true — agents can prepare, only the candidate approves.
     #[sqlx(skip)]
     #[serde(default = "always_true")]

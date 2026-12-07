@@ -148,11 +148,21 @@ try {
   await fetch(`${BASE}/api/me/resume`, { method: "POST", headers: { cookie }, body: form });
 
   const jobIds = psql(
-    "SELECT j.id FROM jobs j JOIN companies c ON c.id = j.company_id WHERE j.status = 'open' AND c.apply_email IS NOT NULL ORDER BY j.posted_at DESC LIMIT 3",
+    "SELECT j.id FROM jobs j JOIN companies c ON c.id = j.company_id WHERE j.status = 'open' AND c.apply_email IS NOT NULL ORDER BY j.posted_at DESC LIMIT 4",
   ).split("\n");
-  check("three open jobs with an apply email", jobIds.length === 3, jobIds.join(","));
+  check("four open jobs with an apply email", jobIds.length === 4, jobIds.join(","));
   const apps = [];
   for (const jobId of jobIds) apps.push((await call("POST", "/api/me/applications", { jobId })).data);
+
+  /* 0. without the candidate's consent, nothing goes to Claude */
+  r = await call("GET", "/api/me/settings");
+  check("AI writing help is off by default", r.data.aiDrafts === false);
+  {
+    const { run } = await runWithStream(apps.pop().id);
+    check("no consent → template, no request to Claude", run.status === "awaiting_approval" && !run.draft.ai && requests.length === 0, `${requests.length} requests`);
+  }
+  r = await call("PUT", "/api/me/settings", { ...r.data, aiDrafts: true });
+  check("candidate turns AI writing help on", r.data.aiDrafts === true);
 
   /* 1. a good draft streams in and is kept */
   script = GOOD;

@@ -258,11 +258,11 @@ pub async fn result(
     let db = &state.db;
     let reason: String = body.reason.chars().take(500).collect();
     let left: Vec<String> = body.left.iter().take(30).map(|l| l.chars().take(120).collect()).collect();
-    let run: (Uuid, Option<Value>) = sqlx::query_as("SELECT application_id, draft FROM agent_runs WHERE id = $1")
+    let run: (Uuid, Uuid, Option<Value>) = sqlx::query_as("SELECT user_id, application_id, draft FROM agent_runs WHERE id = $1")
         .bind(run_id)
         .fetch_one(db)
         .await?;
-    let (application_id, draft) = run;
+    let (user_id, application_id, draft) = run;
 
     match (task.as_str(), body.outcome.as_str()) {
         ("fill", "filled") => {
@@ -303,6 +303,13 @@ pub async fn result(
             let detail = if reason.is_empty() { note.to_string() } else { format!("{note} The page said: “{reason}”") };
             add_step(db, run_id, "done", "Application sent", Some(&detail), None).await?;
             record_status(db, application_id, "Submitted", note).await?;
+            crate::audit::record(
+                db,
+                user_id,
+                "application_sent",
+                json!({ "runId": run_id, "channel": "page", "by": "browser", "target": body.page.chars().take(500).collect::<String>(), "pageSaid": reason }),
+            )
+            .await?;
         }
         (_, outcome) => {
             // blocked before anything was sent, or pressed Submit without a confirmation
@@ -312,6 +319,13 @@ pub async fn result(
             }
             sqlx::query("UPDATE agent_runs SET browser_task = NULL WHERE id = $1").bind(run_id).execute(db).await?;
             let why = if reason.is_empty() { "The page didn't work as expected.".to_string() } else { reason };
+            crate::audit::record(
+                db,
+                user_id,
+                "browser_handoff",
+                json!({ "runId": run_id, "reason": reason_kind(&why), "pressedSubmit": pressed, "detail": why }),
+            )
+            .await?;
             if pressed {
                 add_step(db, run_id, "observe", "I pressed Submit but couldn't confirm it went through", Some(&why), None).await?;
                 add_over_to_you(db, run_id, "Check your email for a confirmation from the company. If there is one, tell me it's submitted; if not, submit the form yourself.").await?;
@@ -322,4 +336,37 @@ pub async fn result(
         }
     }
     Ok(Json(json!({ "ok": true })))
+}
+
+/// A short category for a hand-off reason, for metrics.
+fn reason_kind(reason: &str) -> &'static str {
+    let r = reason.to_lowercase();
+    if r.contains("captcha") {
+        "captcha"
+    } else if r.contains("sign in") {
+        "sign-in"
+    } else if r.contains("required fields") {
+        "unknown required field"
+    } else if r.contains("isn't the same") {
+        "form changed"
+    } else if r.contains("address") {
+        "address refused"
+    } else if r.contains("couldn't find") {
+        "form not found"
+    } else if r.contains("confirm") || r.contains("received") {
+        "no confirmation"
+    } else {
+        "page error"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reason_kinds() {
+        assert_eq!(super::reason_kind("The form has a captcha, which only a person should answer."), "captcha");
+        assert_eq!(super::reason_kind("These required fields need answers MATRIX doesn't have: X"), "unknown required field");
+        assert_eq!(super::reason_kind("MATRIX's browser doesn't open this address."), "address refused");
+        assert_eq!(super::reason_kind("boom"), "page error");
+    }
 }

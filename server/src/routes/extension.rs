@@ -30,6 +30,8 @@ use crate::{
 };
 
 const PREFIX: &str = "mxe_";
+/// Form-label matches with Claude per candidate per day.
+const DAILY_MAPS: i64 = 30;
 
 /* ------------------------------------------------- connection (website) */
 
@@ -44,16 +46,20 @@ pub struct Status {
 }
 
 pub async fn status(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<Status>> {
+    Ok(Json(load_status(&state, user.id).await?))
+}
+
+pub async fn load_status(state: &AppState, user_id: Uuid) -> ApiResult<Status> {
     let row: Option<(DateTime<Utc>, Option<DateTime<Utc>>)> =
         sqlx::query_as("SELECT created_at, last_used_at FROM extension_tokens WHERE user_id = $1")
-            .bind(user.id)
+            .bind(user_id)
             .fetch_optional(&state.db)
             .await?;
-    Ok(Json(Status {
+    Ok(Status {
         connected: row.is_some(),
         created_at: row.map(|r| r.0),
         last_used_at: row.and_then(|r| r.1),
-    }))
+    })
 }
 
 /// Makes a new connection code (shown once) and signs out any older one.
@@ -69,14 +75,18 @@ pub async fn create_token(State(state): State<AppState>, user: AuthUser) -> ApiR
     .bind(user.id)
     .execute(&state.db)
     .await?;
+    crate::audit::record(&state.db, user.id, "extension_code_created", json!({})).await?;
     Ok(Json(json!({ "token": token })))
 }
 
 pub async fn disconnect(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<Value>> {
-    sqlx::query("DELETE FROM extension_tokens WHERE user_id = $1")
+    let removed = sqlx::query("DELETE FROM extension_tokens WHERE user_id = $1")
         .bind(user.id)
         .execute(&state.db)
         .await?;
+    if removed.rows_affected() > 0 {
+        crate::audit::record(&state.db, user.id, "extension_disconnected", json!({})).await?;
+    }
     Ok(Json(json!({ "connected": false })))
 }
 
@@ -226,7 +236,7 @@ pub async fn fill(State(state): State<AppState>, user: ExtUser, Path(run_id): Pa
             .filter_map(|f| f.value.map(|value| FillField { key: f.key, label: f.label, value }))
             .collect(),
         resume,
-        ai: state.claude.is_some(),
+        ai: super::agent::ai_for(&state, user.id).await?.is_some(),
     }))
 }
 
@@ -259,12 +269,24 @@ pub async fn map(
         .check(body.labels.iter().all(|l| l.chars().count() <= 200), "labels", "Labels must be under 200 characters.")
         .finish()?;
     let labels: Vec<String> = body.labels.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
-    let Some(claude) = state.claude.clone() else {
+    // Only with the candidate's consent to AI help, and a few dozen a day.
+    let Some(claude) = super::agent::ai_for(&state, user.id).await? else {
         return Ok(Json(json!({ "mapping": {} })));
     };
     if labels.is_empty() {
         return Ok(Json(json!({ "mapping": {} })));
     }
+    if crate::audit::count_today(&state.db, user.id, "ai_label_match").await? >= DAILY_MAPS {
+        crate::audit::record(&state.db, user.id, "limit_hit", json!({ "limit": "ai_label_match" })).await?;
+        return Ok(Json(json!({ "mapping": {} })));
+    }
+    crate::audit::record(
+        &state.db,
+        user.id,
+        "ai_label_match",
+        json!({ "runId": run_id, "labels": labels.len(), "sent": ["form labels", "your saved field names"] }),
+    )
+    .await?;
     let pack = build_pack(&state, user.id, run.application_id).await?;
     let keys: Vec<(String, String)> =
         pack.fields.iter().filter(|f| f.value.is_some()).map(|f| (f.key.clone(), f.label.clone())).collect();
@@ -375,6 +397,13 @@ pub async fn report(
         )
         .await?;
     }
+    crate::audit::record(
+        db,
+        user.id,
+        "extension_filled",
+        json!({ "runId": run_id, "fields": body.filled.len(), "resume": body.resume, "target": body.page.chars().take(500).collect::<String>() }),
+    )
+    .await?;
     add_step(
         db,
         run_id,
