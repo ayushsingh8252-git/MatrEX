@@ -5,6 +5,7 @@ import { CompanyMarquee } from "@/components/landing/CompanyMarquee";
 import { AgentsRoadmap } from "@/components/landing/AgentsRoadmap";
 import { HowItWorks } from "@/components/landing/HowItWorks";
 import { WhyMatrix } from "@/components/landing/WhyMatrix";
+import { HumanizedDrafts } from "@/components/landing/HumanizedDrafts";
 import { LatestOpportunities } from "@/components/landing/LatestOpportunities";
 import { FinalCta } from "@/components/landing/FinalCta";
 import { LandingFloaters } from "@/components/landing/LandingFloaters";
@@ -21,6 +22,7 @@ export default function Landing() {
       <AgentsRoadmap />
       <HowItWorks />
       <WhyMatrix />
+      <HumanizedDrafts />
       <LatestOpportunities catalog={catalog} />
       <FinalCta />
       <LandingFloaters />

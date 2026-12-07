@@ -123,7 +123,7 @@ export function Hero({ catalog }: { catalog?: Catalog }) {
 
           <p className="mt-6 text-[12.5px] text-ink-500 animate-hero-in [animation-delay:1150ms]">
             <ShieldCheck className="mr-1.5 -mt-0.5 inline size-3.5 text-signal-600" />
-            {verified ? `${verified} official Vadodara career pages indexed.` : "Official career pages, indexed."} Nothing is sent
+            {verified ? `${verified} official Gujarat career pages indexed.` : "Official career pages, indexed."} Nothing is sent
             without your approval.
           </p>
         </div>

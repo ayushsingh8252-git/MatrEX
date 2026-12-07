@@ -25,7 +25,8 @@ struct SeedCompany {
     industry: String,
     tags: Vec<String>,
     presence: String,
-    vadodara_address: Option<String>,
+    city: String,
+    gujarat_address: Option<String>,
     headquarters: String,
     founded: Option<i32>,
     description: String,
@@ -48,12 +49,12 @@ pub async fn run(db: &sqlx::PgPool, demo_jobs: bool) -> anyhow::Result<()> {
     for c in &companies {
         sqlx::query(
             "INSERT INTO companies (id, name, initials, tint, website, career_page_url, career_page_status, industry, tags, \
-               presence, vadodara_address, headquarters, founded, description, sources, verified_on, featured) \
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) \
+               presence, city, gujarat_address, headquarters, founded, description, sources, verified_on, featured) \
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) \
              ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, initials = EXCLUDED.initials, tint = EXCLUDED.tint, \
                website = EXCLUDED.website, career_page_url = EXCLUDED.career_page_url, \
                career_page_status = EXCLUDED.career_page_status, industry = EXCLUDED.industry, tags = EXCLUDED.tags, \
-               presence = EXCLUDED.presence, vadodara_address = EXCLUDED.vadodara_address, \
+               presence = EXCLUDED.presence, city = EXCLUDED.city, gujarat_address = EXCLUDED.gujarat_address, \
                headquarters = EXCLUDED.headquarters, founded = EXCLUDED.founded, description = EXCLUDED.description, \
                sources = EXCLUDED.sources, verified_on = EXCLUDED.verified_on, featured = EXCLUDED.featured, \
                updated_at = now()",
@@ -68,7 +69,8 @@ pub async fn run(db: &sqlx::PgPool, demo_jobs: bool) -> anyhow::Result<()> {
         .bind(&c.industry)
         .bind(&c.tags)
         .bind(&c.presence)
-        .bind(&c.vadodara_address)
+        .bind(&c.city)
+        .bind(&c.gujarat_address)
         .bind(&c.headquarters)
         .bind(c.founded)
         .bind(&c.description)

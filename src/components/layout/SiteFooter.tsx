@@ -43,7 +43,7 @@ export function SiteFooter() {
             </p>
             <p className="mt-4 inline-flex items-center gap-2 rounded-md border border-ink-200 bg-ink-50 px-2.5 py-1 font-mono text-[11px] tracking-wide text-ink-600">
               <span className="size-1.5 rounded-full bg-signal-500 animate-pulse-dot" />
-              Now covering Vadodara, Gujarat
+              Now covering Gujarat: Ahmedabad, Vadodara, Gandhinagar, Surat, Rajkot
             </p>
           </div>
           {COLUMNS.map((col) => (

@@ -1,5 +1,5 @@
 //! One adapter per kind of official source. Each returns the openings the
-//! source currently publishes for Vadodara (or with no location stated).
+//! source currently publishes for Gujarat (or with no location stated).
 
 use anyhow::Context;
 use chrono::{DateTime, Utc};
@@ -55,6 +55,15 @@ pub enum Source {
         pattern: String,
         #[serde(default)]
         follow: bool,
+        /// Regex over a followed job page's text whose first group is the job's
+        /// location, e.g. `Location (.+?) Work Experience`. When set, the page
+        /// is never searched for a Gujarat city instead (menus often list one).
+        #[serde(default)]
+        location: Option<String>,
+        /// Take a followed page's title from its `<title>` (minus the site
+        /// name) instead of its first heading, for sites whose `<h1>` is a banner.
+        #[serde(default, rename = "pageTitle")]
+        page_title: bool,
     },
     Manual,
 }
@@ -91,15 +100,17 @@ impl Source {
                 url,
                 pattern,
                 follow,
-            } => links(f, url, pattern, *follow).await,
+                location,
+                page_title,
+            } => links(f, url, pattern, *follow, location.as_deref(), *page_title).await,
             Source::Manual => Ok(Vec::new()),
         }
     }
 }
 
-/// Vadodara openings, plus listings that state no location at all.
+/// Gujarat openings, plus listings that state no location at all.
 fn in_scope(j: &RawJob) -> bool {
-    j.places.is_empty() || j.places.iter().any(|p| n::is_vadodara(p))
+    j.places.is_empty() || j.places.iter().any(|p| n::is_gujarat(p))
 }
 
 /* ----------------------------------------------------------------- Lever */
@@ -339,8 +350,8 @@ async fn workday(
             work_mode: i.remote_type,
             ..Default::default()
         };
-        // the search is full-text; keep only roles actually located in Vadodara
-        if job.places.iter().any(|p| n::is_vadodara(p)) {
+        // the search is full-text; keep only roles actually located in Gujarat
+        if job.places.iter().any(|p| n::is_gujarat(p)) {
             out.push(job);
         }
     }
@@ -570,8 +581,18 @@ fn link_title(el: scraper::ElementRef) -> String {
         .unwrap_or_else(|| n::element_text(el))
 }
 
-async fn links(f: &Fetcher, url: &str, pattern: &str, follow: bool) -> anyhow::Result<Vec<RawJob>> {
+async fn links(
+    f: &Fetcher,
+    url: &str,
+    pattern: &str,
+    follow: bool,
+    location: Option<&str>,
+    page_title: bool,
+) -> anyhow::Result<Vec<RawJob>> {
     let re = Regex::new(pattern).context("bad link pattern")?;
+    let location_re = location
+        .map(|l| Regex::new(l).context("bad location pattern"))
+        .transpose()?;
     let base = Url::parse(url)?;
     let html = f.get_text(url).await?;
     let found: Vec<Link> = {
@@ -610,7 +631,7 @@ async fn links(f: &Fetcher, url: &str, pattern: &str, follow: bool) -> anyhow::R
     };
 
     let mut out = Vec::new();
-    for link in found.into_iter().take(40) {
+    for link in found.into_iter().take(60) {
         if !follow {
             // the job page may not be crawled: use what the listing shows
             if generic_link_text(&link.title) {
@@ -619,11 +640,9 @@ async fn links(f: &Fetcher, url: &str, pattern: &str, follow: bool) -> anyhow::R
             out.push(RawJob {
                 external_id: link.url.clone(),
                 title: n::clean_title(&link.title),
-                places: if n::is_vadodara(&link.text) {
-                    vec!["Vadodara".into()]
-                } else {
-                    Vec::new()
-                },
+                places: n::gujarat_city(&link.text)
+                    .map(|c| vec![c.to_string()])
+                    .unwrap_or_default(),
                 experience_text: Some(link.text.clone()),
                 source_url: link.url,
                 ..Default::default()
@@ -646,22 +665,27 @@ async fn links(f: &Fetcher, url: &str, pattern: &str, follow: bool) -> anyhow::R
         let doc = Html::parse_document(&page);
         let h1 = Selector::parse("h1").expect("valid selector");
         let og = Selector::parse(r#"meta[property="og:title"]"#).expect("valid selector");
-        let title = doc
-            .select(&h1)
-            .map(n::element_text)
-            .find(|t| !t.is_empty() && !generic_link_text(t))
-            .or_else(|| {
-                doc.select(&og)
-                    .next()
-                    .and_then(|m| m.value().attr("content"))
-                    .map(str::to_string)
-            })
-            .or_else(|| (!generic_link_text(&link.title)).then(|| link.title.clone()));
+        let from_head = page_title.then(|| head_title(&doc)).flatten();
+        let title = from_head.or_else(|| {
+                doc.select(&h1)
+                .map(n::element_text)
+                .find(|t| !t.is_empty() && !generic_link_text(t))
+                .or_else(|| {
+                    doc.select(&og)
+                        .next()
+                        .and_then(|m| m.value().attr("content"))
+                        .map(str::to_string)
+                })
+                .or_else(|| (!generic_link_text(&link.title)).then(|| link.title.clone()))
+        });
         let Some(title) = title else { continue };
         let text = n::page_text(&doc);
         let (mut places, mode, role) = wp_terms(&doc);
-        if places.is_empty() && n::is_vadodara(&text) {
-            places.push("Vadodara".into());
+        if places.is_empty() {
+            match &location_re {
+                Some(re) => places.extend(stated_location(re, &flat_text(&doc))),
+                None => places.extend(n::gujarat_city(&text).map(str::to_string)),
+            }
         }
         out.push(RawJob {
             external_id: link.url.clone(),
@@ -677,9 +701,71 @@ async fn links(f: &Fetcher, url: &str, pattern: &str, follow: bool) -> anyhow::R
     Ok(out.into_iter().filter(in_scope).collect())
 }
 
+/// The document `<title>` without its trailing site name:
+/// "Business Analyst - DRC Systems" → "Business Analyst".
+fn head_title(doc: &Html) -> Option<String> {
+    let sel = Selector::parse("title").expect("valid selector");
+    let full = n::element_text(doc.select(&sel).next()?);
+    let cut = [" | ", " - ", " – "]
+        .iter()
+        .filter_map(|sep| full.rfind(sep))
+        .max()
+        .map_or(full.as_str(), |i| &full[..i])
+        .trim();
+    (!cut.is_empty() && !generic_link_text(cut)).then(|| cut.to_string())
+}
+
+/// Every text node of the page (scripts and styles left out), on one line.
+fn flat_text(doc: &Html) -> String {
+    let mut out = String::new();
+    for node in doc.root_element().descendants() {
+        let Some(t) = node.value().as_text() else { continue };
+        let in_code = node
+            .parent()
+            .and_then(|p| p.value().as_element())
+            .is_some_and(|e| matches!(e.name(), "script" | "style" | "noscript"));
+        if !in_code {
+            out.push_str(t);
+            out.push(' ');
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The location a job page states, read with the source's location pattern.
+fn stated_location(re: &Regex, text: &str) -> Option<String> {
+    let raw = re.captures(text)?.get(1)?.as_str().trim();
+    (!raw.is_empty()).then(|| raw.chars().take(80).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_head_titles() {
+        let doc = Html::parse_document("<title>Business Analyst - DRC Systems</title><h1>Apply to DRC Systems</h1>");
+        assert_eq!(head_title(&doc).as_deref(), Some("Business Analyst"));
+        let doc = Html::parse_document("<title>Sr. Consultant D365 F&amp;O- Finance | Acme</title>");
+        assert_eq!(head_title(&doc).as_deref(), Some("Sr. Consultant D365 F&O- Finance"));
+    }
+
+    #[test]
+    fn reads_stated_locations() {
+        let re = Regex::new(r"Job Location : ([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)?)").unwrap();
+        let text = "Apexon Locations Ahmedabad Austin … Job Location : Bengaluru, Karnataka, India If you feel …";
+        let place = stated_location(&re, text).unwrap();
+        assert_eq!(place, "Bengaluru");
+        assert!(!n::is_gujarat(&place));
+        assert_eq!(stated_location(&re, "no location here"), None);
+
+        let doc = Html::parse_document(
+            "<body><nav>Ahmedabad</nav><script>var x=1;</script><dl><dt>Location</dt>
+<dd>Pune</dd><dt>Work Experience</dt></dl></body>",
+        );
+        let re = Regex::new(r"Location (.+?) Work Experience").unwrap();
+        assert_eq!(stated_location(&re, &flat_text(&doc)).as_deref(), Some("Pune"));
+    }
 
     #[test]
     fn reads_jsonld_postings() {
@@ -712,7 +798,7 @@ mod tests {
         let a = Selector::parse("a").unwrap();
         let el = doc.select(&a).next().unwrap();
         assert_eq!(link_title(el), "QA Analyst");
-        assert!(n::is_vadodara(&n::element_text(el)));
+        assert_eq!(n::gujarat_city(&n::element_text(el)), Some("Vadodara"));
         assert_eq!(n::experience(&n::element_text(el)), Some((3.0, 4.0)));
     }
 

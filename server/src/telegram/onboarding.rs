@@ -31,14 +31,14 @@ const EXPERIENCE: [(&str, f64); 5] = [
 ];
 /// Offered next to the cities found in current openings.
 const COMMON_CITIES: [&str; 8] = [
-    "Vadodara",
     "Ahmedabad",
+    "Vadodara",
+    "Gandhinagar",
+    "Surat",
+    "Rajkot",
     "Remote",
     "Pune",
     "Bengaluru",
-    "Mumbai",
-    "Hyderabad",
-    "Gurgaon",
 ];
 const LOCATION_OPTIONS: usize = 10;
 const INSTANT_MATCHES: usize = 3;

@@ -26,8 +26,12 @@ export type CareerPageStatus =
   | "verified" // URL linked from the official site and loaded during research
   | "not_verified"; // no official career page could be confirmed
 
-/** What kind of Vadodara footprint the company has. */
-export type VadodaraPresence = "Headquarters" | "Office" | "Development Centre" | "Hiring location";
+/** What kind of Gujarat footprint the company has. */
+export type GujaratPresence = "Headquarters" | "Office" | "Development Centre" | "Hiring location";
+
+/** Gujarat cities the directory covers. */
+export const GUJARAT_CITIES = ["Ahmedabad", "Vadodara", "Gandhinagar", "Surat", "Rajkot"] as const;
+export type GujaratCity = (typeof GUJARAT_CITIES)[number];
 
 export interface CompanySource {
   label: string;
@@ -46,9 +50,11 @@ export interface Company {
   careerPageStatus: CareerPageStatus;
   industry: Industry;
   tags: string[];
-  presence: VadodaraPresence;
+  /** The Gujarat city of the office below. */
+  city: GujaratCity;
+  presence: GujaratPresence;
   /** Address or locality as published on the official site, if any. */
-  vadodaraAddress?: string;
+  gujaratAddress?: string;
   headquarters: string;
   founded?: number;
   description: string;

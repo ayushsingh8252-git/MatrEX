@@ -71,7 +71,7 @@ export default function Dashboard() {
             {catalog ? (
               <>
                 <span className="font-medium text-ink-900">{fresh.length} new openings</span> across{" "}
-                {new Set(fresh.map((j) => j.companyId)).size} Vadodara companies this week.
+                {new Set(fresh.map((j) => j.companyId)).size} Gujarat companies this week.
               </>
             ) : (
               "Loading your workspace…"

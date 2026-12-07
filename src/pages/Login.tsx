@@ -157,7 +157,7 @@ export default function Login() {
               ))}
             </ul>
           </div>
-          <p className="font-mono text-[11px] tracking-[0.14em] text-ink-500 uppercase">Vadodara · Gujarat · India</p>
+          <p className="font-mono text-[11px] tracking-[0.14em] text-ink-500 uppercase">Ahmedabad · Vadodara · Surat · Gujarat</p>
         </div>
       </div>
     </div>

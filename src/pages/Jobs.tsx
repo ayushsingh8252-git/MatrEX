@@ -72,7 +72,7 @@ export default function Jobs() {
     <>
       <PageHeader
         title="Discover jobs"
-        description="Openings from official career pages of Vadodara companies, scored against your profile."
+        description="Openings from official career pages of Gujarat companies, scored against your profile."
       />
 
       <Notice className="mb-5" icon={<Info className="size-4" />}>

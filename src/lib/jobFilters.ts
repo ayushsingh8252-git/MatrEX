@@ -8,7 +8,7 @@ export type SortKey = "latest" | "match" | "experience" | "salary";
 
 export interface JobFilters {
   q: string;
-  locations: string[]; // "Vadodara" | "Remote"
+  locations: string[]; // city names, e.g. "Ahmedabad" | "Remote"
   workModes: WorkMode[];
   experience: ExperienceBand;
   types: JobType[];
@@ -78,7 +78,7 @@ function overlaps(job: Job, band: ExperienceBand) {
 }
 
 export function jobLocationKey(job: Job): string {
-  return job.workMode === "Remote" ? "Remote" : job.location.split(",")[0].trim();
+  return job.workMode === "Remote" ? "Remote" : job.location.split(/[,/]/)[0].trim();
 }
 
 export function applyFilters(

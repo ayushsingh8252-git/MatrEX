@@ -39,6 +39,7 @@
 
   /* Doodle palette — used only by illustrations / playful accents */
   --font-display: "Bricolage Grotesque", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-hand: "Caveat", "Segoe Print", cursive;
   --color-coral-300: #ffa58f;
   --color-coral-400: #ff7a5c;
   --color-coral-500: #f0563f;

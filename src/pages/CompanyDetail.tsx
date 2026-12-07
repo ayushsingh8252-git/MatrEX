@@ -87,7 +87,7 @@ export default function CompanyDetail() {
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Badge tone="outline">{company.industry}</Badge>
                 <Badge tone="outline">
-                  <MapPin className="size-3" /> Vadodara · {company.presence}
+                  <MapPin className="size-3" /> {company.city} · {company.presence}
                 </Badge>
                 {verified ? (
                   <Badge tone="signal"><BadgeCheck className="size-3" /> Career page verified</Badge>
@@ -153,7 +153,7 @@ export default function CompanyDetail() {
                     : source && !source.automated
                       ? `MATRIX can't read openings from this career page automatically (${source.note?.toLowerCase() ?? "no machine-readable listings"}). Check the official career page.`
                       : source?.lastSuccessAt
-                        ? "No Vadodara openings are published on the official source right now."
+                        ? "No Gujarat openings are published on the official source right now."
                         : "No openings have been discovered for this company yet."
                 }
               />
@@ -173,9 +173,9 @@ export default function CompanyDetail() {
             <dl className="space-y-3 px-5 pt-3 pb-5 text-[13px]">
               <Fact icon={<Building2 className="size-3.5" />} label="Industry">{company.industry}</Fact>
               <Fact icon={<MapPin className="size-3.5" />} label="Headquarters">{company.headquarters}</Fact>
-              <Fact icon={<MapPin className="size-3.5" />} label="Vadodara presence">
+              <Fact icon={<MapPin className="size-3.5" />} label={`${company.city} presence`}>
                 {company.presence}
-                {company.vadodaraAddress && <span className="mt-0.5 block text-[12px] text-ink-500">{company.vadodaraAddress}</span>}
+                {company.gujaratAddress && <span className="mt-0.5 block text-[12px] text-ink-500">{company.gujaratAddress}</span>}
               </Fact>
               {company.founded && <Fact icon={<Calendar className="size-3.5" />} label="Founded">{company.founded}</Fact>}
               <Fact icon={<Globe className="size-3.5" />} label="Website">

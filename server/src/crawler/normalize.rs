@@ -141,10 +141,41 @@ pub fn clean_title(raw: &str) -> String {
     t.chars().take(160).collect()
 }
 
-/// True when a place name refers to Vadodara (also known as Baroda).
-pub fn is_vadodara(s: &str) -> bool {
-    let l = s.to_lowercase();
-    l.contains("vadodara") || l.contains("baroda")
+/// Gujarat cities MATRIX covers: (canonical name, words that name it).
+const GUJARAT_CITIES: [(&str, &[&str]); 10] = [
+    ("Vadodara", &["vadodara", "baroda"]),
+    ("Ahmedabad", &["ahmedabad", "amdavad", "ahmadabad"]),
+    ("Gandhinagar", &["gandhinagar", "gift city", "giftcity"]),
+    ("Surat", &["surat"]),
+    ("Rajkot", &["rajkot"]),
+    ("Bhavnagar", &["bhavnagar"]),
+    ("Jamnagar", &["jamnagar"]),
+    ("Vapi", &["vapi"]),
+    ("Bharuch", &["bharuch"]),
+    ("Mehsana", &["mehsana"]),
+];
+
+/// The Gujarat city a place name refers to, matched on whole words
+/// ("Baroda" → Vadodara, "GIFT City" → Gandhinagar). A bare "Gujarat" gives "Gujarat".
+pub fn gujarat_city(s: &str) -> Option<&'static str> {
+    let words: Vec<String> = s
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect();
+    let joined = format!(" {} ", words.join(" "));
+    for (city, names) in GUJARAT_CITIES {
+        if names.iter().any(|n| joined.contains(&format!(" {n} "))) {
+            return Some(city);
+        }
+    }
+    joined.contains(" gujarat ").then_some("Gujarat")
+}
+
+/// True when a place name is in Gujarat.
+pub fn is_gujarat(s: &str) -> bool {
+    gujarat_city(s).is_some()
 }
 
 /// "VADODARA" / "Vadodara - Gujarat" / "Vadodara, India" → "Vadodara".
@@ -167,20 +198,23 @@ pub fn city_name(raw: &str) -> String {
         .join(" ")
 }
 
-/// Joins distinct city names, Vadodara first.
+/// Joins distinct city names, Gujarat cities first.
 pub fn location_label(places: &[String]) -> String {
     let mut cities: Vec<String> = Vec::new();
     for p in places {
-        let c = if is_vadodara(p) {
-            "Vadodara".to_string()
-        } else {
-            city_name(p)
+        let c = match gujarat_city(p) {
+            Some(g) => g.to_string(),
+            None => city_name(p),
         };
         if !c.is_empty() && !cities.contains(&c) {
             cities.push(c);
         }
     }
-    cities.sort_by_key(|c| c != "Vadodara");
+    // a specific Gujarat city makes a bare "Gujarat" redundant
+    if cities.len() > 1 {
+        cities.retain(|c| c != "Gujarat");
+    }
+    cities.sort_by_key(|c| gujarat_city(c).is_none());
     if cities.is_empty() {
         "Location not stated".into()
     } else {
@@ -555,6 +589,21 @@ mod tests {
             "Vadodara / Gurgaon"
         );
         assert_eq!(location_label(&["VADODARA".into()]), "Vadodara");
+        assert_eq!(
+            location_label(&["Pune".into(), "GIFT City, Gandhinagar".into(), "Gujarat".into()]),
+            "Gandhinagar / Pune"
+        );
+    }
+
+    #[test]
+    fn gujarat_cities() {
+        assert_eq!(gujarat_city("Baroda, Gujarat"), Some("Vadodara"));
+        assert_eq!(gujarat_city("AHMEDABAD - India"), Some("Ahmedabad"));
+        assert_eq!(gujarat_city("GIFT City"), Some("Gandhinagar"));
+        assert_eq!(gujarat_city("Remote, Gujarat"), Some("Gujarat"));
+        assert_eq!(gujarat_city("Pune"), None);
+        // whole words only
+        assert_eq!(gujarat_city("Suratgarh"), None);
         assert_eq!(location_label(&[]), "Location not stated");
         assert_eq!(job_type(Some("FULL_TIME"), "Sales Intern"), "Internship");
         assert_eq!(

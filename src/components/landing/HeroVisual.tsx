@@ -48,7 +48,7 @@ export function HeroVisual({ catalog }: { catalog?: Catalog }) {
             <span className="size-2.5 rounded-full bg-white/15" />
           </div>
           <div className="hidden items-center gap-2 rounded-md bg-white/5 px-3 py-1 font-mono text-[11px] text-ink-300 sm:flex">
-            <Globe className="size-3" /> matrix / discovery / vadodara
+            <Globe className="size-3" /> matrix / discovery / gujarat
           </div>
           <span className="rounded border border-dashed border-amber-400/60 px-1.5 py-px font-mono text-[9.5px] font-semibold tracking-wider text-amber-300 uppercase">
             Preview · demo data
