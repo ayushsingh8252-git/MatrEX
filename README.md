@@ -33,6 +33,8 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `docker compose logs -f api` | API logs |
 | `docker compose down -v` | stop and **delete** the database and uploads |
 
+**Production (one server, HTTPS):** `docker-compose.prod.yml` adds Caddy in front: it serves the built website and the API on one domain with a Let's Encrypt certificate. It also sets secure cookies and turns off the demo jobs. Step by step for AWS EC2: [deploy/EC2.md](deploy/EC2.md).
+
 ### Configuration
 
 | Variable | Where | Default |

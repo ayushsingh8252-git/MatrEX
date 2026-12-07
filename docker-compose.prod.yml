@@ -1,0 +1,50 @@
+# Production settings, on top of docker-compose.yml. On the server:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile worker up -d --build
+# Needs .env with DOMAIN, POSTGRES_PASSWORD and the rest (see deploy/.env.production.example).
+# Step by step: deploy/EC2.md
+services:
+  db:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+
+  api:
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://matrix:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/matrix
+      CORS_ORIGIN: https://${DOMAIN:?set DOMAIN in .env}
+      APP_URL: https://${DOMAIN:?set DOMAIN in .env}
+      COOKIE_SECURE: "true"
+      # Real jobs only: no sample listings.
+      SEED_DEMO_JOBS: "false"
+    logging: &logs
+      driver: json-file
+      options: { max-size: "20m", max-file: "10" }
+
+  worker:
+    environment:
+      # Never let the browser open private addresses in production.
+      WORKER_ALLOW_HOSTS: ""
+    logging: *logs
+
+  # The website and HTTPS in front of the API: the only service open to the internet.
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logs
+
+volumes:
+  caddy_data:
+  caddy_config:

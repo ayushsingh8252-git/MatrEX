@@ -1,0 +1,36 @@
+# MATRIX in production: one domain, automatic HTTPS (Let's Encrypt).
+# The website and the API share the address, so the session cookie is
+# same-origin and needs no CORS.
+{$DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# The API. Not compressed here: the agent's live screen is a stream
+	# (text/event-stream) that has to reach the browser as it's written.
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	# The website (built React app). Unknown paths get index.html, so links
+	# like /agent/<id> open the app.
+	handle {
+		root * /srv
+		encode zstd gzip
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
