@@ -84,6 +84,10 @@ People can also start in Telegram with no MATRIX account. Messaging the bot show
 
 The bot long-polls Telegram, so it needs no public URL and works on localhost. Run only one API instance with the token set: two pollers on one bot conflict. New `job_match` alerts are delivered within about 15 seconds of the crawl creating them. Bot commands: `/profile`, `/resume`, `/locations`, `/matches`, `/stop`, `/start`, `/delete`, `/help`.
 
+**Applying from Telegram.** An alert's **Apply** button starts the application agent. The bot follows the run in the chat: it asks for anything missing (the candidate types the answer), shows the email draft or form answers, and waits for **Approve**. Then it sends a Gmail link and the candidate's resume file. The candidate sends the email themselves and taps **I've sent it**, which marks the application Submitted. A week after submitting, and at most three times, the bot asks whether the company replied (**Interview / Rejected / No reply yet**). The same run can be opened on the website at `/agent/<id>`.
+
+Testing the bot without Telegram: `scripts/telegram-e2e.mjs` runs a mock Bot API on port 8099. Start the API with `TELEGRAM_BOT_TOKEN=123456:e2e-test-token-not-a-real-bot-token-000 TELEGRAM_BOT_USERNAME=matrix_test_bot TELEGRAM_API_BASE=http://host.docker.internal:8099 docker compose up -d`, then run `node scripts/telegram-e2e.mjs`. Leave `TELEGRAM_API_BASE` unset in real use.
+
 Security: Argon2 password hashes; random 256-bit session tokens, stored only as SHA-256; failed logins rate-limited per email; unknown emails take as long as wrong passwords; uploads stored under random keys outside the web root.
 
 ## Routes

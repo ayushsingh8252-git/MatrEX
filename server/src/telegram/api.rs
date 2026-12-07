@@ -45,15 +45,15 @@ struct ResponseParameters {
 }
 
 impl Bot {
-    pub fn new(token: &str) -> anyhow::Result<Self> {
+    pub fn new(api_base: &str, token: &str) -> anyhow::Result<Self> {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(20))
             .build()?;
         Ok(Self {
             http,
-            base: format!("https://api.telegram.org/bot{token}/"),
-            file_base: format!("https://api.telegram.org/file/bot{token}/"),
+            base: format!("{api_base}/bot{token}/"),
+            file_base: format!("{api_base}/file/bot{token}/"),
         })
     }
 
@@ -154,6 +154,45 @@ impl Bot {
         });
         self.call("sendMessage", &body, Self::default_timeout())
             .await
+    }
+
+    /// Sends a file (e.g. the candidate's resume) with an optional caption.
+    pub async fn send_document(
+        &self,
+        chat_id: i64,
+        file_name: &str,
+        bytes: Vec<u8>,
+        caption: &str,
+    ) -> Result<Message, TgError> {
+        let form = reqwest::multipart::Form::new()
+            .text("chat_id", chat_id.to_string())
+            .text("caption", caption.to_string())
+            .text("parse_mode", "HTML")
+            .part(
+                "document",
+                reqwest::multipart::Part::bytes(bytes).file_name(file_name.to_string()),
+            );
+        let res = self
+            .http
+            .post(format!("{}sendDocument", self.base))
+            .timeout(Duration::from_secs(60))
+            .multipart(form)
+            .send()
+            .await
+            .map_err(|e| TgError::Network(e.without_url().to_string()))?;
+        let status = res.status().as_u16();
+        let env: Envelope<Message> = res
+            .json()
+            .await
+            .map_err(|e| TgError::Network(e.without_url().to_string()))?;
+        match env.result {
+            Some(m) if env.ok => Ok(m),
+            _ if env.error_code.unwrap_or(status as i64) == 403 => Err(TgError::Blocked),
+            _ => Err(TgError::Api {
+                code: env.error_code.unwrap_or(status as i64),
+                description: env.description.unwrap_or_default(),
+            }),
+        }
     }
 
     /// Shows "typing…" (or similar) in the chat for a few seconds.

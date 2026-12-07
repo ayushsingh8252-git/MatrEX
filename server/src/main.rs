@@ -74,7 +74,7 @@ async fn main() -> anyhow::Result<()> {
     let telegram = config
         .telegram_bot_token
         .as_ref()
-        .map(|t| telegram::api::Bot::new(t.expose()).map(Arc::new))
+        .map(|t| telegram::api::Bot::new(&config.telegram_api_base, t.expose()).map(Arc::new))
         .transpose()?;
     let state = AppState {
         db,

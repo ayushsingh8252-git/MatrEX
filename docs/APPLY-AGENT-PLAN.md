@@ -38,8 +38,8 @@ what the agent is doing as it happens.
 - When the agent works in a browser (Phases F–G), the screen also shows the
   page it is working on, refreshed after every action.
 - The candidate can cancel a run at any time.
-- The same run can be followed from Telegram as compact progress messages
-  (R3); both views read the same run.
+- A run started from Telegram is followed in the chat as compact messages
+  (R3), and the web screen can open any run, including Telegram ones.
 
 ### R3. Telegram apply loop
 Alerts carry an **Apply** button. The bot asks for missing answers one at a
@@ -61,12 +61,13 @@ status updates after submission.
 | A ✅ | Verify the package flow on a real database; ship pending work | – |
 | B ✅ | More live jobs (Keka sources); companies' apply emails | – |
 | C ✅ | Agent run engine + live screen + apply by email | Steps, asks, the email draft, approval |
-| D | Telegram apply loop on the same runs | Same run, followed from Telegram |
+| D ✅ | Telegram apply loop on the same runs | Same run, followed from Telegram |
 | E | AI-drafted emails and answers (Claude API) | Drafts streaming in as they are written |
 | F | Browser extension fills forms (Keka first, then generic) | Each field filled, reported by the extension |
 | G | Cloud browser worker: one tap from Telegram or web | Live page screenshots after every action |
 | H | Limits, audit, metrics, DPDP review | – |
 
 Each phase ends with: smoke test passing against a real database
-(`scripts/api-smoke.mjs`), typecheck and Rust tests passing, then a push to
+(`scripts/api-smoke.mjs`; `scripts/telegram-e2e.mjs` for the bot, against a
+mock Bot API), typecheck and Rust tests passing, then a push to
 `main`.

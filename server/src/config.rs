@@ -46,6 +46,9 @@ pub struct Config {
     pub telegram_bot_token: Option<Secret>,
     /// The bot's username without "@", for t.me links.
     pub telegram_bot_username: Option<String>,
+    /// Bot API address; Telegram's own unless TELEGRAM_API_BASE is set
+    /// (a self-hosted Bot API server, or a mock in end-to-end tests).
+    pub telegram_api_base: String,
 }
 
 impl Config {
@@ -102,6 +105,11 @@ impl Config {
             admin_token: std::env::var("ADMIN_TOKEN").ok().filter(|t| t.len() >= 16),
             telegram_bot_token: telegram_bot_token.map(Secret),
             telegram_bot_username,
+            telegram_api_base: std::env::var("TELEGRAM_API_BASE")
+                .ok()
+                .map(|v| v.trim().trim_end_matches('/').to_string())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "https://api.telegram.org".to_string()),
         })
     }
 }

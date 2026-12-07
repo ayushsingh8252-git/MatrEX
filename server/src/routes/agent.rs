@@ -52,21 +52,21 @@ pub struct Step {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Run {
-    id: Uuid,
-    application_id: Uuid,
-    job_id: String,
-    channel: String,
-    status: String,
+    pub id: Uuid,
+    pub application_id: Uuid,
+    pub job_id: String,
+    pub channel: String,
+    pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    draft: Option<Value>,
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    steps: Vec<Step>,
+    pub draft: Option<Value>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub steps: Vec<Step>,
 }
 
 type RunRow = (Uuid, Uuid, String, String, String, Option<Value>, DateTime<Utc>, DateTime<Utc>);
 
-async fn load_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+pub async fn load_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
     let row: Option<RunRow> = sqlx::query_as(
         "SELECT r.id, r.application_id, a.job_id, r.channel, r.status, r.draft, r.created_at, r.updated_at \
          FROM agent_runs r JOIN applications a ON a.id = r.application_id \
@@ -473,30 +473,32 @@ fn page_draft(pack: &Pack) -> Value {
 
 /* ---------------------------------------------------------------- routes */
 
+/* ------------------------------------------------- actions (web + Telegram) */
+
 /// Starts the agent for an application, or returns its unfinished run.
-pub async fn start(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(application_id): Path<Uuid>,
-) -> ApiResult<(StatusCode, Json<Run>)> {
+/// `source` is "web" or "telegram" (Telegram runs are followed in the chat).
+/// Returns whether a new run was created.
+pub async fn start_run(state: &AppState, user_id: Uuid, application_id: Uuid, source: &str) -> ApiResult<(bool, Run)> {
     let app: Option<(String, Option<String>)> = sqlx::query_as(
         "SELECT a.status, c.apply_email FROM applications a JOIN jobs j ON j.id = a.job_id \
            JOIN companies c ON c.id = j.company_id WHERE a.id = $1 AND a.user_id = $2",
     )
     .bind(application_id)
-    .bind(user.id)
+    .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
     let (app_status, apply_email) = app.ok_or_else(|| AppError::NotFound("Application not found".into()))?;
 
-    let active: Option<Uuid> = sqlx::query_scalar(&format!(
-        "SELECT id FROM agent_runs WHERE application_id = $1 AND status IN {ACTIVE}"
-    ))
-    .bind(application_id)
-    .fetch_optional(&state.db)
-    .await?;
-    if let Some(id) = active {
-        return Ok((StatusCode::OK, Json(load_run(&state, user.id, id).await?)));
+    let active = || async {
+        sqlx::query_scalar::<_, Uuid>(&format!(
+            "SELECT id FROM agent_runs WHERE application_id = $1 AND status IN {ACTIVE}"
+        ))
+        .bind(application_id)
+        .fetch_optional(&state.db)
+        .await
+    };
+    if let Some(id) = active().await? {
+        return Ok((false, load_run(state, user_id, id).await?));
     }
     if !matches!(app_status.as_str(), "Prepared" | "Awaiting Approval") {
         return Err(AppError::Conflict(format!("This application is already marked “{app_status}”.")));
@@ -504,7 +506,7 @@ pub async fn start(
     let today: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM agent_runs WHERE user_id = $1 AND created_at > now() - interval '1 day'",
     )
-    .bind(user.id)
+    .bind(user_id)
     .fetch_one(&state.db)
     .await?;
     if today >= DAILY_RUNS {
@@ -515,27 +517,172 @@ pub async fn start(
 
     let id = Uuid::new_v4();
     let inserted = sqlx::query(
-        "INSERT INTO agent_runs (id, user_id, application_id, channel, status) VALUES ($1, $2, $3, $4, 'running') \
-         ON CONFLICT DO NOTHING",
+        "INSERT INTO agent_runs (id, user_id, application_id, channel, status, source) \
+         VALUES ($1, $2, $3, $4, 'running', $5) ON CONFLICT DO NOTHING",
     )
     .bind(id)
-    .bind(user.id)
+    .bind(user_id)
     .bind(application_id)
     .bind(if apply_email.is_some() { "email" } else { "page" })
+    .bind(source)
     .execute(&state.db)
     .await?;
     if inserted.rows_affected() == 0 {
         // Another request started one at the same moment.
-        let id: Uuid = sqlx::query_scalar(&format!(
-            "SELECT id FROM agent_runs WHERE application_id = $1 AND status IN {ACTIVE}"
-        ))
-        .bind(application_id)
-        .fetch_one(&state.db)
-        .await?;
-        return Ok((StatusCode::OK, Json(load_run(&state, user.id, id).await?)));
+        let id = active().await?.ok_or_else(|| AppError::Conflict("Try again.".into()))?;
+        return Ok((false, load_run(state, user_id, id).await?));
     }
     spawn_advance(state.clone(), id);
-    Ok((StatusCode::CREATED, Json(load_run(&state, user.id, id).await?)))
+    Ok((true, load_run(state, user_id, id).await?))
+}
+
+/// Answers the agent's open question; the run then continues.
+pub async fn answer_run(state: &AppState, user_id: Uuid, run_id: Uuid, key: &str, value: &str) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    if run.status != "needs_input" {
+        return Err(AppError::Conflict("The agent isn't waiting for an answer.".into()));
+    }
+    if pending_key(&run).as_deref() != Some(key) {
+        return Err(AppError::Conflict("That isn't the question the agent asked.".into()));
+    }
+    let value = value.trim().to_string();
+    let label = if key == "resume" {
+        let has: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM resumes WHERE user_id = $1)")
+            .bind(user_id)
+            .fetch_one(&state.db)
+            .await?;
+        Validator::default()
+            .check(has, "value", "Upload your resume first.")
+            .finish()?;
+        "Resume".to_string()
+    } else {
+        Validator::default()
+            .check(!value.is_empty(), "value", "Write an answer.")
+            .check(value.chars().count() <= 1000, "value", "Keep it under 1000 characters.")
+            .finish()?;
+        save_answer(state, user_id, key, &value).await?
+    };
+    if !transition(&state.db, run_id, "needs_input", "running").await? {
+        return Err(AppError::Conflict("The agent isn't waiting for an answer.".into()));
+    }
+    let shown = if key == "resume" { "Resume found on your profile.".to_string() } else { value };
+    add_step(&state.db, run_id, "act", &format!("Saved your {}", label.to_lowercase()), Some(&shown), None).await?;
+    spawn_advance(state.clone(), run_id);
+    load_run(state, user_id, run_id).await
+}
+
+/// The key of the question the run is waiting on, if any.
+pub fn pending_key(run: &Run) -> Option<String> {
+    run.steps
+        .iter()
+        .rev()
+        .find(|s| s.kind == "ask")
+        .and_then(|s| s.data.as_ref())
+        .and_then(|d| d["key"].as_str())
+        .map(str::to_string)
+}
+
+/// The candidate's Telegram run waiting for a typed answer: (run id, key).
+pub async fn telegram_pending(state: &AppState, user_id: Uuid) -> ApiResult<Option<(Uuid, String)>> {
+    let id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM agent_runs WHERE user_id = $1 AND source = 'telegram' AND status = 'needs_input' \
+         ORDER BY updated_at DESC LIMIT 1",
+    )
+    .bind(user_id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some(id) = id else { return Ok(None) };
+    let run = load_run(state, user_id, id).await?;
+    Ok(pending_key(&run).map(|k| (id, k)))
+}
+
+/// The candidate approves the draft; for email, `subject`/`body` carry their
+/// edits (None keeps the agent's draft). They then send it themselves.
+pub async fn approve_run(
+    state: &AppState,
+    user_id: Uuid,
+    run_id: Uuid,
+    subject: Option<String>,
+    body: Option<String>,
+) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    if run.status != "awaiting_approval" {
+        return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
+    }
+    let mut draft = run.draft.clone().unwrap_or_else(|| json!({}));
+    if run.channel == "email" {
+        let subject = subject.unwrap_or_else(|| draft["subject"].as_str().unwrap_or_default().to_string()).trim().to_string();
+        let body = body.unwrap_or_else(|| draft["body"].as_str().unwrap_or_default().to_string()).trim().to_string();
+        Validator::default()
+            .check(!subject.is_empty() && subject.chars().count() <= 200, "subject", "Write a subject under 200 characters.")
+            .check(!body.is_empty() && body.chars().count() <= 5000, "body", "Write the email (under 5000 characters).")
+            .finish()?;
+        let edited = draft["subject"].as_str() != Some(subject.as_str()) || draft["body"].as_str() != Some(body.as_str());
+        draft["subject"] = json!(subject);
+        draft["body"] = json!(body);
+        draft["edited"] = json!(edited);
+    }
+    if !transition(&state.db, run_id, "awaiting_approval", "handoff").await? {
+        return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
+    }
+    sqlx::query("UPDATE agent_runs SET draft = $2 WHERE id = $1")
+        .bind(run_id)
+        .bind(&draft)
+        .execute(&state.db)
+        .await?;
+    let (title, detail) = if run.channel == "email" {
+        ("You approved the email", "Open it in your mail app, attach your resume and press Send. Then tell me it's sent.")
+    } else {
+        ("You approved the answers", "Open the company's apply page, fill the form with these answers and submit. Then tell me it's done.")
+    };
+    add_step(&state.db, run_id, "act", title, Some(detail), None).await?;
+    load_run(state, user_id, run_id).await
+}
+
+/// The candidate confirms they sent the email or submitted the form.
+pub async fn confirm_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    if !transition(&state.db, run_id, "handoff", "done").await? {
+        return Err(AppError::Conflict("Approve the application first.".into()));
+    }
+    let note = if run.channel == "email" {
+        format!(
+            "You sent the application email to {} (prepared by the MATRIX agent).",
+            run.draft.as_ref().and_then(|d| d["to"].as_str()).unwrap_or("the company")
+        )
+    } else {
+        "You submitted the application on the company's page (answers prepared by the MATRIX agent).".to_string()
+    };
+    add_step(&state.db, run_id, "done", "Application sent", Some(&note), None).await?;
+    record_status(&state.db, run.application_id, "Submitted", &note).await?;
+    load_run(state, user_id, run_id).await
+}
+
+pub async fn cancel_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    let mut cancelled = false;
+    for from in ["running", "needs_input", "awaiting_approval", "handoff"] {
+        if run.status == from && transition(&state.db, run_id, from, "cancelled").await? {
+            cancelled = true;
+            break;
+        }
+    }
+    if !cancelled {
+        return Err(AppError::Conflict("This run has already finished.".into()));
+    }
+    add_step(&state.db, run_id, "done", "You cancelled this run", Some("Nothing was sent."), None).await?;
+    load_run(state, user_id, run_id).await
+}
+
+/* ---------------------------------------------------------------- routes */
+
+pub async fn start(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(application_id): Path<Uuid>,
+) -> ApiResult<(StatusCode, Json<Run>)> {
+    let (created, run) = start_run(&state, user.id, application_id, "web").await?;
+    Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(run)))
 }
 
 /// The latest run for an application, to replay it.
@@ -637,56 +784,46 @@ pub struct AnswerBody {
     value: String,
 }
 
-/// Answers the agent's open question; the run then continues.
 pub async fn answer(
     State(state): State<AppState>,
     user: AuthUser,
     Path(run_id): Path<Uuid>,
     Json(body): Json<AnswerBody>,
 ) -> ApiResult<Json<Run>> {
-    let run = load_run(&state, user.id, run_id).await?;
-    if run.status != "needs_input" {
-        return Err(AppError::Conflict("The agent isn't waiting for an answer.".into()));
-    }
-    let asked = run
-        .steps
-        .iter()
-        .rev()
-        .find(|s| s.kind == "ask")
-        .and_then(|s| s.data.as_ref())
-        .and_then(|d| d["key"].as_str())
-        .unwrap_or_default()
-        .to_string();
-    if asked != body.key {
-        return Err(AppError::Conflict("That isn't the question the agent asked.".into()));
-    }
-    let value = body.value.trim().to_string();
-    let label = match body.key.as_str() {
-        "resume" => {
-            let has: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM resumes WHERE user_id = $1)")
-                .bind(user.id)
-                .fetch_one(&state.db)
-                .await?;
-            Validator::default()
-                .check(has, "value", "Upload your resume on your profile page first.")
-                .finish()?;
-            "Resume".to_string()
-        }
-        key => {
-            Validator::default()
-                .check(!value.is_empty(), "value", "Write an answer.")
-                .check(value.chars().count() <= 1000, "value", "Keep it under 1000 characters.")
-                .finish()?;
-            save_answer(&state, user.id, key, &value).await?
-        }
-    };
-    if !transition(&state.db, run_id, "needs_input", "running").await? {
-        return Err(AppError::Conflict("The agent isn't waiting for an answer.".into()));
-    }
-    let shown = if body.key == "resume" { "Resume found on your profile.".to_string() } else { value };
-    add_step(&state.db, run_id, "act", &format!("Saved your {}", label.to_lowercase()), Some(&shown), None).await?;
-    spawn_advance(state.clone(), run_id);
-    Ok(Json(load_run(&state, user.id, run_id).await?))
+    Ok(Json(answer_run(&state, user.id, run_id, &body.key, &body.value).await?))
+}
+
+#[derive(Deserialize)]
+pub struct ApproveBody {
+    subject: Option<String>,
+    body: Option<String>,
+}
+
+pub async fn approve(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+    Json(input): Json<ApproveBody>,
+) -> ApiResult<Json<Run>> {
+    // The web screen always sends the (possibly edited) subject and body.
+    let (subject, body) = (Some(input.subject.unwrap_or_default()), Some(input.body.unwrap_or_default()));
+    Ok(Json(approve_run(&state, user.id, run_id, subject, body).await?))
+}
+
+pub async fn confirm(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+) -> ApiResult<Json<Run>> {
+    Ok(Json(confirm_run(&state, user.id, run_id).await?))
+}
+
+pub async fn cancel(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+) -> ApiResult<Json<Run>> {
+    Ok(Json(cancel_run(&state, user.id, run_id).await?))
 }
 
 /// Stores an answer where it belongs (answer bank or profile); returns its label.
@@ -725,99 +862,3 @@ async fn save_answer(state: &AppState, user_id: Uuid, key: &str, value: &str) ->
     Ok(label.to_string())
 }
 
-#[derive(Deserialize)]
-pub struct ApproveBody {
-    subject: Option<String>,
-    body: Option<String>,
-}
-
-/// The candidate approves the draft (email: with any edits). In this phase
-/// they then send it themselves and confirm.
-pub async fn approve(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(run_id): Path<Uuid>,
-    Json(input): Json<ApproveBody>,
-) -> ApiResult<Json<Run>> {
-    let run = load_run(&state, user.id, run_id).await?;
-    if run.status != "awaiting_approval" {
-        return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
-    }
-    let mut draft = run.draft.clone().unwrap_or_else(|| json!({}));
-    if run.channel == "email" {
-        let subject = input.subject.unwrap_or_default().trim().to_string();
-        let body = input.body.unwrap_or_default().trim().to_string();
-        Validator::default()
-            .check(!subject.is_empty() && subject.chars().count() <= 200, "subject", "Write a subject under 200 characters.")
-            .check(!body.is_empty() && body.chars().count() <= 5000, "body", "Write the email (under 5000 characters).")
-            .finish()?;
-        let edited = draft["subject"].as_str() != Some(subject.as_str()) || draft["body"].as_str() != Some(body.as_str());
-        draft["subject"] = json!(subject);
-        draft["body"] = json!(body);
-        draft["edited"] = json!(edited);
-    }
-    if !transition(&state.db, run_id, "awaiting_approval", "handoff").await? {
-        return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
-    }
-    sqlx::query("UPDATE agent_runs SET draft = $2 WHERE id = $1")
-        .bind(run_id)
-        .bind(&draft)
-        .execute(&state.db)
-        .await?;
-    let (title, detail) = if run.channel == "email" {
-        (
-            "You approved the email",
-            "Open it in your mail app, attach your resume and press Send. Then tell me it's sent.",
-        )
-    } else {
-        (
-            "You approved the answers",
-            "Open the company's apply page, fill the form with these answers and submit. Then tell me it's done.",
-        )
-    };
-    add_step(&state.db, run_id, "act", title, Some(detail), None).await?;
-    Ok(Json(load_run(&state, user.id, run_id).await?))
-}
-
-/// The candidate confirms they sent the email or submitted the form.
-pub async fn confirm(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(run_id): Path<Uuid>,
-) -> ApiResult<Json<Run>> {
-    let run = load_run(&state, user.id, run_id).await?;
-    if !transition(&state.db, run_id, "handoff", "done").await? {
-        return Err(AppError::Conflict("Approve the application first.".into()));
-    }
-    let note = if run.channel == "email" {
-        format!(
-            "You sent the application email to {} (prepared by the MATRIX agent).",
-            run.draft.as_ref().and_then(|d| d["to"].as_str()).unwrap_or("the company")
-        )
-    } else {
-        "You submitted the application on the company's page (answers prepared by the MATRIX agent).".to_string()
-    };
-    add_step(&state.db, run_id, "done", "Application sent", Some(&note), None).await?;
-    record_status(&state.db, run.application_id, "Submitted", &note).await?;
-    Ok(Json(load_run(&state, user.id, run_id).await?))
-}
-
-pub async fn cancel(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(run_id): Path<Uuid>,
-) -> ApiResult<Json<Run>> {
-    let run = load_run(&state, user.id, run_id).await?;
-    let mut cancelled = false;
-    for from in ["running", "needs_input", "awaiting_approval", "handoff"] {
-        if run.status == from && transition(&state.db, run_id, from, "cancelled").await? {
-            cancelled = true;
-            break;
-        }
-    }
-    if !cancelled {
-        return Err(AppError::Conflict("This run has already finished.".into()));
-    }
-    add_step(&state.db, run_id, "done", "You cancelled this run", Some("Nothing was sent."), None).await?;
-    Ok(Json(load_run(&state, user.id, run_id).await?))
-}

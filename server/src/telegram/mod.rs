@@ -17,6 +17,7 @@
 //! Apply only adds the job to the candidate's tracker as "Prepared".
 //! MATRIX never contacts the employer.
 
+mod agent_feed;
 pub mod api;
 mod onboarding;
 
@@ -28,7 +29,11 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use self::api::{escape, Bot, CallbackQuery, Message, TgError, Update};
-use crate::{routes::applications, AppState};
+use crate::{
+    error::AppError,
+    routes::{agent, applications},
+    AppState,
+};
 
 /// How long a "Connect Telegram" link stays valid.
 pub const LINK_CODE_MINUTES: i64 = 15;
@@ -50,6 +55,8 @@ pub fn spawn(state: AppState) {
         return;
     };
     tokio::spawn(poll_updates(state.clone(), bot.clone()));
+    tokio::spawn(agent_feed::feed_loop(state.clone(), bot.clone()));
+    tokio::spawn(agent_feed::followup_loop(state.clone(), bot.clone()));
     tokio::spawn(send_alerts(state, bot));
 }
 
@@ -152,6 +159,13 @@ async fn handle_message(state: &AppState, bot: &Bot, message: Message) -> anyhow
         return Ok(());
     };
     if !text.starts_with('/') {
+        // An agent question is the newest thing the candidate was asked, so
+        // it takes the reply before any unfinished setup prompt.
+        if let Some(user_id) = onboarding::linked_user(&state.db, chat_id).await? {
+            if agent_feed::on_text(state, bot, chat_id, user_id, text).await? {
+                return Ok(());
+            }
+        }
         if onboarding::on_text(state, bot, &message, text).await? {
             return Ok(());
         }
@@ -387,6 +401,14 @@ fn mask_email(email: &str) -> String {
 async fn handle_callback(state: &AppState, bot: &Bot, query: CallbackQuery) -> anyhow::Result<()> {
     let data = query.data.clone().unwrap_or_default();
     let (action, id) = data.split_once(':').unwrap_or((data.as_str(), ""));
+    if matches!(action, "ag" | "fu") {
+        let chat_id = query.message.as_ref().map(|m| m.chat.id).unwrap_or(query.from.id);
+        let Some(user_id) = onboarding::linked_user(&state.db, chat_id).await? else {
+            let _ = bot.answer_callback(&query.id, Some("Link your MATRIX account first.")).await;
+            return Ok(());
+        };
+        return agent_feed::on_callback(state, bot, &query, user_id).await;
+    }
     if !matches!(action, "apply" | "skip") {
         return onboarding::on_callback(state, bot, &query).await;
     }
@@ -424,14 +446,18 @@ async fn handle_callback(state: &AppState, bot: &Bot, query: CallbackQuery) -> a
     } else if job_status != "open" {
         ("This role has closed.", "Role closed")
     } else {
-        let (_, created) = applications::prepare(&state.db, user_id, &job_id).await?;
-        if created {
-            (
-                "Added to your MATRIX tracker as Prepared. Nothing was sent to the employer.",
+        let (application_id, _) = applications::prepare(&state.db, user_id, &job_id).await?;
+        match agent::start_run(state, user_id, application_id, "telegram").await {
+            Ok(_) => (
+                "The agent is preparing your application. Follow along here; nothing is sent without your approval.",
+                "🤖 Agent working",
+            ),
+            Err(AppError::Conflict(_)) => ("You've already applied for this role.", "✅ In your tracker"),
+            Err(AppError::TooManyRequests(_)) => (
+                "You've reached today's limit of agent runs. It's in your tracker; try again tomorrow.",
                 "✅ In your tracker",
-            )
-        } else {
-            ("This role is already in your tracker.", "✅ In your tracker")
+            ),
+            Err(e) => return Err(anyhow::anyhow!("{e}")),
         }
     };
     sqlx::query("UPDATE notifications SET read_at = COALESCE(read_at, now()) WHERE id = $1")
