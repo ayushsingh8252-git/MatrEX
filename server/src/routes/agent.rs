@@ -1,0 +1,823 @@
+//! The application agent (Phase C): one run per "Auto apply" attempt.
+//!
+//! The run reads the job, picks the channel (email or the company's page),
+//! checks the package, asks the candidate for anything missing, writes the
+//! email or form answers from the candidate's own facts, then stops for
+//! approval. In this phase the candidate sends from their own mailbox (or
+//! submits on the company's page) and confirms; MATRIX never sends anything
+//! itself. Every step is stored and streamed to the live agent screen.
+
+use std::{convert::Infallible, time::Duration};
+
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    response::sse::{Event, KeepAlive, Sse},
+    Json,
+};
+use chrono::{DateTime, Utc};
+use futures_util::{stream, Stream, StreamExt};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+use super::applications::{build_pack, record_status, Pack};
+use crate::{
+    auth::AuthUser,
+    error::{ApiResult, AppError, Validator},
+    AppState,
+};
+
+/// Pause between steps so the candidate can follow along on the live screen.
+const PACE: Duration = Duration::from_millis(600);
+/// Runs a candidate may start per day.
+const DAILY_RUNS: i64 = 20;
+const ACTIVE: &str = "('running', 'needs_input', 'awaiting_approval', 'handoff')";
+
+/* ---------------------------------------------------------------- models */
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    seq: i32,
+    kind: String,
+    title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<Value>,
+    at: DateTime<Utc>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Run {
+    id: Uuid,
+    application_id: Uuid,
+    job_id: String,
+    channel: String,
+    status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    draft: Option<Value>,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    steps: Vec<Step>,
+}
+
+type RunRow = (Uuid, Uuid, String, String, String, Option<Value>, DateTime<Utc>, DateTime<Utc>);
+
+async fn load_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    let row: Option<RunRow> = sqlx::query_as(
+        "SELECT r.id, r.application_id, a.job_id, r.channel, r.status, r.draft, r.created_at, r.updated_at \
+         FROM agent_runs r JOIN applications a ON a.id = r.application_id \
+         WHERE r.id = $1 AND r.user_id = $2",
+    )
+    .bind(run_id)
+    .bind(user_id)
+    .fetch_optional(&state.db)
+    .await?;
+    let (id, application_id, job_id, channel, status, draft, created_at, updated_at) =
+        row.ok_or_else(|| AppError::NotFound("Agent run not found".into()))?;
+    Ok(Run {
+        steps: steps_after(&state.db, id, 0).await?,
+        id,
+        application_id,
+        job_id,
+        channel,
+        status,
+        draft,
+        created_at,
+        updated_at,
+    })
+}
+
+/// Every run of the candidate, newest first (for the data export).
+pub async fn load_all(state: &AppState, user_id: Uuid) -> ApiResult<Vec<Run>> {
+    let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM agent_runs WHERE user_id = $1 ORDER BY created_at DESC")
+        .bind(user_id)
+        .fetch_all(&state.db)
+        .await?;
+    let mut runs = Vec::with_capacity(ids.len());
+    for id in ids {
+        runs.push(load_run(state, user_id, id).await?);
+    }
+    Ok(runs)
+}
+
+async fn steps_after(db: &sqlx::PgPool, run_id: Uuid, seq: i32) -> ApiResult<Vec<Step>> {
+    let rows: Vec<(i32, String, String, Option<String>, Option<Value>, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT seq, kind, title, detail, data, at FROM agent_steps WHERE run_id = $1 AND seq > $2 ORDER BY seq",
+    )
+    .bind(run_id)
+    .bind(seq)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(seq, kind, title, detail, data, at)| Step {
+            seq,
+            kind,
+            title,
+            detail,
+            data,
+            at,
+        })
+        .collect())
+}
+
+async fn add_step(
+    db: &sqlx::PgPool,
+    run_id: Uuid,
+    kind: &str,
+    title: &str,
+    detail: Option<&str>,
+    data: Option<Value>,
+) -> ApiResult<()> {
+    sqlx::query(
+        "INSERT INTO agent_steps (run_id, seq, kind, title, detail, data) \
+         SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4, $5 FROM agent_steps WHERE run_id = $1",
+    )
+    .bind(run_id)
+    .bind(kind)
+    .bind(title)
+    .bind(detail)
+    .bind(data)
+    .execute(db)
+    .await?;
+    sqlx::query("UPDATE agent_runs SET updated_at = now() WHERE id = $1")
+        .bind(run_id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Moves a run from one status to another; false if it was not in `from`.
+async fn transition(db: &sqlx::PgPool, run_id: Uuid, from: &str, to: &str) -> ApiResult<bool> {
+    let terminal = matches!(to, "done" | "cancelled" | "failed");
+    let res = sqlx::query(
+        "UPDATE agent_runs SET status = $3, updated_at = now(), \
+           finished_at = CASE WHEN $4 THEN now() ELSE finished_at END \
+         WHERE id = $1 AND status = $2",
+    )
+    .bind(run_id)
+    .bind(from)
+    .bind(to)
+    .bind(terminal)
+    .execute(db)
+    .await?;
+    Ok(res.rows_affected() == 1)
+}
+
+/* ---------------------------------------------------------------- engine */
+
+struct JobCtx {
+    title: String,
+    company: String,
+    url: String,
+    skills: Vec<String>,
+    open: bool,
+}
+
+async fn job_ctx(state: &AppState, application_id: Uuid) -> ApiResult<JobCtx> {
+    let (title, company, url, skills, status): (String, String, String, Vec<String>, String) = sqlx::query_as(
+        "SELECT j.title, c.name, j.source_url, j.skills, j.status FROM applications a \
+           JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id WHERE a.id = $1",
+    )
+    .bind(application_id)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(JobCtx {
+        title,
+        company,
+        url,
+        skills,
+        open: status == "open",
+    })
+}
+
+/// The candidate's skills (profile and resume) that the job asks for.
+async fn matched_skills(state: &AppState, user_id: Uuid, job: &JobCtx) -> ApiResult<Vec<String>> {
+    let mine: Vec<String> = sqlx::query_scalar(
+        "SELECT s FROM ( \
+           SELECT unnest(skills) AS s FROM candidate_profiles WHERE user_id = $1 \
+           UNION SELECT unnest(extracted_skills) FROM resumes WHERE user_id = $1) t",
+    )
+    .bind(user_id)
+    .fetch_all(&state.db)
+    .await?;
+    let mine: Vec<String> = mine.iter().map(|s| s.to_lowercase()).collect();
+    Ok(job
+        .skills
+        .iter()
+        .filter(|s| mine.contains(&s.to_lowercase()))
+        .take(6)
+        .cloned()
+        .collect())
+}
+
+/// Runs the agent from wherever its run currently is, until it needs the
+/// candidate (an answer or an approval) or fails. Errors end the run.
+fn spawn_advance(state: AppState, run_id: Uuid) {
+    tokio::spawn(async move {
+        let result = advance(&state, run_id).await;
+        if let Err(AppError::Conflict(_)) = result {
+            return; // cancelled while working
+        }
+        if let Err(e) = result {
+            tracing::error!("agent run {run_id} failed: {e}");
+            let _ = add_step(
+                &state.db,
+                run_id,
+                "error",
+                "The agent stopped",
+                Some("Something went wrong on our side. Nothing was sent. You can start again."),
+                None,
+            )
+            .await;
+            let _ = transition(&state.db, run_id, "running", "failed").await;
+        }
+    });
+}
+
+async fn advance(state: &AppState, run_id: Uuid) -> ApiResult<()> {
+    let (user_id, app_id, channel, status, steps): (Uuid, Uuid, String, String, i64) = sqlx::query_as(
+        "SELECT user_id, application_id, channel, status, \
+           (SELECT count(*) FROM agent_steps WHERE run_id = r.id) FROM agent_runs r WHERE id = $1",
+    )
+    .bind(run_id)
+    .fetch_one(&state.db)
+    .await?;
+    if status != "running" {
+        return Ok(());
+    }
+    let db = &state.db;
+    let job = job_ctx(state, app_id).await?;
+    let email = channel == "email";
+
+    if steps == 0 {
+        ensure_running(db, run_id).await?;
+        add_step(db, run_id, "act", "Reading the job", Some(&format!("{} at {}", job.title, job.company)), None).await?;
+        tokio::time::sleep(PACE).await;
+        if !job.open {
+            ensure_running(db, run_id).await?;
+        add_step(db, run_id, "error", "This job is closed", Some("The company has taken it down, so there is nothing to apply to."), None).await?;
+            transition(db, run_id, "running", "failed").await?;
+            return Ok(());
+        }
+        let pack = build_pack(state, user_id, app_id).await?;
+        let why = if email {
+            format!(
+                "{} publishes {} on its careers page for applications, so I'll prepare an email to it.",
+                job.company,
+                pack.apply_email.as_deref().unwrap_or("a careers email")
+            )
+        } else {
+            format!(
+                "{} takes applications on its own page ({}). I'll prepare everything its form usually asks for, so you can submit it there quickly.",
+                job.company, pack.ats
+            )
+        };
+        ensure_running(db, run_id).await?;
+        add_step(db, run_id, "think", "Choosing how to apply", Some(&why), None).await?;
+        tokio::time::sleep(PACE).await;
+    }
+
+    add_step(db, run_id, "act", "Checking your application package", Some("Profile, contact details, saved answers and resume."), None).await?;
+    let pack = build_pack(state, user_id, app_id).await?;
+    tokio::time::sleep(PACE).await;
+
+    if let Some(ask) = first_missing(&pack) {
+        ensure_running(db, run_id).await?;
+        add_step(
+            db,
+            run_id,
+            "observe",
+            &format!("{} still missing", plural(pack.missing.len(), "thing")),
+            Some(&pack.missing.join(", ")),
+            None,
+        )
+        .await?;
+        tokio::time::sleep(PACE).await;
+        ensure_running(db, run_id).await?;
+        add_step(db, run_id, "ask", &ask.title, ask.hint.as_deref(), Some(json!({ "key": ask.key, "label": ask.label, "input": ask.input })))
+            .await?;
+        transition(db, run_id, "running", "needs_input").await?;
+        return Ok(());
+    }
+    add_step(db, run_id, "observe", "Your package is complete", Some("Contact details, experience, answers and resume are all in place."), None).await?;
+    tokio::time::sleep(PACE).await;
+
+    let matched = matched_skills(state, user_id, &job).await?;
+    let (think, draft, draft_title) = if email {
+        let to = pack.apply_email.clone().unwrap_or_default();
+        (
+            format!(
+                "I'll write a short email to {to} using only what's in your profile and saved answers{}. Your resume goes as the attachment.",
+                if matched.is_empty() { String::new() } else { format!(", and mention the skills this role asks for that you have ({})", matched.join(", ")) }
+            ),
+            email_draft(&pack, &job, &matched, &to),
+            "Email draft",
+        )
+    } else {
+        (
+            format!("I'll list the answers the {} form usually asks for, ready to copy.", pack.ats),
+            page_draft(&pack),
+            "Answers for the form",
+        )
+    };
+    add_step(db, run_id, "think", "Writing your application", Some(&think), None).await?;
+    tokio::time::sleep(PACE).await;
+    sqlx::query("UPDATE agent_runs SET draft = $2 WHERE id = $1")
+        .bind(run_id)
+        .bind(&draft)
+        .execute(db)
+        .await?;
+    add_step(db, run_id, "draft", draft_title, None, Some(draft)).await?;
+    tokio::time::sleep(PACE).await;
+    add_step(
+        db,
+        run_id,
+        "approval",
+        "Waiting for your approval",
+        Some(if email {
+            "Nothing has been sent. Check the email, edit anything you like, then approve."
+        } else {
+            "Nothing has been sent. Check the answers, then approve to open the company's apply page."
+        }),
+        None,
+    )
+    .await?;
+    if transition(db, run_id, "running", "awaiting_approval").await? {
+        record_status(
+            db,
+            app_id,
+            "Awaiting Approval",
+            if email { "MATRIX agent prepared your application email for review." } else { "MATRIX agent prepared your form answers for review." },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Stops the engine (as a Conflict) once the candidate cancels the run.
+async fn ensure_running(db: &sqlx::PgPool, run_id: Uuid) -> ApiResult<()> {
+    let status: Option<String> = sqlx::query_scalar("SELECT status FROM agent_runs WHERE id = $1")
+        .bind(run_id)
+        .fetch_optional(db)
+        .await?;
+    if status.as_deref() == Some("running") {
+        Ok(())
+    } else {
+        Err(AppError::Conflict("run is no longer running".into()))
+    }
+}
+
+fn plural(n: usize, word: &str) -> String {
+    if n == 1 {
+        format!("1 {word}")
+    } else {
+        format!("{n} {word}s")
+    }
+}
+
+struct Ask {
+    key: String,
+    label: String,
+    title: String,
+    hint: Option<String>,
+    /// "text" or "resume"
+    input: &'static str,
+}
+
+fn first_missing(pack: &Pack) -> Option<Ask> {
+    if let Some(f) = pack.fields.iter().find(|f| f.required && f.value.is_none()) {
+        let hint = super::answers::standard(&f.key).map(|s| s.hint.to_string());
+        return Some(Ask {
+            key: f.key.clone(),
+            label: f.label.clone(),
+            title: format!("I need your {}", f.label.to_lowercase()),
+            hint,
+            input: "text",
+        });
+    }
+    (!pack.resume_attached).then(|| Ask {
+        key: "resume".into(),
+        label: "Resume".into(),
+        title: "I need your resume".into(),
+        hint: Some("Upload it on your profile page, then continue here.".into()),
+        input: "resume",
+    })
+}
+
+fn email_draft(pack: &Pack, job: &JobCtx, matched: &[String], to: &str) -> Value {
+    let v = |k: &str| pack.value(k).map(str::to_string);
+    let name = v("full_name").unwrap_or_default();
+    let role = v("role_title").unwrap_or_default();
+    let experience = v("experience").unwrap_or_default();
+    let mut intro = format!("I'm a {role} with {experience} of experience");
+    if let Some(c) = v("current_company") {
+        intro.push_str(&format!(", currently at {c}"));
+    }
+    intro.push('.');
+    if !matched.is_empty() {
+        intro.push_str(&format!(" The role asks for {}, which I work with.", matched.join(", ")));
+    }
+    let mut details = Vec::new();
+    for (label, key) in [
+        ("Notice period", "notice_period"),
+        ("Current CTC", "current_ctc_lpa"),
+        ("Expected CTC", "expected_ctc"),
+        ("Current location", "location"),
+        ("Willing to relocate", "willing_to_relocate"),
+        ("Work authorisation", "work_authorization"),
+        ("LinkedIn", "linkedin_url"),
+        ("GitHub", "github_url"),
+        ("Portfolio", "portfolio_url"),
+    ] {
+        if let Some(val) = v(key) {
+            let val = if key == "current_ctc_lpa" && val.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                format!("{val} LPA")
+            } else {
+                val
+            };
+            details.push(format!("- {label}: {val}"));
+        }
+    }
+    let contact = [v("phone"), v("email")].into_iter().flatten().collect::<Vec<_>>().join(" | ");
+    let body = format!(
+        "Dear Hiring Team at {company},\n\n\
+         I would like to apply for the {title} role ({url}).\n\n\
+         {intro}\n\n\
+         A few details you may need:\n{details}\n\n\
+         My resume is attached. I'd be glad to talk about how I can help the team.\n\n\
+         Regards,\n{name}\n{contact}",
+        company = job.company,
+        title = job.title,
+        url = job.url,
+        details = details.join("\n"),
+    );
+    json!({
+        "to": to,
+        "subject": format!("Application for {} - {}", job.title, name),
+        "body": body,
+    })
+}
+
+fn page_draft(pack: &Pack) -> Value {
+    json!({
+        "applyUrl": pack.apply_url,
+        "ats": pack.ats,
+        "fields": pack.fields.iter().filter_map(|f| f.value.as_ref().map(|v| json!({ "label": f.label, "value": v }))).collect::<Vec<_>>(),
+    })
+}
+
+/* ---------------------------------------------------------------- routes */
+
+/// Starts the agent for an application, or returns its unfinished run.
+pub async fn start(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(application_id): Path<Uuid>,
+) -> ApiResult<(StatusCode, Json<Run>)> {
+    let app: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT a.status, c.apply_email FROM applications a JOIN jobs j ON j.id = a.job_id \
+           JOIN companies c ON c.id = j.company_id WHERE a.id = $1 AND a.user_id = $2",
+    )
+    .bind(application_id)
+    .bind(user.id)
+    .fetch_optional(&state.db)
+    .await?;
+    let (app_status, apply_email) = app.ok_or_else(|| AppError::NotFound("Application not found".into()))?;
+
+    let active: Option<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT id FROM agent_runs WHERE application_id = $1 AND status IN {ACTIVE}"
+    ))
+    .bind(application_id)
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some(id) = active {
+        return Ok((StatusCode::OK, Json(load_run(&state, user.id, id).await?)));
+    }
+    if !matches!(app_status.as_str(), "Prepared" | "Awaiting Approval") {
+        return Err(AppError::Conflict(format!("This application is already marked “{app_status}”.")));
+    }
+    let today: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_runs WHERE user_id = $1 AND created_at > now() - interval '1 day'",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await?;
+    if today >= DAILY_RUNS {
+        return Err(AppError::TooManyRequests(format!(
+            "You can start {DAILY_RUNS} agent runs a day. Try again tomorrow."
+        )));
+    }
+
+    let id = Uuid::new_v4();
+    let inserted = sqlx::query(
+        "INSERT INTO agent_runs (id, user_id, application_id, channel, status) VALUES ($1, $2, $3, $4, 'running') \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(id)
+    .bind(user.id)
+    .bind(application_id)
+    .bind(if apply_email.is_some() { "email" } else { "page" })
+    .execute(&state.db)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        // Another request started one at the same moment.
+        let id: Uuid = sqlx::query_scalar(&format!(
+            "SELECT id FROM agent_runs WHERE application_id = $1 AND status IN {ACTIVE}"
+        ))
+        .bind(application_id)
+        .fetch_one(&state.db)
+        .await?;
+        return Ok((StatusCode::OK, Json(load_run(&state, user.id, id).await?)));
+    }
+    spawn_advance(state.clone(), id);
+    Ok((StatusCode::CREATED, Json(load_run(&state, user.id, id).await?)))
+}
+
+/// The latest run for an application, to replay it.
+pub async fn latest(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(application_id): Path<Uuid>,
+) -> ApiResult<Json<Run>> {
+    let id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM agent_runs WHERE application_id = $1 AND user_id = $2 ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(application_id)
+    .bind(user.id)
+    .fetch_optional(&state.db)
+    .await?;
+    let id = id.ok_or_else(|| AppError::NotFound("No agent run for this application".into()))?;
+    Ok(Json(load_run(&state, user.id, id).await?))
+}
+
+pub async fn get(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+) -> ApiResult<Json<Run>> {
+    Ok(Json(load_run(&state, user.id, run_id).await?))
+}
+
+struct Tail {
+    db: sqlx::PgPool,
+    run_id: Uuid,
+    seq: i32,
+    status: String,
+    started: std::time::Instant,
+    first: bool,
+    finished: bool,
+}
+
+/// Live steps for the agent screen (Server-Sent Events). Sends every stored
+/// step first, then new steps and status changes as they happen; ends when
+/// the run finishes.
+pub async fn events(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+) -> ApiResult<Sse<impl Stream<Item = Result<Event, Infallible>>>> {
+    load_run(&state, user.id, run_id).await?; // ownership check
+    let tail = Tail {
+        db: state.db.clone(),
+        run_id,
+        seq: 0,
+        status: String::new(),
+        started: std::time::Instant::now(),
+        first: true,
+        finished: false,
+    };
+    let s = stream::unfold(tail, |mut t| async move {
+        if t.finished || t.started.elapsed() > Duration::from_secs(30 * 60) {
+            return None;
+        }
+        if !t.first {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+        }
+        t.first = false;
+        let mut out = Vec::new();
+        if let Ok(steps) = steps_after(&t.db, t.run_id, t.seq).await {
+            for s in steps {
+                t.seq = s.seq;
+                if let Ok(data) = serde_json::to_string(&s) {
+                    out.push(Ok(Event::default().event("step").data(data)));
+                }
+            }
+        }
+        let run: Option<(String, Option<Value>)> = sqlx::query_as("SELECT status, draft FROM agent_runs WHERE id = $1")
+            .bind(t.run_id)
+            .fetch_optional(&t.db)
+            .await
+            .ok()
+            .flatten();
+        match run {
+            Some((status, draft)) => {
+                if status != t.status {
+                    out.push(Ok(Event::default().event("status").data(json!({ "status": status, "draft": draft }).to_string())));
+                    t.finished = matches!(status.as_str(), "done" | "cancelled" | "failed");
+                    t.status = status;
+                }
+            }
+            None => t.finished = true,
+        }
+        Some((stream::iter(out), t))
+    })
+    .flatten();
+    Ok(Sse::new(s).keep_alive(KeepAlive::default()))
+}
+
+#[derive(Deserialize)]
+pub struct AnswerBody {
+    key: String,
+    #[serde(default)]
+    value: String,
+}
+
+/// Answers the agent's open question; the run then continues.
+pub async fn answer(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+    Json(body): Json<AnswerBody>,
+) -> ApiResult<Json<Run>> {
+    let run = load_run(&state, user.id, run_id).await?;
+    if run.status != "needs_input" {
+        return Err(AppError::Conflict("The agent isn't waiting for an answer.".into()));
+    }
+    let asked = run
+        .steps
+        .iter()
+        .rev()
+        .find(|s| s.kind == "ask")
+        .and_then(|s| s.data.as_ref())
+        .and_then(|d| d["key"].as_str())
+        .unwrap_or_default()
+        .to_string();
+    if asked != body.key {
+        return Err(AppError::Conflict("That isn't the question the agent asked.".into()));
+    }
+    let value = body.value.trim().to_string();
+    let label = match body.key.as_str() {
+        "resume" => {
+            let has: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM resumes WHERE user_id = $1)")
+                .bind(user.id)
+                .fetch_one(&state.db)
+                .await?;
+            Validator::default()
+                .check(has, "value", "Upload your resume on your profile page first.")
+                .finish()?;
+            "Resume".to_string()
+        }
+        key => {
+            Validator::default()
+                .check(!value.is_empty(), "value", "Write an answer.")
+                .check(value.chars().count() <= 1000, "value", "Keep it under 1000 characters.")
+                .finish()?;
+            save_answer(&state, user.id, key, &value).await?
+        }
+    };
+    if !transition(&state.db, run_id, "needs_input", "running").await? {
+        return Err(AppError::Conflict("The agent isn't waiting for an answer.".into()));
+    }
+    let shown = if body.key == "resume" { "Resume found on your profile.".to_string() } else { value };
+    add_step(&state.db, run_id, "act", &format!("Saved your {}", label.to_lowercase()), Some(&shown), None).await?;
+    spawn_advance(state.clone(), run_id);
+    Ok(Json(load_run(&state, user.id, run_id).await?))
+}
+
+/// Stores an answer where it belongs (answer bank or profile); returns its label.
+async fn save_answer(state: &AppState, user_id: Uuid, key: &str, value: &str) -> ApiResult<String> {
+    if let Some(s) = super::answers::standard(key) {
+        super::answers::upsert(state, user_id, key, s.question, value).await?;
+        return Ok(s.question.to_string());
+    }
+    let (column, label) = match key {
+        "full_name" => ("full_name", "Full name"),
+        "email" => {
+            Validator::default()
+                .check(super::auth::valid_email(value), "value", "Enter a valid email address.")
+                .finish()?;
+            ("contact_email", "Email")
+        }
+        "phone" => {
+            let digits = value.chars().filter(char::is_ascii_digit).count();
+            Validator::default()
+                .check((7..=15).contains(&digits), "value", "Enter a valid phone number.")
+                .finish()?;
+            ("phone", "Phone")
+        }
+        "location" => ("current_location", "Current location"),
+        "role_title" => ("role_title", "Current role"),
+        _ => return Err(AppError::BadRequest("Unknown field.".into())),
+    };
+    // `column` comes from the fixed list above, never from the request.
+    sqlx::query(&format!(
+        "UPDATE candidate_profiles SET {column} = $2, updated_at = now() WHERE user_id = $1"
+    ))
+    .bind(user_id)
+    .bind(value)
+    .execute(&state.db)
+    .await?;
+    Ok(label.to_string())
+}
+
+#[derive(Deserialize)]
+pub struct ApproveBody {
+    subject: Option<String>,
+    body: Option<String>,
+}
+
+/// The candidate approves the draft (email: with any edits). In this phase
+/// they then send it themselves and confirm.
+pub async fn approve(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+    Json(input): Json<ApproveBody>,
+) -> ApiResult<Json<Run>> {
+    let run = load_run(&state, user.id, run_id).await?;
+    if run.status != "awaiting_approval" {
+        return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
+    }
+    let mut draft = run.draft.clone().unwrap_or_else(|| json!({}));
+    if run.channel == "email" {
+        let subject = input.subject.unwrap_or_default().trim().to_string();
+        let body = input.body.unwrap_or_default().trim().to_string();
+        Validator::default()
+            .check(!subject.is_empty() && subject.chars().count() <= 200, "subject", "Write a subject under 200 characters.")
+            .check(!body.is_empty() && body.chars().count() <= 5000, "body", "Write the email (under 5000 characters).")
+            .finish()?;
+        let edited = draft["subject"].as_str() != Some(subject.as_str()) || draft["body"].as_str() != Some(body.as_str());
+        draft["subject"] = json!(subject);
+        draft["body"] = json!(body);
+        draft["edited"] = json!(edited);
+    }
+    if !transition(&state.db, run_id, "awaiting_approval", "handoff").await? {
+        return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
+    }
+    sqlx::query("UPDATE agent_runs SET draft = $2 WHERE id = $1")
+        .bind(run_id)
+        .bind(&draft)
+        .execute(&state.db)
+        .await?;
+    let (title, detail) = if run.channel == "email" {
+        (
+            "You approved the email",
+            "Open it in your mail app, attach your resume and press Send. Then tell me it's sent.",
+        )
+    } else {
+        (
+            "You approved the answers",
+            "Open the company's apply page, fill the form with these answers and submit. Then tell me it's done.",
+        )
+    };
+    add_step(&state.db, run_id, "act", title, Some(detail), None).await?;
+    Ok(Json(load_run(&state, user.id, run_id).await?))
+}
+
+/// The candidate confirms they sent the email or submitted the form.
+pub async fn confirm(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+) -> ApiResult<Json<Run>> {
+    let run = load_run(&state, user.id, run_id).await?;
+    if !transition(&state.db, run_id, "handoff", "done").await? {
+        return Err(AppError::Conflict("Approve the application first.".into()));
+    }
+    let note = if run.channel == "email" {
+        format!(
+            "You sent the application email to {} (prepared by the MATRIX agent).",
+            run.draft.as_ref().and_then(|d| d["to"].as_str()).unwrap_or("the company")
+        )
+    } else {
+        "You submitted the application on the company's page (answers prepared by the MATRIX agent).".to_string()
+    };
+    add_step(&state.db, run_id, "done", "Application sent", Some(&note), None).await?;
+    record_status(&state.db, run.application_id, "Submitted", &note).await?;
+    Ok(Json(load_run(&state, user.id, run_id).await?))
+}
+
+pub async fn cancel(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+) -> ApiResult<Json<Run>> {
+    let run = load_run(&state, user.id, run_id).await?;
+    let mut cancelled = false;
+    for from in ["running", "needs_input", "awaiting_approval", "handoff"] {
+        if run.status == from && transition(&state.db, run_id, from, "cancelled").await? {
+            cancelled = true;
+            break;
+        }
+    }
+    if !cancelled {
+        return Err(AppError::Conflict("This run has already finished.".into()));
+    }
+    add_step(&state.db, run_id, "done", "You cancelled this run", Some("Nothing was sent."), None).await?;
+    Ok(Json(load_run(&state, user.id, run_id).await?))
+}

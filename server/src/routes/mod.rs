@@ -1,4 +1,5 @@
 mod account;
+pub(crate) mod agent;
 pub(crate) mod answers;
 pub(crate) mod applications;
 mod auth;
@@ -70,6 +71,16 @@ pub fn router(state: AppState) -> Router {
             patch(applications::update).delete(applications::remove),
         )
         .route("/me/applications/{id}/pack", get(applications::pack))
+        .route(
+            "/me/applications/{id}/agent",
+            get(agent::latest).post(agent::start),
+        )
+        .route("/me/agent/runs/{id}", get(agent::get))
+        .route("/me/agent/runs/{id}/events", get(agent::events))
+        .route("/me/agent/runs/{id}/answer", post(agent::answer))
+        .route("/me/agent/runs/{id}/approve", post(agent::approve))
+        .route("/me/agent/runs/{id}/confirm", post(agent::confirm))
+        .route("/me/agent/runs/{id}/cancel", post(agent::cancel))
         .route(
             "/me/answers",
             get(answers::list).post(answers::create),

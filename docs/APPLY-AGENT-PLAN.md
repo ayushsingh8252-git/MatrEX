@@ -58,9 +58,9 @@ status updates after submission.
 
 | Phase | Delivers | Live screen shows |
 |---|---|---|
-| A | Verify the package flow on a real database; ship pending work | – |
-| B | More live jobs (Keka sources); companies' apply emails | – |
-| C | Agent run engine + live screen + apply by email | Steps, asks, the email draft, approval |
+| A ✅ | Verify the package flow on a real database; ship pending work | – |
+| B ✅ | More live jobs (Keka sources); companies' apply emails | – |
+| C ✅ | Agent run engine + live screen + apply by email | Steps, asks, the email draft, approval |
 | D | Telegram apply loop on the same runs | Same run, followed from Telegram |
 | E | AI-drafted emails and answers (Claude API) | Drafts streaming in as they are written |
 | F | Browser extension fills forms (Keka first, then generic) | Each field filled, reported by the extension |

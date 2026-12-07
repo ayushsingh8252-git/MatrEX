@@ -49,6 +49,8 @@ interface AppState {
   setApplicationStatus: (id: string, status: ApplicationStatus, note?: string) => Promise<boolean>;
   removeApplication: (id: string) => Promise<boolean>;
   applicationForJob: (jobId: string) => Application | undefined;
+  /** Reloads the profile and applications (e.g. after the agent changed them). */
+  refreshAccount: () => Promise<void>;
 
   savedJobIds: string[];
   toggleSaved: (jobId: string) => void;
@@ -242,6 +244,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const applicationForJob = useCallback((jobId: string) => applications.find((a) => a.jobId === jobId), [applications]);
 
+  const refreshAccount = useCallback(async () => {
+    try {
+      const [p, apps] = await Promise.all([api.getProfile(), api.listApplications()]);
+      setProfile(p);
+      setApplications(apps);
+    } catch {
+      // keep what is shown; the next action surfaces any error
+    }
+  }, []);
+
   const prepareApplication = useCallback(
     async (jobId: string) => {
       try {
@@ -322,14 +334,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     () => ({
       authStatus, apiAvailable, user, signup, login, logout, deleteAccount,
       candidate, saveProfile, uploadResume, removeResume,
-      applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob,
+      applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob, refreshAccount,
       savedJobIds, toggleSaved,
       settings, updateSettings,
       toasts, notify, dismissToast,
     }),
     [
       authStatus, apiAvailable, user, signup, login, logout, deleteAccount, candidate, saveProfile, uploadResume, removeResume,
-      applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob, savedJobIds,
+      applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob, refreshAccount, savedJobIds,
       toggleSaved, settings, updateSettings, toasts, notify, dismissToast,
     ],
   );

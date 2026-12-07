@@ -10,6 +10,7 @@ anyhow = "1"
 argon2 = "0.5"
 axum = { version = "0.8", features = ["multipart", "macros"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hex = "0.4"
 pdf-extract = "0.12.1"
 rand = "0.8"

@@ -2,6 +2,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import {
   ArrowLeft,
   Bookmark,
+  Bot,
   BookmarkCheck,
   Briefcase,
   Building2,
@@ -19,6 +20,7 @@ import { useCatalog } from "@/hooks/useCatalog";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAppState } from "@/store/AppState";
 import { usePrepareApplication } from "@/components/jobs/usePrepareApplication";
+import { useStartAgent } from "@/components/jobs/useStartAgent";
 import { JobCard } from "@/components/jobs/JobCard";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
@@ -37,6 +39,7 @@ export default function JobDetail() {
   const { catalog, loading, error, reload } = useCatalog();
   const { savedJobIds, toggleSaved, applicationForJob } = useAppState();
   const prepare = usePrepareApplication();
+  const agent = useStartAgent();
 
   const job = catalog?.jobMap.get(id);
   useDocumentTitle(job?.title ?? "Job");
@@ -217,14 +220,24 @@ export default function JobDetail() {
                     <span className="text-ink-600">In your tracker</span>
                     <StatusBadge status={app.status} />
                   </div>
-                  <ButtonLink to={`/applications?focus=${app.id}`} className="w-full">
+                  {(app.status === "Prepared" || app.status === "Awaiting Approval") && job.status !== "closed" && (
+                    <Button className="w-full" variant="signal" disabled={agent.starting} onClick={() => agent.start(job.id)} leftIcon={<Bot className="size-4" />}>
+                      Auto apply
+                    </Button>
+                  )}
+                  <ButtonLink to={`/applications?focus=${app.id}`} className="w-full" variant="secondary">
                     Open application
                   </ButtonLink>
                 </>
               ) : (
-                <Button className="w-full" disabled={job.status === "closed"} onClick={() => prepare(job)} leftIcon={<Sparkles className="size-4" />}>
-                  Prepare application
-                </Button>
+                <>
+                  <Button className="w-full" variant="signal" disabled={job.status === "closed" || agent.starting} onClick={() => agent.start(job.id)} leftIcon={<Bot className="size-4" />}>
+                    Auto apply
+                  </Button>
+                  <Button className="w-full" variant="secondary" disabled={job.status === "closed"} onClick={() => prepare(job)} leftIcon={<Sparkles className="size-4" />}>
+                    Prepare application
+                  </Button>
+                </>
               )}
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="secondary" onClick={() => toggleSaved(job.id)} leftIcon={saved ? <BookmarkCheck className="size-4 text-signal-600" /> : <Bookmark className="size-4" />}>
@@ -236,7 +249,7 @@ export default function JobDetail() {
               </div>
             </div>
             <p className="mt-3 text-[11.5px] leading-relaxed text-ink-500">
-              Preparing creates a private workspace in My Applications. MATRIX never submits an application in this phase.
+              Auto apply opens the agent: you watch it prepare your email or form answers, and nothing is sent until you approve.
             </p>
           </Card>
 

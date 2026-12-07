@@ -29,8 +29,8 @@ const STEPS = [
   {
     n: "03",
     icon: MousePointerClick,
-    title: "One tap. Your package is ready.",
-    body: "Tap Apply and MATRIX gets your application package ready: your details, your saved answers and the company's own apply page. You check it, then submit on their site.",
+    title: "One tap. Watch the agent work.",
+    body: "Tap Auto apply and watch the MATRIX agent live: it checks your details, asks for anything missing and writes your email or form answers. You approve, then send it yourself.",
     visual: <FormFillVisual />,
   },
   {

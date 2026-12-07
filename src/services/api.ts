@@ -74,6 +74,53 @@ export interface ApplicationPack {
   ready: boolean;
 }
 
+/* ---- application agent ---- */
+
+export type AgentStepKind = "think" | "act" | "observe" | "ask" | "draft" | "approval" | "done" | "error";
+export type AgentRunStatus = "running" | "needs_input" | "awaiting_approval" | "handoff" | "done" | "cancelled" | "failed";
+
+export interface EmailDraft {
+  to: string;
+  subject: string;
+  body: string;
+  edited?: boolean;
+}
+
+export interface PageDraft {
+  applyUrl: string;
+  ats: string;
+  fields: { label: string; value: string }[];
+}
+
+export interface AskData {
+  key: string;
+  label: string;
+  input: "text" | "resume";
+}
+
+export interface AgentStep {
+  seq: number;
+  kind: AgentStepKind;
+  title: string;
+  detail?: string;
+  data?: EmailDraft | PageDraft | AskData;
+  at: string;
+}
+
+export interface AgentRun {
+  id: string;
+  applicationId: string;
+  jobId: string;
+  channel: "email" | "page";
+  status: AgentRunStatus;
+  draft?: EmailDraft | PageDraft;
+  createdAt: string;
+  updatedAt: string;
+  steps: AgentStep[];
+}
+
+export const AGENT_ACTIVE: AgentRunStatus[] = ["running", "needs_input", "awaiting_approval", "handoff"];
+
 export interface TelegramStatus {
   /** The server has a Telegram bot configured. */
   available: boolean;
@@ -183,6 +230,15 @@ export const api = {
     http<Application>("PATCH", `/me/applications/${id}`, { status, note }),
   deleteApplication: (id: string) => http<void>("DELETE", `/me/applications/${id}`),
   getApplicationPack: (id: string) => http<ApplicationPack>("GET", `/me/applications/${id}/pack`),
+
+  startAgent: (applicationId: string) => http<AgentRun>("POST", `/me/applications/${applicationId}/agent`),
+  latestAgentRun: (applicationId: string) => http<AgentRun>("GET", `/me/applications/${applicationId}/agent`),
+  getAgentRun: (id: string) => http<AgentRun>("GET", `/me/agent/runs/${id}`),
+  agentEventsUrl: (id: string) => `${API_BASE_URL}/api/me/agent/runs/${id}/events`,
+  answerAgent: (id: string, key: string, value = "") => http<AgentRun>("POST", `/me/agent/runs/${id}/answer`, { key, value }),
+  approveAgent: (id: string, draft?: { subject: string; body: string }) => http<AgentRun>("POST", `/me/agent/runs/${id}/approve`, draft ?? {}),
+  confirmAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/confirm`),
+  cancelAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/cancel`),
 
   getAnswers: () => http<AnswerBank>("GET", "/me/answers"),
   setAnswer: (key: string, answer: string) => http<AnswerBank>("PUT", `/me/answers/${encodeURIComponent(key)}`, { answer }),

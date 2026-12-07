@@ -253,7 +253,7 @@ fn custom_key(question: &str) -> String {
     format!("c_{}", &digest[..16])
 }
 
-async fn upsert(
+pub(crate) async fn upsert(
     state: &AppState,
     user_id: uuid::Uuid,
     key: &str,

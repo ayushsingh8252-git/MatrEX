@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Check, ExternalLink, Inbox, Info, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { Bot, Check, ExternalLink, Inbox, Info, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import type { Application, ApplicationStatus } from "@/types";
 import { useCatalog, type Catalog } from "@/hooks/useCatalog";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -9,7 +9,8 @@ import { APPLICATION_STATUSES, PIPELINE } from "@/data/applications";
 import { PageHeader } from "@/components/layout/AppLayout";
 import { StatusBadge } from "@/components/applications/StatusBadge";
 import { ApplicationPackPanel } from "@/components/applications/ApplicationPackPanel";
-import { api, ApiError, type ApplicationPack } from "@/services/api";
+import { api, ApiError, AGENT_ACTIVE, type AgentRun, type ApplicationPack } from "@/services/api";
+import { useStartAgent } from "@/components/jobs/useStartAgent";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Form";
@@ -230,6 +231,19 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [pack, setPack] = useState<ApplicationPack>();
   const [packError, setPackError] = useState<string>();
+  const [lastRun, setLastRun] = useState<AgentRun>();
+  const agent = useStartAgent();
+  useEffect(() => {
+    let live = true;
+    setLastRun(undefined);
+    api
+      .latestAgentRun(app.id)
+      .then((r) => live && setLastRun(r))
+      .catch(() => {}); // no run yet
+    return () => {
+      live = false;
+    };
+  }, [app.id, app.status]);
   // The package only matters until the candidate has applied.
   const showPack = app.status === "Prepared" || app.status === "Awaiting Approval";
   useEffect(() => {
@@ -297,9 +311,27 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
 
       {/* actions */}
       <div className="space-y-2 border-b border-ink-100 p-5">
+        {lastRun && AGENT_ACTIVE.includes(lastRun.status) ? (
+          <ButtonLink to={`/agent/${lastRun.id}`} variant="signal" className="w-full">
+            <Bot className="size-4" /> Continue with the agent
+          </ButtonLink>
+        ) : (
+          showPack &&
+          job.status !== "closed" && (
+            <Button variant="signal" className="w-full" leftIcon={<Bot className="size-4" />} disabled={agent.starting} onClick={() => agent.start(job.id)}>
+              Auto apply
+            </Button>
+          )
+        )}
+        {lastRun && !AGENT_ACTIVE.includes(lastRun.status) && (
+          <Link to={`/agent/${lastRun.id}`} className="block text-center text-[12.5px] text-ink-500 hover:text-ink-900">
+            See what the agent did
+          </Link>
+        )}
         {app.status === "Prepared" && (
           <Button
             className="w-full"
+            variant="secondary"
             disabled={!pack?.ready}
             title={pack && !pack.ready ? `Still needed: ${pack.missing.join(", ")}` : undefined}
             onClick={async () => {

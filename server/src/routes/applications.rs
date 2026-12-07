@@ -247,7 +247,7 @@ pub struct PackField {
     pub value: Option<String>,
     /// "profile" or "answers": where the value comes from.
     source: &'static str,
-    required: bool,
+    pub required: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -403,4 +403,41 @@ pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<
         ready: missing.is_empty(),
         missing,
     })
+}
+
+/// Records a status change made by MATRIX (the agent) with a timeline note.
+/// No-op when the application already has that status.
+pub async fn record_status(
+    db: &sqlx::PgPool,
+    application_id: Uuid,
+    status: &str,
+    note: &str,
+) -> ApiResult<()> {
+    let mut tx = db.begin().await?;
+    let current: Option<String> =
+        sqlx::query_scalar("SELECT status FROM applications WHERE id = $1 FOR UPDATE")
+            .bind(application_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if current.as_deref().is_some_and(|c| c != status) {
+        sqlx::query(
+            "UPDATE applications SET status = $2, updated_at = now(), \
+               applied_at = CASE WHEN $2 = 'Submitted' THEN COALESCE(applied_at, now()) ELSE applied_at END \
+             WHERE id = $1",
+        )
+        .bind(application_id)
+        .bind(status)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO application_events (application_id, status, note) VALUES ($1, $2, $3)",
+        )
+        .bind(application_id)
+        .bind(status)
+        .bind(note)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }

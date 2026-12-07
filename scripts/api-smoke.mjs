@@ -303,12 +303,103 @@ check("blank standard answer clears it", r.data.standard.find((s) => s.key === "
 r = await call("GET", "/api/me/applications/00000000-0000-0000-0000-000000000000/pack");
 check("pack of unknown application 404", r.status === 404);
 
+// --- application agent (Phase C)
+async function waitRun(id, statuses, ms = 20000) {
+  const end = Date.now() + ms;
+  let run;
+  while (Date.now() < end) {
+    run = (await call("GET", `/api/me/agent/runs/${id}`)).data;
+    if (statuses.includes(run.status)) return run;
+    await new Promise((res) => setTimeout(res, 300));
+  }
+  return run;
+}
+const openJobs = jobs.filter((j) => j.status === "open" && j.id !== job.id);
+const emailJob = openJobs.find((j) => companies.find((c) => c.id === j.companyId)?.applyEmail) ?? openJobs[0];
+const otherJob = openJobs.find((j) => j.id !== emailJob.id);
+r = await call("POST", "/api/me/applications", { json: { jobId: emailJob.id } });
+const agentApp = r.data;
+await call("PUT", "/api/me/answers/notice_period", { json: { answer: "" } });
+r = await call("POST", `/api/me/applications/${agentApp.id}/agent`);
+const runId = r.data.id;
+check("agent run starts", r.status === 201 && r.data.status === "running" && ["email", "page"].includes(r.data.channel), JSON.stringify(r.data));
+r = await call("POST", `/api/me/applications/${agentApp.id}/agent`);
+check("starting again returns the same run", r.status === 200 && r.data.id === runId);
+// live stream: read until both a step and a status event arrived
+{
+  const ctl = new AbortController();
+  const res = await fetch(`${BASE}/api/me/agent/runs/${runId}/events`, { headers: { cookie }, signal: ctl.signal });
+  const reader = res.body.getReader();
+  let text = "";
+  const until = Date.now() + 15000;
+  while (Date.now() < until && !(/event: status/.test(text) && /event: step/.test(text))) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += new TextDecoder().decode(value);
+  }
+  ctl.abort();
+  check("live events stream steps and status", res.headers.get("content-type")?.includes("text/event-stream") && /event: step/.test(text) && /event: status/.test(text));
+}
+let run = await waitRun(runId, ["needs_input", "awaiting_approval", "failed"]);
+const ask = run.steps.findLast((s) => s.kind === "ask");
+check("agent asks for the missing answer", run.status === "needs_input" && ask?.data?.key === "notice_period", `${run.status} ${JSON.stringify(ask)}`);
+check("agent explains its choice", run.steps.some((s) => s.kind === "think" && s.title === "Choosing how to apply"));
+r = await call("POST", `/api/me/agent/runs/${runId}/answer`, { json: { key: "phone", value: "x" } });
+check("answer to a question not asked is refused", r.status === 409);
+r = await call("POST", `/api/me/agent/runs/${runId}/answer`, { json: { key: "notice_period", value: "" } });
+check("empty answer refused", r.status === 422);
+r = await call("POST", `/api/me/agent/runs/${runId}/answer`, { json: { key: "notice_period", value: "15 days" } });
+check("answer accepted, run continues", r.status === 200 && r.data.status === "running");
+r = await call("GET", "/api/me/answers");
+check("agent answer saved to the answer bank", r.data.standard.find((s) => s.key === "notice_period").answer === "15 days");
+run = await waitRun(runId, ["awaiting_approval", "failed"]);
+const draftStep = run.steps.findLast((s) => s.kind === "draft");
+check("agent drafts and waits for approval", run.status === "awaiting_approval" && draftStep && run.steps.at(-1).kind === "approval", run.status);
+if (run.channel === "email") {
+  check(
+    "email draft uses the candidate's facts",
+    run.draft.to === companies.find((c) => c.id === emailJob.companyId).applyEmail && run.draft.body.includes("15 days") && run.draft.body.includes(emailJob.title),
+  );
+}
+r = await call("GET", "/api/me/applications");
+check("application moves to Awaiting Approval", r.data.find((a) => a.id === agentApp.id)?.status === "Awaiting Approval");
+r = await call("POST", `/api/me/agent/runs/${runId}/confirm`);
+check("cannot confirm before approving", r.status === 409);
+r = await call(
+  "POST",
+  `/api/me/agent/runs/${runId}/approve`,
+  run.channel === "email" ? { json: { subject: "Edited subject", body: run.draft.body + "\n\nP.S. edited" } } : { json: {} },
+);
+check("approve hands off to the candidate", r.status === 200 && r.data.status === "handoff" && (run.channel !== "email" || (r.data.draft.subject === "Edited subject" && r.data.draft.edited === true)));
+r = await call("POST", `/api/me/agent/runs/${runId}/confirm`);
+check("confirm finishes the run", r.status === 200 && r.data.status === "done" && r.data.steps.at(-1).kind === "done");
+r = await call("GET", "/api/me/applications");
+const sent = r.data.find((a) => a.id === agentApp.id);
+check("application marked Submitted with a note", sent.status === "Submitted" && sent.appliedAt && /prepared by the MATRIX agent|answers prepared by the MATRIX agent/.test(sent.timeline.at(-1).note));
+r = await call("POST", `/api/me/applications/${agentApp.id}/agent`);
+check("no new run once submitted", r.status === 409);
+r = await call("GET", `/api/me/applications/${agentApp.id}/agent`);
+check("latest run can be replayed", r.status === 200 && r.data.id === runId && r.data.status === "done");
+r = await call("POST", "/api/me/applications", { json: { jobId: otherJob.id } });
+const cancelApp = r.data;
+r = await call("POST", `/api/me/applications/${cancelApp.id}/agent`);
+const cancelRun = r.data.id;
+r = await call("POST", `/api/me/agent/runs/${cancelRun}/cancel`);
+check("run can be cancelled", r.status === 200 && r.data.status === "cancelled");
+await new Promise((res) => setTimeout(res, 2500));
+r = await call("GET", `/api/me/agent/runs/${cancelRun}`);
+check("cancelled run stays stopped", r.data.status === "cancelled" && r.data.steps.some((s) => s.title === "You cancelled this run") && !r.data.steps.some((s) => s.kind === "approval"));
+r = await call("GET", "/api/me/agent/runs/00000000-0000-0000-0000-000000000000");
+check("unknown run 404", r.status === 404);
+await call("DELETE", `/api/me/applications/${agentApp.id}`);
+await call("DELETE", `/api/me/applications/${cancelApp.id}`);
+
 // --- activity + export
 r = await call("GET", "/api/me/activity");
 check("activity derived from real events", r.status === 200 && r.data.some((a) => a.title === "Moved to Interview") && r.data.some((a) => a.title === "Resume uploaded"));
 r = await call("GET", "/api/me/export");
 const exported = r.data;
-check("data export", r.status === 200 && exported.account.email === email && exported.applications.length === 1 && Array.isArray(exported.notifications) && exported.answers?.standard.some((s) => s.answer === "30 days"));
+check("data export", r.status === 200 && exported.account.email === email && exported.applications.length === 1 && Array.isArray(exported.notifications) && exported.answers?.standard.some((s) => s.answer === "15 days") && Array.isArray(exported.agentRuns));
 
 // --- remove resume / application
 r = await call("DELETE", "/api/me/resume");
