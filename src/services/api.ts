@@ -77,7 +77,16 @@ export interface ApplicationPack {
 /* ---- application agent ---- */
 
 export type AgentStepKind = "think" | "act" | "observe" | "ask" | "draft" | "approval" | "done" | "error";
-export type AgentRunStatus = "running" | "needs_input" | "awaiting_approval" | "handoff" | "done" | "cancelled" | "failed";
+export type AgentRunStatus =
+  | "running"
+  | "needs_input"
+  | "awaiting_approval"
+  | "browser"
+  | "awaiting_submit"
+  | "handoff"
+  | "done"
+  | "cancelled"
+  | "failed";
 
 export interface EmailDraft {
   to: string;
@@ -96,6 +105,11 @@ export interface PageDraft {
   fields: { label: string; value: string }[];
 }
 
+/** A step with a screenshot taken by MATRIX's cloud browser. */
+export interface StepShot {
+  shot: true;
+}
+
 export interface AskData {
   key: string;
   label: string;
@@ -107,7 +121,7 @@ export interface AgentStep {
   kind: AgentStepKind;
   title: string;
   detail?: string;
-  data?: EmailDraft | PageDraft | AskData;
+  data?: EmailDraft | PageDraft | AskData | StepShot;
   at: string;
 }
 
@@ -121,9 +135,11 @@ export interface AgentRun {
   createdAt: string;
   updatedAt: string;
   steps: AgentStep[];
+  /** MATRIX's cloud browser can fill this form. */
+  cloudBrowser: boolean;
 }
 
-export const AGENT_ACTIVE: AgentRunStatus[] = ["running", "needs_input", "awaiting_approval", "handoff"];
+export const AGENT_ACTIVE: AgentRunStatus[] = ["running", "needs_input", "awaiting_approval", "browser", "awaiting_submit", "handoff"];
 
 export interface ExtensionStatus {
   connected: boolean;
@@ -249,6 +265,10 @@ export const api = {
   approveAgent: (id: string, draft?: { subject: string; body: string }) => http<AgentRun>("POST", `/me/agent/runs/${id}/approve`, draft ?? {}),
   confirmAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/confirm`),
   cancelAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/cancel`),
+  browserFillAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/browser`),
+  browserSubmitAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/submit`),
+  browserSelfAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/self`),
+  agentShotUrl: (id: string, seq: number) => `${API_BASE_URL}/api/me/agent/runs/${id}/shots/${seq}`,
 
   getAnswers: () => http<AnswerBank>("GET", "/me/answers"),
   setAnswer: (key: string, answer: string) => http<AnswerBank>("PUT", `/me/answers/${encodeURIComponent(key)}`, { answer }),

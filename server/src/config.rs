@@ -59,6 +59,9 @@ pub struct Config {
     pub anthropic_base_url: String,
     /// ANTHROPIC_MODEL, default claude-opus-5-5.
     pub anthropic_model: String,
+    /// Shared secret of the cloud browser worker (Phase G), WORKER_TOKEN,
+    /// at least 32 characters. Unset: the worker API is off.
+    pub worker_token: Option<Secret>,
 }
 
 impl Config {
@@ -130,6 +133,11 @@ impl Config {
                 .map(|v| v.trim().to_string())
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| "claude-opus-5-5".to_string()),
+            worker_token: std::env::var("WORKER_TOKEN")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| v.len() >= 32)
+                .map(Secret),
             telegram_api_base: std::env::var("TELEGRAM_API_BASE")
                 .ok()
                 .map(|v| v.trim().trim_end_matches('/').to_string())

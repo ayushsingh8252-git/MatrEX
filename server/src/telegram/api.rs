@@ -172,9 +172,35 @@ impl Bot {
                 "document",
                 reqwest::multipart::Part::bytes(bytes).file_name(file_name.to_string()),
             );
+        self.upload("sendDocument", form).await
+    }
+
+    /// Sends a JPEG picture with an HTML caption and optional inline buttons.
+    pub async fn send_photo(
+        &self,
+        chat_id: i64,
+        bytes: Vec<u8>,
+        caption: &str,
+        keyboard: Option<Value>,
+    ) -> Result<Message, TgError> {
+        let mut form = reqwest::multipart::Form::new()
+            .text("chat_id", chat_id.to_string())
+            .text("caption", caption.to_string())
+            .text("parse_mode", "HTML")
+            .part(
+                "photo",
+                reqwest::multipart::Part::bytes(bytes).file_name("page.jpg").mime_str("image/jpeg").expect("valid mime"),
+            );
+        if let Some(k) = keyboard {
+            form = form.text("reply_markup", json!({ "inline_keyboard": k }).to_string());
+        }
+        self.upload("sendPhoto", form).await
+    }
+
+    async fn upload(&self, method: &str, form: reqwest::multipart::Form) -> Result<Message, TgError> {
         let res = self
             .http
-            .post(format!("{}sendDocument", self.base))
+            .post(format!("{}{method}", self.base))
             .timeout(Duration::from_secs(60))
             .multipart(form)
             .send()

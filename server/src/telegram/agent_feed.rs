@@ -46,13 +46,15 @@ fn truncate(s: &str, max: usize) -> String {
 }
 
 /// The chat message for a step, or None for steps the chat skips.
-/// `draft` is the run's current draft; `edit_url` opens the run on the web.
+/// `draft` is the run's current draft; `edit_url` opens the run on the web;
+/// `cloud` is whether MATRIX's browser can fill this form (Phase G).
 pub fn step_message(
     run_id: Uuid,
     channel: &str,
     step: &FeedStep,
     draft: Option<&Value>,
     edit_url: Option<&str>,
+    cloud: bool,
 ) -> Option<(String, Option<Value>)> {
     let stop = || json!([button("Stop", format!("ag:stop:{run_id}"))]);
     let detail = step.detail.as_deref().map(escape).unwrap_or_default();
@@ -117,6 +119,26 @@ pub fn step_message(
                 ))
             }
         }
+        ("approval", "Check the filled form") => Some((
+            format!("🖼 <b>Check the filled form</b> (screenshot above)\n{detail}"),
+            Some(json!([
+                [button("✅ Submit it", format!("ag:sub:{run_id}"))],
+                [button("✋ I'll do it myself", format!("ag:self:{run_id}"))],
+                stop()
+            ])),
+        )),
+        ("approval", "Check the form and press Submit") => Some((
+            "🧩 The extension filled the form. Check every field on the page and submit it there.".to_string(),
+            Some(json!([[button("✅ I've submitted it", format!("ag:sent:{run_id}"))], stop()])),
+        )),
+        ("approval", _) if channel == "page" && cloud => Some((
+            "Nothing has been sent. <b>Fill it for me</b>: MATRIX's browser fills the company's form and sends you a screenshot to approve before submitting. Or fill it yourself.".to_string(),
+            Some(json!([
+                [button("🤖 Fill it for me", format!("ag:fill:{run_id}"))],
+                [button("I'll fill it myself", format!("ag:ok:{run_id}"))],
+                stop()
+            ])),
+        )),
         ("approval", _) => {
             let mut rows = vec![json!([button("✅ Approve", format!("ag:ok:{run_id}"))])];
             if let Some(url) = edit_url {
@@ -128,7 +150,25 @@ pub fn step_message(
                 Some(Value::Array(rows)),
             ))
         }
-        ("act", t) if t.starts_with("You approved") => {
+        ("act", "You approved the answers for MATRIX's browser") => Some((
+            "🤖 <b>On it.</b> I'm opening the company's apply page in a cloud browser. Nothing is submitted until you approve.".to_string(),
+            Some(json!([stop()])),
+        )),
+        ("act", "You approved the filled form") => Some(("🚀 Submitting the form…".to_string(), None)),
+        ("observe", t) if t.contains("browser") || t.contains("confirm") => {
+            Some((format!("⚠️ <b>{}</b>\n{detail}", escape(t)), None))
+        }
+        ("act", "Over to you") => {
+            let url = draft.and_then(|d| d["applyUrl"].as_str()).unwrap_or_default();
+            let mut rows = Vec::new();
+            if !url.is_empty() {
+                rows.push(json!([url_button("Open apply page", url)]));
+            }
+            rows.push(json!([button("✅ I've submitted it", format!("ag:sent:{run_id}"))]));
+            rows.push(stop());
+            Some((format!("📝 <b>Over to you</b>\n{detail}"), Some(Value::Array(rows))))
+        }
+        ("act", "You approved the email" | "You approved the answers") => {
             let d = draft?;
             if channel == "email" {
                 let gmail = format!(
@@ -201,8 +241,32 @@ async fn feed_once(state: &AppState, bot: &Bot) -> anyhow::Result<()> {
             continue;
         }
         let step = FeedStep { kind, title, detail, data };
+        // The browser's key screenshots (the filled form, the page after
+        // Submit) go to the chat as photos; the rest stay on the web screen.
+        let shot = step.data.as_ref().is_some_and(|d| d["shot"] == true);
+        if shot && step.kind == "observe" {
+            let path = agent::shot_path(state, run_id, seq);
+            if let Ok(bytes) = tokio::fs::read(&path).await {
+                let caption = format!(
+                    "<b>{}</b>{}",
+                    escape(&step.title),
+                    step.detail.as_deref().map(|d| format!("\n{}", escape(&truncate(d, 800)))).unwrap_or_default()
+                );
+                match bot.send_photo(chat_id, bytes, &caption, None).await {
+                    Ok(_) | Err(TgError::Blocked) => {}
+                    Err(TgError::RetryAfter(_)) => return Ok(()),
+                    Err(e) => {
+                        tracing::warn!("telegram: screenshot not sent: {e}");
+                        stalled = Some(run_id);
+                        continue;
+                    }
+                }
+            }
+        }
         let edit_url = super::public_url(state, &format!("/agent/{run_id}"));
-        if let Some((html, keyboard)) = step_message(run_id, &channel, &step, draft.as_ref(), edit_url.as_deref()) {
+        let cloud = state.cloud_browser() && agent::cloud_eligible(draft.as_ref());
+        let message = if shot { None } else { step_message(run_id, &channel, &step, draft.as_ref(), edit_url.as_deref(), cloud) };
+        if let Some((html, keyboard)) = message {
             match bot.send_message(chat_id, &html, keyboard).await {
                 Ok(_) | Err(TgError::Blocked) => {}
                 Err(TgError::RetryAfter(_)) => return Ok(()),
@@ -212,7 +276,7 @@ async fn feed_once(state: &AppState, bot: &Bot) -> anyhow::Result<()> {
                     continue;
                 }
             }
-            if step.kind == "act" && step.title.starts_with("You approved") {
+            if step.kind == "act" && matches!(step.title.as_str(), "You approved the email" | "You approved the answers" | "Over to you") {
                 send_resume(state, bot, chat_id, user_id).await;
             }
         }
@@ -287,6 +351,9 @@ pub async fn on_callback(state: &AppState, bot: &Bot, query: &CallbackQuery, use
             "stop" => agent::cancel_run(state, user_id, id).await.map(|_| ("Stopped. Nothing was sent.", "Stopped")),
             "sent" => agent::confirm_run(state, user_id, id).await.map(|_| ("Recorded as sent.", "✅ Sent")),
             "cont" => agent::answer_run(state, user_id, id, "resume", "").await.map(|_| ("Continuing.", "✅ Resume received")),
+            "fill" => agent::browser_fill_run(state, user_id, id).await.map(|_| ("Filling the form…", "🤖 MATRIX is filling it")),
+            "sub" => agent::browser_submit_run(state, user_id, id).await.map(|_| ("Submitting…", "✅ Submit approved")),
+            "self" => agent::browser_self_run(state, user_id, id).await.map(|_| ("Over to you.", "✋ You'll finish it")),
             _ => Err(AppError::BadRequest("Unknown action.".into())),
         };
         match result {
@@ -387,23 +454,45 @@ mod tests {
     }
 
     #[test]
+    fn cloud_browser_buttons() {
+        let id = Uuid::nil();
+        let draft = json!({"applyUrl":"https://acme.keka.com/careers/1","ats":"Keka","fields":[]});
+        let waiting = step("approval", "Waiting for your approval", None, None);
+        let (_, kb) = step_message(id, "page", &waiting, Some(&draft), None, true).unwrap();
+        let kb = kb.unwrap().to_string();
+        assert!(kb.contains("ag:fill:") && kb.contains("ag:ok:"));
+        let (_, kb) = step_message(id, "page", &waiting, Some(&draft), None, false).unwrap();
+        assert!(!kb.unwrap().to_string().contains("ag:fill:"));
+        let (_, kb) = step_message(id, "page", &step("approval", "Check the filled form", Some("Nothing has been submitted."), Some(json!({"gate":"submit"}))), Some(&draft), None, true).unwrap();
+        let kb = kb.unwrap().to_string();
+        assert!(kb.contains("ag:sub:") && kb.contains("ag:self:"));
+        let (_, kb) = step_message(id, "page", &step("approval", "Check the form and press Submit", None, None), Some(&draft), None, true).unwrap();
+        assert!(kb.unwrap().to_string().contains("ag:sent:"));
+        let (html, kb) = step_message(id, "page", &step("act", "Over to you", Some("Nothing was submitted."), None), Some(&draft), None, true).unwrap();
+        assert!(html.contains("Nothing was submitted") && kb.unwrap().to_string().contains("acme.keka.com"));
+        // the browser's own approvals don't look like the email/answers hand-off
+        let (html, _) = step_message(id, "page", &step("act", "You approved the filled form", None, None), Some(&draft), None, true).unwrap();
+        assert!(html.contains("Submitting"));
+    }
+
+    #[test]
     fn asks_and_escapes() {
         let id = Uuid::nil();
-        let (html, kb) = step_message(id, "email", &step("ask", "I need your <notice> period", Some("e.g. 30 days"), Some(json!({"key":"notice_period","input":"text"}))), None, None).unwrap();
+        let (html, kb) = step_message(id, "email", &step("ask", "I need your <notice> period", Some("e.g. 30 days"), Some(json!({"key":"notice_period","input":"text"}))), None, None, false).unwrap();
         assert!(html.contains("&lt;notice&gt;") && html.contains("Reply with your answer"));
         assert!(kb.unwrap().to_string().contains(&format!("ag:stop:{id}")));
-        let (html, kb) = step_message(id, "email", &step("ask", "I need your resume", None, Some(json!({"key":"resume","input":"resume"}))), None, None).unwrap();
+        let (html, kb) = step_message(id, "email", &step("ask", "I need your resume", None, Some(json!({"key":"resume","input":"resume"}))), None, None, false).unwrap();
         assert!(html.contains("PDF or Word") && kb.unwrap().to_string().contains("ag:cont:"));
     }
 
     #[test]
     fn approval_and_handoff_buttons() {
         let id = Uuid::nil();
-        let (_, kb) = step_message(id, "email", &step("approval", "Waiting", None, None), None, Some("https://matrix.example/agent/x")).unwrap();
+        let (_, kb) = step_message(id, "email", &step("approval", "Waiting", None, None), None, Some("https://matrix.example/agent/x"), false).unwrap();
         let kb = kb.unwrap().to_string();
         assert!(kb.contains("ag:ok:") && kb.contains("Edit in MATRIX"));
         let draft = json!({"to":"careers@acme.in","subject":"Application for Dev - A&B","body":"Hi"});
-        let (html, kb) = step_message(id, "email", &step("act", "You approved the email", None, None), Some(&draft), None).unwrap();
+        let (html, kb) = step_message(id, "email", &step("act", "You approved the email", None, None), Some(&draft), None, false).unwrap();
         let kb = kb.unwrap().to_string();
         assert!(html.contains("careers@acme.in") && kb.contains("ag:sent:"));
         assert!(kb.contains("su=Application+for+Dev+-+A%26B"), "{kb}");
@@ -419,7 +508,7 @@ mod tests {
 
     #[test]
     fn skips_internal_steps() {
-        assert!(step_message(Uuid::nil(), "email", &step("act", "Checking your application package", None, None), None, None).is_none());
-        assert!(step_message(Uuid::nil(), "email", &step("observe", "Your package is complete", None, None), None, None).is_none());
+        assert!(step_message(Uuid::nil(), "email", &step("act", "Checking your application package", None, None), None, None, false).is_none());
+        assert!(step_message(Uuid::nil(), "email", &step("observe", "Your package is complete", None, None), None, None, false).is_none());
     }
 }

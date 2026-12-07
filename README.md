@@ -52,6 +52,8 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `TELEGRAM_BOT_USERNAME` | API | unset. The bot's username, without `@`. Required with the token |
 | `ANTHROPIC_API_KEY` | API | unset. Turns on AI-drafted application emails (Claude API); without it the agent uses its template. Put it in `.env` |
 | `ANTHROPIC_MODEL` | API | `claude-opus-5-5` |
+| `WORKER_TOKEN` | API, worker | unset. Shared secret (32+ characters) of the cloud browser worker; turns on "Fill it for me" |
+| `WORKER_ALLOW_HOSTS` | worker | unset. Tests only: private hosts the browser may open, comma-separated |
 | `APP_URL` | API | `CORS_ORIGIN`. Public frontend address, used in links the bot sends. "View in MATRIX" buttons appear only when it isn't localhost |
 | `VITE_API_PROXY` | Vite | `http://localhost:8080` |
 | `VITE_API_BASE_URL` | frontend | empty (same origin). Set it only when the API is on another origin |
@@ -75,6 +77,8 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `GET/PUT /me/settings`, `GET /me/activity` | preferences, activity derived from real events |
 | `GET/PUT/DELETE /me/telegram`, `POST /me/telegram/link` | Telegram status, pause/resume alerts, disconnect; one-time connect link (valid 15 min) |
 | `GET/DELETE /me/extension`, `POST /me/extension/token` | browser extension status, disconnect; a new connection code (shown once, replaces the old) |
+| `POST /me/agent/runs/{id}/browser`, `/submit`, `/self`; `GET /me/agent/runs/{id}/shots/{seq}` | cloud browser: fill the form, submit the approved filled form, finish it yourself; step screenshots |
+| `POST /worker/claim`, `/worker/runs/{id}/step`, `/submitting`, `/result` | for the cloud browser worker only (`WORKER_TOKEN`) |
 | `GET /ext/me`, `/ext/runs?url=`, `/ext/runs/{id}/fill`, `/ext/resume`; `POST /ext/runs/{id}/map`, `/report`, `/confirm` | for the browser extension only (`Authorization: Bearer mxe_…`); acts only on runs the candidate approved |
 | `GET /me/export`, `DELETE /me` | download all my data; delete the account (password required) |
 
@@ -107,6 +111,18 @@ On a company's apply page, click the extension and **Fill this form**. The exten
 - never presses Submit.
 
 If AI drafts are on, the labels no rule recognised are sent to Claude, which only picks which saved answer each label means. The values always come from your answers, and "expected salary" labels are never sent. Every field the extension fills appears on the live agent screen. You check the page, submit it yourself, and click **I've submitted it**. The extension reads only the open tab, and only when you click it (`activeTab`). Its only other access is to your MATRIX address, which it asks for when you connect.
+
+### Cloud browser (one tap)
+
+`worker/` is a headless Chromium (Playwright) that applies on company forms for the candidate:
+1. **Fill it for me**, on the agent screen or in Telegram, hands the approved answers to the worker.
+2. The worker opens the apply page, clicks **Apply** if the form is behind it, and fills the form with the same filler as the extension. It sends a screenshot after every action to the live screen. The filled form and the page after submitting also go to Telegram as photos.
+3. It stops at the filled form. Nothing is submitted until the candidate taps **Submit it**.
+4. The worker then fills the form again, checks that the same fields were filled as in the approved screenshot, and presses Submit once. It reports what the page said.
+
+The worker hands back to the candidate, with nothing submitted, on a captcha, a sign-in page, a required question MATRIX has no answer for, or a form that changed. It never opens private or internal addresses, and it runs on its own Docker network with no route to the database.
+
+Run it with `WORKER_TOKEN` (32+ characters) in `.env` and `docker compose --profile worker up --build -d`. "Fill it for me" appears once the worker is polling. Test: `scripts/browser-e2e.mjs` runs a fixture careers site and a mock Bot API (the command is in the file's header).
 
 Testing: `node scripts/extension-e2e.mjs` runs the filler against fixture forms in jsdom and the extension's flow against the API.
 

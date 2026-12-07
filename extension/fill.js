@@ -16,6 +16,7 @@
  *   filled: [{ label, key, how: "rule" | "ai" }],
  *   unmatched: [label],   // empty fields no rule matched (worth asking about)
  *   left: [label],        // fields still empty after filling
+ *   requiredLeft: [label], // of those, the ones the form marks required
  *   resume: boolean,      // whether the resume was attached
  * }
  */
@@ -182,6 +183,12 @@ export function matrixFill(input) {
   const filled = [];
   const unmatched = [];
   const left = [];
+  const requiredLeft = []; // left empty although the form requires them
+  const isRequired = (el) => el.required || el.getAttribute("aria-required") === "true";
+  const leave = (label, el) => {
+    left.push(label);
+    if (el && isRequired(el)) requiredLeft.push(label);
+  };
   const TEXTY = /^(text|email|tel|url|number|search|)$/;
   const controls = [...doc.querySelectorAll("input, textarea, select")].filter(
     (el) => visible(el) && (el.tagName !== "INPUT" || TEXTY.test(el.type) || el.type === "radio" || el.type === "file"),
@@ -229,7 +236,7 @@ export function matrixFill(input) {
       filled.push({ label, key, how });
     } else {
       if (!key) unmatched.push(label);
-      left.push(label);
+      leave(label, radios.find(isRequired));
     }
   }
 
@@ -237,10 +244,13 @@ export function matrixFill(input) {
   for (const el of controls.filter((c) => c.type !== "radio")) {
     const label = labelOf(el);
     if (el.type === "file") {
-      if (!input.resume || resumeAttached || (el.files && el.files.length)) continue;
+      if (el.files && el.files.length) continue;
       const files = controls.filter((c) => c.type === "file");
       const isResume = /resume|cv|curriculum/i.test(label + " " + (el.name || "") + " " + (el.id || "")) || files.length === 1;
-      if (!isResume) continue;
+      if (!input.resume || resumeAttached || !isResume) {
+        if (isRequired(el)) leave(label || "File upload", el);
+        continue;
+      }
       try {
         const bytes = Uint8Array.from(atob(input.resume.base64), (c) => c.charCodeAt(0));
         const file = new File([bytes], input.resume.name, { type: input.resume.type || "application/pdf" });
@@ -251,7 +261,7 @@ export function matrixFill(input) {
         el.dispatchEvent(new Event("change", { bubbles: true }));
         resumeAttached = true;
       } catch {
-        left.push(label || "Resume");
+        leave(label || "Resume", el);
       }
       continue;
     }
@@ -263,8 +273,9 @@ export function matrixFill(input) {
     } else {
       // Fields like "Expected CTC" are the candidate's call, never matched.
       if (!key && label && !NEVER.test(norm(label)) && !OWN_CALL.test(norm(label))) unmatched.push(label);
-      if (label) left.push(label);
+      if (label) leave(label, el);
     }
   }
-  return { filled, unmatched: [...new Set(unmatched)].slice(0, 30), left: [...new Set(left)].slice(0, 30), resume: resumeAttached };
+  const uniq = (a) => [...new Set(a)].slice(0, 30);
+  return { filled, unmatched: uniq(unmatched), left: uniq(left), requiredLeft: uniq(requiredLeft), resume: resumeAttached };
 }

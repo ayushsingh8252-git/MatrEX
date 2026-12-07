@@ -48,7 +48,8 @@ status updates after submission.
 
 ### R4. Honesty and safety
 - Nothing reaches an employer without the candidate's approval for that
-  specific application.
+  specific application. When MATRIX's browser submits a form, the candidate
+  has approved a screenshot of that filled form first, and it submits once.
 - The agent never invents experience, skills or answers. Facts come only from
   the profile, resume and answer bank; anything else is asked.
 - The landing page claims only what is built.
@@ -64,11 +65,12 @@ status updates after submission.
 | D ✅ | Telegram apply loop on the same runs | Same run, followed from Telegram |
 | E ✅ | AI-drafted emails (Claude API), checked against the profile; template fallback | Drafts streaming in as they are written |
 | F ✅ | Browser extension fills forms (Keka-style and generic labels, Claude for unknown labels) | Each field filled, reported by the extension |
-| G | Cloud browser worker: one tap from Telegram or web | Live page screenshots after every action |
+| G ✅ | Cloud browser worker: one tap from Telegram or web; submits only after the filled form is approved | Live page screenshots after every action |
 | H | Limits, audit, metrics, DPDP review | – |
 
 Each phase ends with: smoke test passing against a real database
 (`scripts/api-smoke.mjs`; `scripts/telegram-e2e.mjs` for the bot, against a
 mock Bot API; `scripts/llm-e2e.mjs` for AI drafts, against a mock Claude API;
-`scripts/extension-e2e.mjs` for the extension), typecheck and Rust tests passing, then a push to
+`scripts/extension-e2e.mjs` for the extension; `scripts/browser-e2e.mjs` for
+the cloud browser, against a fixture careers site), typecheck and Rust tests passing, then a push to
 `main`.

@@ -1,0 +1,13 @@
+{
+  "name": "matrix-browser-worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "MATRIX cloud browser: fills company application forms, submits only after the candidate approves",
+  "scripts": {
+    "start": "node main.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.65.2"
+  }
+}

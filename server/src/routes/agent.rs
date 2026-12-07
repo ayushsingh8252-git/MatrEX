@@ -32,7 +32,7 @@ use crate::{
 const PACE: Duration = Duration::from_millis(600);
 /// Runs a candidate may start per day.
 const DAILY_RUNS: i64 = 20;
-const ACTIVE: &str = "('running', 'needs_input', 'awaiting_approval', 'handoff')";
+const ACTIVE: &str = "('running', 'needs_input', 'awaiting_approval', 'browser', 'awaiting_submit', 'handoff')";
 
 /* ---------------------------------------------------------------- models */
 
@@ -62,6 +62,8 @@ pub struct Run {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub steps: Vec<Step>,
+    /// MATRIX's cloud browser can fill this form (Phase G).
+    pub cloud_browser: bool,
 }
 
 type RunRow = (Uuid, Uuid, String, String, String, Option<Value>, DateTime<Utc>, DateTime<Utc>);
@@ -79,6 +81,7 @@ pub async fn load_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResul
     let (id, application_id, job_id, channel, status, draft, created_at, updated_at) =
         row.ok_or_else(|| AppError::NotFound("Agent run not found".into()))?;
     Ok(Run {
+        cloud_browser: channel == "page" && state.cloud_browser() && cloud_eligible(draft.as_ref()),
         steps: steps_after(&state.db, id, 0).await?,
         id,
         application_id,
@@ -125,6 +128,7 @@ async fn steps_after(db: &sqlx::PgPool, run_id: Uuid, seq: i32) -> ApiResult<Vec
         .collect())
 }
 
+/// Adds a step to a run and returns its number.
 pub(crate) async fn add_step(
     db: &sqlx::PgPool,
     run_id: Uuid,
@@ -132,27 +136,34 @@ pub(crate) async fn add_step(
     title: &str,
     detail: Option<&str>,
     data: Option<Value>,
-) -> ApiResult<()> {
-    sqlx::query(
+) -> ApiResult<i32> {
+    let seq: i32 = sqlx::query_scalar(
         "INSERT INTO agent_steps (run_id, seq, kind, title, detail, data) \
-         SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4, $5 FROM agent_steps WHERE run_id = $1",
+         SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4, $5 FROM agent_steps WHERE run_id = $1 \
+         RETURNING seq",
     )
     .bind(run_id)
     .bind(kind)
     .bind(title)
     .bind(detail)
     .bind(data)
-    .execute(db)
+    .fetch_one(db)
     .await?;
     sqlx::query("UPDATE agent_runs SET updated_at = now() WHERE id = $1")
         .bind(run_id)
         .execute(db)
         .await?;
-    Ok(())
+    Ok(seq)
+}
+
+/// Login-walled portals the cloud browser doesn't try.
+pub(crate) fn cloud_eligible(draft: Option<&Value>) -> bool {
+    let ats = draft.and_then(|d| d["ats"].as_str()).unwrap_or_default();
+    !matches!(ats, "Workday" | "iCIMS")
 }
 
 /// Moves a run from one status to another; false if it was not in `from`.
-async fn transition(db: &sqlx::PgPool, run_id: Uuid, from: &str, to: &str) -> ApiResult<bool> {
+pub(crate) async fn transition(db: &sqlx::PgPool, run_id: Uuid, from: &str, to: &str) -> ApiResult<bool> {
     let terminal = matches!(to, "done" | "cancelled" | "failed");
     let res = sqlx::query(
         "UPDATE agent_runs SET status = $3, updated_at = now(), \
@@ -852,10 +863,96 @@ pub async fn confirm_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiRe
     load_run(state, user_id, run_id).await
 }
 
+/// "Fill it for me": the candidate approves the answers and hands the form
+/// to MATRIX's cloud browser. It fills the form and stops for a second
+/// approval before anything is submitted.
+pub async fn browser_fill_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    if run.channel != "page" || run.status != "awaiting_approval" {
+        return Err(AppError::Conflict("The agent isn't waiting for approval of form answers.".into()));
+    }
+    if !run.cloud_browser {
+        return Err(AppError::Conflict(
+            "MATRIX's browser isn't available right now. Use the extension or fill the form yourself.".into(),
+        ));
+    }
+    if !transition(&state.db, run_id, "awaiting_approval", "browser").await? {
+        return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
+    }
+    sqlx::query("UPDATE agent_runs SET browser_task = 'fill', browser_claimed_at = NULL, browser_attempts = 0 WHERE id = $1")
+        .bind(run_id)
+        .execute(&state.db)
+        .await?;
+    add_step(
+        &state.db,
+        run_id,
+        "act",
+        "You approved the answers for MATRIX's browser",
+        Some("I'll open the company's apply page in a cloud browser, fill the form and show you a screenshot. Nothing is submitted until you say so."),
+        None,
+    )
+    .await?;
+    load_run(state, user_id, run_id).await
+}
+
+/// "Submit it": the candidate approved the screenshot of the filled form.
+pub async fn browser_submit_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    if run.status != "awaiting_submit" {
+        return Err(AppError::Conflict("There's no filled form waiting for you.".into()));
+    }
+    if !transition(&state.db, run_id, "awaiting_submit", "browser").await? {
+        return Err(AppError::Conflict("There's no filled form waiting for you.".into()));
+    }
+    sqlx::query("UPDATE agent_runs SET browser_task = 'submit', browser_claimed_at = NULL, browser_attempts = 0 WHERE id = $1")
+        .bind(run_id)
+        .execute(&state.db)
+        .await?;
+    add_step(
+        &state.db,
+        run_id,
+        "act",
+        "You approved the filled form",
+        Some("I'll fill it again the same way, check it matches what you saw, and press the company's Submit button."),
+        None,
+    )
+    .await?;
+    load_run(state, user_id, run_id).await
+}
+
+/// "I'll do it myself" instead of letting the browser submit.
+pub async fn browser_self_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    if run.status != "awaiting_submit" || !transition(&state.db, run_id, "awaiting_submit", "handoff").await? {
+        return Err(AppError::Conflict("There's no filled form waiting for you.".into()));
+    }
+    add_over_to_you(&state.db, run_id, "Nothing was submitted. Open the apply page, fill it (the extension can do it) and submit it yourself.").await?;
+    load_run(state, user_id, run_id).await
+}
+
+/// The hand-off step after the cloud browser stops: the candidate finishes.
+pub(crate) async fn add_over_to_you(db: &sqlx::PgPool, run_id: Uuid, detail: &str) -> ApiResult<i32> {
+    add_step(db, run_id, "act", "Over to you", Some(detail), None).await
+}
+
 pub async fn cancel_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
     let run = load_run(state, user_id, run_id).await?;
     let mut cancelled = false;
-    for from in ["running", "needs_input", "awaiting_approval", "handoff"] {
+    if run.status == "browser" {
+        // Once the browser is pressing Submit, it can't be called back.
+        let stopped = sqlx::query(
+            "UPDATE agent_runs SET status = 'cancelled', updated_at = now(), finished_at = now()              WHERE id = $1 AND status = 'browser' AND browser_task <> 'submitting'",
+        )
+        .bind(run_id)
+        .execute(&state.db)
+        .await?;
+        if stopped.rows_affected() == 0 {
+            return Err(AppError::Conflict("MATRIX's browser is pressing Submit right now, so this can't be stopped.".into()));
+        }
+        add_step(&state.db, run_id, "done", "You cancelled this run", Some("Nothing was submitted."), None).await?;
+        return load_run(state, user_id, run_id).await;
+    }
+    for from in ["running", "needs_input", "awaiting_approval", "awaiting_submit", "handoff"] {
         if run.status == from && transition(&state.db, run_id, from, "cancelled").await? {
             cancelled = true;
             break;
@@ -1024,6 +1121,70 @@ pub async fn cancel(
     Path(run_id): Path<Uuid>,
 ) -> ApiResult<Json<Run>> {
     Ok(Json(cancel_run(&state, user.id, run_id).await?))
+}
+
+pub async fn browser_fill(State(state): State<AppState>, user: AuthUser, Path(run_id): Path<Uuid>) -> ApiResult<Json<Run>> {
+    Ok(Json(browser_fill_run(&state, user.id, run_id).await?))
+}
+
+pub async fn browser_submit(State(state): State<AppState>, user: AuthUser, Path(run_id): Path<Uuid>) -> ApiResult<Json<Run>> {
+    Ok(Json(browser_submit_run(&state, user.id, run_id).await?))
+}
+
+pub async fn browser_self(State(state): State<AppState>, user: AuthUser, Path(run_id): Path<Uuid>) -> ApiResult<Json<Run>> {
+    Ok(Json(browser_self_run(&state, user.id, run_id).await?))
+}
+
+/// Removes the cloud browser's screenshots of a candidate's runs (before the
+/// account is deleted; the runs themselves go with it).
+pub async fn delete_shots_for(state: &AppState, user_id: Uuid) -> ApiResult<()> {
+    let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM agent_runs WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_all(&state.db)
+        .await?;
+    for id in ids {
+        let dir = state.config.upload_dir.join("shots").join(id.to_string());
+        if let Err(e) = tokio::fs::remove_dir_all(&dir).await {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!("could not remove screenshots of run {id}: {e}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Where the cloud browser's screenshot for a step is stored.
+pub(crate) fn shot_path(state: &AppState, run_id: Uuid, seq: i32) -> std::path::PathBuf {
+    state.config.upload_dir.join("shots").join(run_id.to_string()).join(format!("{seq}.jpg"))
+}
+
+/// A screenshot the cloud browser took, for the candidate's own run.
+pub async fn shot(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((run_id, seq)): Path<(Uuid, i32)>,
+) -> ApiResult<axum::response::Response> {
+    use axum::{http::header, response::IntoResponse};
+    let owned: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM agent_runs WHERE id = $1 AND user_id = $2)")
+        .bind(run_id)
+        .bind(user.id)
+        .fetch_one(&state.db)
+        .await?;
+    if !owned {
+        return Err(AppError::NotFound("Screenshot not found".into()));
+    }
+    let bytes = tokio::fs::read(shot_path(&state, run_id, seq))
+        .await
+        .map_err(|_| AppError::NotFound("Screenshot not found".into()))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 /// Stores an answer where it belongs (answer bank or profile); returns its label.

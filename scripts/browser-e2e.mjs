@@ -1,0 +1,337 @@
+/**
+ * End-to-end test of the cloud browser worker (Phase G), on a fixture
+ * careers site (port 8097) and a mock Telegram Bot API (port 8099).
+ *
+ *   WORKER_TOKEN=e2e-worker-token-0123456789abcdefghij WORKER_ALLOW_HOSTS=host.docker.internal \
+ *   TELEGRAM_BOT_TOKEN=123456:e2e-test-token-not-a-real-bot-token-000 TELEGRAM_BOT_USERNAME=matrix_test_bot \
+ *   TELEGRAM_API_BASE=http://host.docker.internal:8099 docker compose --profile worker up --build -d
+ *   node scripts/browser-e2e.mjs
+ *
+ * Checks that the browser fills the form and shows screenshots, never
+ * submits before the candidate approves the filled form, submits exactly
+ * once after, and hands over (with nothing submitted) on a captcha, an
+ * unknown required field, a form that changed, a cancel, or a private
+ * address. Then the same one-tap loop from Telegram.
+ */
+import http from "node:http";
+import { execFileSync } from "node:child_process";
+
+const BASE = (process.argv[2] ?? "http://localhost:8080").replace(/\/$/, "");
+const SITE = "http://host.docker.internal:8097";
+let passed = 0;
+const failures = [];
+const check = (name, cond, detail = "") => {
+  if (cond) passed++;
+  else failures.push(`${name}${detail ? ` — ${detail}` : ""}`);
+  console.log(`${cond ? "PASS" : "FAIL"}  ${name}${!cond && detail ? `  (${detail})` : ""}`);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ----------------------------------------- address guard (unit checks) */
+{
+  const { privateIp, makeGuard } = await import("../worker/guard.mjs");
+  check(
+    "private ranges recognised",
+    ["10.0.0.1", "127.0.0.1", "169.254.169.254", "172.20.0.5", "192.168.1.1", "100.64.0.1", "::1", "fd00::1", "::ffff:10.0.0.1"].every(privateIp) &&
+      !["8.8.8.8", "142.250.1.1", "2606:4700::1111"].some(privateIp),
+  );
+  const guard = makeGuard(["host.docker.internal"], async (h) => (h === "db" ? [{ address: "172.18.0.2" }] : [{ address: "93.184.216.34" }]));
+  check(
+    "guard: public and allowed hosts only, http(s) only",
+    (await guard("https://careers.example.com/apply")) &&
+      (await guard("http://host.docker.internal:8097/x")) &&
+      !(await guard("http://db:5432/")) &&
+      !(await guard("http://169.254.169.254/latest")) &&
+      !(await guard("file:///etc/passwd")) &&
+      !(await guard("ftp://example.com/")),
+  );
+}
+
+/* ------------------------------------------------- fixture careers site */
+const submissions = {}; // path -> [fields]
+const gets = {};
+const form = (n, { captcha = false, extra = false, phone = true } = {}) => `<!doctype html><html><head><title>Apply · E2E Forms</title></head><body>
+<h1>Apply for Frontend Developer</h1>
+<form method="post" action="/apply/${n}" enctype="multipart/form-data">
+  <div class="field"><label for="name">Full name *</label><input id="name" name="name" required></div>
+  <div class="field"><label for="email">Email *</label><input id="email" name="email" type="email" required></div>
+  ${phone ? `<div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel"></div>` : ""}
+  <div class="field"><label for="notice">Notice period</label>
+    <select id="notice" name="notice"><option value="">Select</option><option value="0">Immediate</option><option value="30">30 days</option><option value="60">60 days</option></select></div>
+  <div class="field"><label for="ctc">Current CTC (LPA)</label><input id="ctc" name="ctc"></div>
+  ${extra ? `<div class="field"><label for="aadhaar">Aadhaar number *</label><input id="aadhaar" name="aadhaar" required></div>` : ""}
+  <div class="field"><label for="cv">Resume</label><input id="cv" name="cv" type="file" required></div>
+  <div class="field"><label for="note">Anything else?</label><textarea id="note" name="note"></textarea></div>
+  ${captcha ? `<div class="g-recaptcha" data-sitekey="test"></div>` : ""}
+  <button type="submit">Submit application</button>
+</form></body></html>`;
+function parseMultipart(body) {
+  const text = body.toString("latin1");
+  const out = {};
+  for (const m of text.matchAll(/name="([^"]+)"(?:; filename="([^"]*)")?\r\n(?:Content-Type: [^\r]+\r\n)?\r\n([\s\S]*?)\r\n--/g)) {
+    out[m[1]] = m[2] !== undefined ? `file:${m[2]}` : m[3];
+  }
+  return out;
+}
+const site = http.createServer((req, res) => {
+  let body = Buffer.alloc(0);
+  req.on("data", (c) => (body = Buffer.concat([body, c])));
+  req.on("end", () => {
+    const url = new URL(req.url, SITE);
+    const n = url.pathname.split("/").pop();
+    res.setHeader("content-type", "text/html; charset=utf-8");
+    if (req.method === "POST" && url.pathname.startsWith("/apply/")) {
+      (submissions[n] ??= []).push(parseMultipart(body));
+      return res.end(`<!doctype html><title>Thanks</title><h1>Thank you for applying!</h1><p>We have received your application.</p>`);
+    }
+    if (url.pathname.startsWith("/jobs/")) {
+      return res.end(`<!doctype html><title>Frontend Developer</title><h1>Frontend Developer</h1><p>Join us.</p><a href="/apply/${n}">Apply now</a>`);
+    }
+    if (url.pathname.startsWith("/apply/")) {
+      gets[n] = (gets[n] ?? 0) + 1;
+      return res.end(form(n, { captcha: n === "2", extra: n === "3", phone: !(n === "4" && gets[n] > 1) }));
+    }
+    res.statusCode = 404;
+    res.end("not found");
+  });
+});
+await new Promise((r) => site.listen(8097, "0.0.0.0", r));
+
+/* ------------------------------------------------------- mock Bot API */
+const CHAT = 980000 + Math.floor(Math.random() * 9999);
+const sent = [];
+const updates = [];
+let updateId = Math.floor(Date.now() / 1000); // the bot stores its offset: keep ids increasing across runs
+let messageId = 500;
+const tgMsg = (text) => ({ message_id: ++messageId, date: 0, chat: { id: CHAT, type: "private" }, text });
+const from = { id: CHAT, is_bot: false, first_name: "Asha", username: "asha" };
+const pushText = (text) => updates.push({ update_id: updateId++, message: { ...tgMsg(text), from } });
+const pushCallback = (data) => updates.push({ update_id: updateId++, callback_query: { id: `cq${updateId}`, from, message: tgMsg(""), data } });
+const bot = http.createServer((req, res) => {
+  let body = Buffer.alloc(0);
+  req.on("data", (c) => (body = Buffer.concat([body, c])));
+  req.on("end", () => {
+    const method = req.url.split("/").pop();
+    let payload = {};
+    if ((req.headers["content-type"] ?? "").includes("json") && body.length) payload = JSON.parse(body.toString());
+    if (method === "sendDocument" || method === "sendPhoto") {
+      const t = body.toString("latin1");
+      payload = {
+        chat_id: Number(/name="chat_id"\r\n\r\n(\d+)/.exec(t)?.[1]),
+        caption: /name="caption"\r\n\r\n([\s\S]*?)\r\n--/.exec(t)?.[1],
+        jpeg: t.includes("\xff\xd8\xff"),
+      };
+    }
+    const reply = (result) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ ok: true, result }));
+    };
+    if (method === "getUpdates") {
+      const ready = () => updates.filter((u) => u.update_id >= (payload.offset ?? 0));
+      if (ready().length) return reply(ready());
+      return setTimeout(() => reply(ready()), 500);
+    }
+    if (method === "getMe") return reply({ id: 1, is_bot: true, first_name: "MATRIX", username: "matrix_test_bot" });
+    sent.push({ method, ...payload });
+    if (["sendMessage", "sendDocument", "sendPhoto"].includes(method)) return reply(tgMsg(payload.text ?? ""));
+    return reply(true);
+  });
+});
+await new Promise((r) => bot.listen(8099, "0.0.0.0", r));
+
+/* ------------------------------------------------------------- helpers */
+let cookie = "";
+async function call(method, path, json) {
+  const headers = cookie ? { cookie } : {};
+  if (json !== undefined) headers["content-type"] = "application/json";
+  const res = await fetch(BASE + path, { method, headers, body: json === undefined ? undefined : JSON.stringify(json) });
+  const set = res.headers.get("set-cookie");
+  if (set) cookie = set.split(";")[0];
+  const type = res.headers.get("content-type") ?? "";
+  return { status: res.status, data: type.includes("json") ? await res.json() : null };
+}
+const psql = (sql) =>
+  execFileSync("docker", ["compose", "exec", "-T", "db", "psql", "-U", "matrix", "-tA", "-c", sql], { encoding: "utf8" }).trim();
+async function waitRun(id, statuses, ms = 90_000) {
+  const end = Date.now() + ms;
+  let run;
+  while (Date.now() < end) {
+    run = (await call("GET", `/api/me/agent/runs/${id}`)).data;
+    if (statuses.includes(run.status)) return run;
+    await sleep(500);
+  }
+  return run;
+}
+async function waitSent(name, pred, ms = 60_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const hit = sent.find(pred);
+    if (hit) return hit;
+    await sleep(250);
+  }
+  check(name, false, "timed out");
+}
+const toChat = (s) => s.chat_id === CHAT;
+const buttons = (s) => JSON.stringify(s?.reply_markup ?? "");
+const CO = `e2e-browser-${Date.now()}`;
+const job = (n, url) =>
+  psql(
+    `INSERT INTO jobs (id, company_id, title, category, job_type, work_mode, location, experience_min, experience_max, summary, source_url, posted_at, first_discovered_at, last_checked_at, status, verification) ` +
+      `VALUES ('${CO}-${n}', '${CO}', 'Frontend Developer ${n}', 'Engineering', 'Full-time', 'On-site', 'Vadodara', 0, 5, 'Build React apps.', '${url}', now(), now(), now(), 'open', 'live') RETURNING id`,
+  ).split("\n")[0];
+async function startRun(jobId) {
+  const app = (await call("POST", "/api/me/applications", { jobId })).data;
+  const r = await call("POST", `/api/me/applications/${app.id}/agent`);
+  const run = await waitRun(r.data.id, ["awaiting_approval", "needs_input", "failed"], 20_000);
+  return { app, run };
+}
+async function fillAndWait(runId) {
+  const r = await call("POST", `/api/me/agent/runs/${runId}/browser`);
+  if (r.status !== 200) return { status: r.status, run: r.data };
+  return { status: 200, run: await waitRun(runId, ["awaiting_submit", "handoff", "done", "cancelled"]) };
+}
+
+try {
+  psql(
+    `INSERT INTO companies (id, name, initials, tint, website, career_page_status, industry, presence, headquarters, description, verified_on, city) ` +
+      `VALUES ('${CO}', 'E2E Forms Ltd', 'EF', '#64748b', '${SITE}', 'not_verified', 'Software', 'Office', 'Vadodara', 'Test company for the browser worker.', current_date, 'Vadodara')`,
+  );
+  const ids = {
+    happy: job(1, `${SITE}/jobs/1`),
+    captcha: job(2, `${SITE}/apply/2`),
+    extra: job(3, `${SITE}/apply/3`),
+    changing: job(4, `${SITE}/apply/4`),
+    telegram: job(5, `${SITE}/jobs/5`),
+    cancel: job(6, `${SITE}/apply/6`),
+    metadata: job(7, "http://169.254.169.254/latest/meta-data/"),
+  };
+
+  const email = `browser-${Date.now()}@example.com`;
+  let r = await call("POST", "/api/auth/signup", { fullName: "Asha Patel", email, password: "correct horse battery" });
+  check("signup", r.status === 201);
+  r = await call("GET", "/api/me/profile");
+  await call("PUT", "/api/me/profile", { ...r.data, phone: "+91 98765 43210", currentLocation: "Vadodara", currentRole: "Developer", totalExperienceYears: 2, skills: ["React"] });
+  for (const [k, v] of [["notice_period", "30 days"], ["current_ctc_lpa", "6"], ["work_authorization", "Indian citizen"], ["willing_to_relocate", "Yes"]]) {
+    await call("PUT", `/api/me/answers/${k}`, { answer: v });
+  }
+  const fd = new FormData();
+  fd.append("file", new Blob(["%PDF-1.4\n%%EOF"], { type: "application/pdf" }), "Asha_CV.pdf");
+  await fetch(`${BASE}/api/me/resume`, { method: "POST", headers: { cookie }, body: fd });
+
+  /* 1. web: fill, screenshot, approve, submit once */
+  let { app, run } = await startRun(ids.happy);
+  check("page run waits for approval", run.channel === "page" && run.status === "awaiting_approval", `${run.channel} ${run.status}`);
+  for (let i = 0; i < 40 && !run.cloudBrowser; i++) {
+    await sleep(500);
+    run = (await call("GET", `/api/me/agent/runs/${run.id}`)).data;
+  }
+  check("cloud browser offered (worker is polling)", run.cloudBrowser === true);
+  const { run: filled } = await fillAndWait(run.id);
+  check("browser filled the form and waits", filled.status === "awaiting_submit", `${filled.status} ${filled.steps.at(-1)?.title}: ${filled.steps.at(-1)?.detail}`);
+  const titles = filled.steps.map((s) => s.title);
+  check("opened the job page, then clicked Apply", titles.includes("Opened host.docker.internal") && titles.includes("Clicked Apply"), titles.join(" | "));
+  check("each field reported", ["Filled Full name", "Filled Email", "Filled Notice period", "Filled Current CTC (LPA)"].every((t) => titles.includes(t)) && titles.includes("Attached your resume"), titles.join(" | "));
+  const shots = filled.steps.filter((s) => s.data?.shot);
+  check("screenshots after actions", shots.length >= 3, `${shots.length}`);
+  const img = await fetch(`${BASE}/api/me/agent/runs/${run.id}/shots/${shots.at(-1).seq}`, { headers: { cookie } });
+  const bytes = new Uint8Array(await img.arrayBuffer());
+  check("screenshot served as JPEG", img.status === 200 && img.headers.get("content-type") === "image/jpeg" && bytes[0] === 0xff && bytes[1] === 0xd8);
+  check("screenshot private to the candidate", (await fetch(`${BASE}/api/me/agent/runs/${run.id}/shots/${shots.at(-1).seq}`)).status === 401);
+  check("nothing submitted before approval", !submissions["1"]);
+  check("filled form waits for approval", filled.steps.at(-1).kind === "approval" && /Nothing has been submitted/.test(filled.steps.at(-1).detail));
+  r = await call("GET", "/api/me/applications");
+  check("application still Awaiting Approval", r.data.find((a) => a.id === app.id)?.status === "Awaiting Approval");
+
+  r = await call("POST", `/api/me/agent/runs/${run.id}/submit`);
+  check("approve submit", r.status === 200 && r.data.status === "browser");
+  run = await waitRun(run.id, ["done", "handoff", "cancelled"]);
+  check("submitted and done", run.status === "done", `${run.status} ${run.steps.at(-1)?.detail}`);
+  const got = submissions["1"] ?? [];
+  check("submitted exactly once", got.length === 1, `${got.length}`);
+  check(
+    "company received the approved answers and the resume",
+    got[0]?.name === "Asha Patel" && got[0]?.email === email && got[0]?.notice === "30" && got[0]?.ctc === "6" && got[0]?.cv === "file:Asha_CV.pdf" && got[0]?.note === "",
+    JSON.stringify(got[0]),
+  );
+  check("proof from the page", /Thank you for applying/.test(run.steps.find((s) => s.title === "Application sent")?.detail ?? ""));
+  check("screenshot of the page after Submit", run.steps.some((s) => s.title === "The page after Submit" && s.data?.shot));
+  r = await call("GET", "/api/me/applications");
+  check("application Submitted", r.data.find((a) => a.id === app.id)?.status === "Submitted");
+  r = await call("POST", `/api/me/agent/runs/${run.id}/submit`);
+  check("a finished run can't be submitted again", r.status === 409);
+
+  /* 2. captcha → hand-off, nothing submitted */
+  ({ run } = await startRun(ids.captcha));
+  ({ run } = await fillAndWait(run.id));
+  check("captcha → over to you", run.status === "handoff" && run.steps.some((s) => /captcha/.test(s.detail ?? "")), run.steps.at(-1)?.detail);
+  check("captcha form not submitted", !submissions["2"]);
+
+  /* 3. a required field MATRIX has no answer for */
+  ({ run } = await startRun(ids.extra));
+  ({ run } = await fillAndWait(run.id));
+  check("unknown required field → over to you", run.status === "handoff" && run.steps.some((s) => /Aadhaar/.test(s.detail ?? "")), run.steps.at(-2)?.detail);
+
+  /* 4. the form changed between approval and submit */
+  ({ run } = await startRun(ids.changing));
+  ({ run } = await fillAndWait(run.id));
+  check("changing form filled first", run.status === "awaiting_submit");
+  await call("POST", `/api/me/agent/runs/${run.id}/submit`);
+  run = await waitRun(run.id, ["done", "handoff"]);
+  check("changed form → not submitted", run.status === "handoff" && !submissions["4"] && run.steps.some((s) => /isn't the same/.test(s.detail ?? "")), run.steps.at(-2)?.detail);
+
+  /* 5. cancel at the filled form */
+  ({ run } = await startRun(ids.cancel));
+  ({ run } = await fillAndWait(run.id));
+  r = await call("POST", `/api/me/agent/runs/${run.id}/cancel`);
+  check("cancel at the filled form", r.data.status === "cancelled");
+  await sleep(3000);
+  check("cancelled form not submitted", !submissions["6"]);
+
+  /* 6. private addresses are never opened */
+  ({ run } = await startRun(ids.metadata));
+  ({ run } = await fillAndWait(run.id));
+  check("private address refused", run.status === "handoff" && run.steps.some((s) => /doesn't open this address/.test(s.detail ?? "")), run.steps.at(-2)?.detail);
+
+  /* 7. worker API needs its token */
+  check("worker API refuses without token", (await fetch(`${BASE}/api/worker/claim`, { method: "POST" })).status === 401);
+
+  /* 8. Telegram: one tap to fill, one tap to submit */
+  r = await call("POST", "/api/me/telegram/link");
+  pushText(`/start ${new URL(r.data.url).searchParams.get("start")}`);
+  await waitSent("bot linked", (s) => toChat(s) && s.method === "sendMessage");
+  const userId = psql(`SELECT id FROM users WHERE email = '${email}'`);
+  const nid = psql(
+    `INSERT INTO notifications (user_id, kind, job_id, title, body, score, telegram_sent_at) VALUES ('${userId}', 'job_match', '${ids.telegram}', 'Alert', 'Body', 80, now()) RETURNING id`,
+  ).split("\n")[0];
+  pushCallback(`apply:${nid}`);
+  const offer = await waitSent("Fill it for me offered", (s) => toChat(s) && buttons(s).includes("ag:fill:"));
+  const runId = /ag:fill:([0-9a-f-]{36})/.exec(buttons(offer))?.[1];
+  check("Telegram offers Fill it for me", !!runId);
+  pushCallback(`ag:fill:${runId}`);
+  const photo = await waitSent("filled form photo", (s) => toChat(s) && s.method === "sendPhoto" && /filled form/.test(s.caption ?? ""));
+  check("screenshot of the filled form sent as a photo", photo?.jpeg === true);
+  const gate = await waitSent("submit buttons", (s) => toChat(s) && buttons(s).includes("ag:sub:"));
+  check("Submit it / I'll do it myself buttons", buttons(gate).includes("ag:self:"));
+  check("nothing submitted from Telegram yet", !submissions["5"]);
+  pushCallback(`ag:sub:${runId}`);
+  await waitSent("done in Telegram", (s) => toChat(s) && /Recorded as sent/.test(s.text ?? ""), 90_000);
+  check("submitted once from Telegram", (submissions["5"] ?? []).length === 1);
+  check("photo of the page after Submit", sent.some((s) => toChat(s) && s.method === "sendPhoto" && /after Submit/.test(s.caption ?? "")));
+
+  await call("DELETE", "/api/me", { password: "correct horse battery" });
+} finally {
+  try {
+    psql(`DELETE FROM companies WHERE id = '${CO}'`);
+  } catch {}
+  site.close();
+  bot.close();
+}
+
+console.log(`\n${passed}/${passed + failures.length} passed`);
+if (failures.length) {
+  const transcript = sent.filter(toChat).map((m) => `  [${m.method}] ${(m.text ?? m.caption ?? "").slice(0, 100).replace(/\n/g, " ")}`);
+  console.log("\nChat transcript:\n" + transcript.join("\n"));
+  console.log("\nFailures:\n- " + failures.join("\n- "));
+  process.exit(1);
+}
+process.exit(0);

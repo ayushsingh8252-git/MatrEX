@@ -39,6 +39,17 @@ pub struct AppState {
     pub telegram: Option<Arc<telegram::api::Bot>>,
     /// The Claude API client for AI drafts, when ANTHROPIC_API_KEY is set.
     pub claude: Option<Arc<llm::Claude>>,
+    /// When the cloud browser worker last asked for work (unix seconds).
+    pub worker_seen: Arc<std::sync::atomic::AtomicI64>,
+}
+
+impl AppState {
+    /// The cloud browser worker is configured and has polled in the last
+    /// minute and a half, so a run handed to it will be picked up.
+    pub fn cloud_browser(&self) -> bool {
+        let seen = self.worker_seen.load(std::sync::atomic::Ordering::Relaxed);
+        self.config.worker_token.is_some() && chrono::Utc::now().timestamp() - seen < 90
+    }
 }
 
 #[tokio::main]
@@ -95,7 +106,11 @@ async fn main() -> anyhow::Result<()> {
         crawl_lock: Arc::new(tokio::sync::Mutex::new(())),
         telegram,
         claude,
+        worker_seen: Arc::new(std::sync::atomic::AtomicI64::new(0)),
     };
+    if state.config.worker_token.is_some() {
+        tracing::info!("cloud browser worker API on");
+    }
     crawler::spawn_scheduler(state.clone());
     telegram::spawn(state.clone());
     let app = routes::router(state)

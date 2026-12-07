@@ -40,6 +40,7 @@ import {
   type AskData,
   type EmailDraft,
   type PageDraft,
+  type StepShot,
 } from "@/services/api";
 
 const KIND: Record<AgentStepKind, { label: string; icon: typeof Bot; tone: string }> = {
@@ -57,6 +58,8 @@ const STATUS: Record<AgentRunStatus, string> = {
   running: "Working",
   needs_input: "Needs your answer",
   awaiting_approval: "Waiting for your approval",
+  browser: "MATRIX's browser is working",
+  awaiting_submit: "Check the filled form",
   handoff: "Ready for you to send",
   done: "Application sent",
   cancelled: "Cancelled",
@@ -65,6 +68,7 @@ const STATUS: Record<AgentRunStatus, string> = {
 
 const isEmail = (d: Run["draft"] | AgentStep["data"]): d is EmailDraft => !!d && "subject" in d;
 const isPage = (d: Run["draft"]): d is PageDraft => !!d && "fields" in d;
+const isShot = (d: AgentStep["data"]): d is StepShot => !!d && "shot" in d && d.shot === true;
 
 export default function AgentRunPage() {
   const { runId } = useParams();
@@ -100,6 +104,7 @@ export default function AgentRunPage() {
     }
   };
 
+  const working = run.status === "running" || run.status === "browser";
   const lastAsk = [...run.steps].reverse().find((s) => s.kind === "ask");
   const lastDraft = [...run.steps].reverse().find((s) => s.kind === "draft");
   // While Claude writes, the draft lives in the step (re-sent as it grows);
@@ -131,10 +136,10 @@ export default function AgentRunPage() {
             <span
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium",
-                run.status === "running" ? "bg-signal-50 text-signal-800" : "bg-ink-100 text-ink-700",
+                working ? "bg-signal-50 text-signal-800" : "bg-ink-100 text-ink-700",
               )}
             >
-              {run.status === "running" ? (
+              {working ? (
                 <LoaderCircle className="size-3.5 animate-spin" />
               ) : (
                 <span className={cn("size-2 rounded-full", live ? "bg-signal-500" : "bg-ink-400")} />
@@ -145,7 +150,7 @@ export default function AgentRunPage() {
 
           <ol className="relative space-y-5 border-l border-ink-200 pl-6" aria-live="polite">
             {run.steps.map((s) => (
-              <StepItem key={s.seq} step={s}>
+              <StepItem key={s.seq} step={s} shotUrl={isShot(s.data) ? api.agentShotUrl(run.id, s.seq) : undefined}>
                 {s === lastAsk && run.status === "needs_input" && (
                   <AskForm
                     ask={s.data as AskData}
@@ -166,21 +171,31 @@ export default function AgentRunPage() {
                   <PageDraftView
                     draft={run.draft}
                     canApprove={run.status === "awaiting_approval"}
+                    cloud={run.cloudBrowser}
                     busy={busy}
                     onApprove={() => act(() => api.approveAgent(run.id))}
+                    onCloud={() => act(() => api.browserFillAgent(run.id))}
                   />
                 )}
               </StepItem>
             ))}
-            {run.status === "running" && (
+            {working && (
               <li className="relative text-[13px] text-ink-500">
                 <span className="absolute top-0.5 -left-[33px] grid size-4 place-items-center rounded-full bg-white">
                   <LoaderCircle className="size-4 animate-spin text-signal-600" />
                 </span>
-                Working…
+                {run.status === "browser" ? "MATRIX's browser is working on the company's page…" : "Working…"}
               </li>
             )}
           </ol>
+
+          {run.status === "awaiting_submit" && (
+            <SubmitGate
+              busy={busy}
+              onSubmit={() => act(() => api.browserSubmitAgent(run.id))}
+              onSelf={() => act(() => api.browserSelfAgent(run.id))}
+            />
+          )}
 
           {run.status === "handoff" && (
             <Handoff run={run} busy={busy} onConfirm={() => act(() => api.confirmAgent(run.id))} />
@@ -244,7 +259,7 @@ export default function AgentRunPage() {
   );
 }
 
-function StepItem({ step, children }: { step: AgentStep; children?: ReactNode }) {
+function StepItem({ step, shotUrl, children }: { step: AgentStep; shotUrl?: string; children?: ReactNode }) {
   const k = KIND[step.kind];
   const Icon = k.icon;
   return (
@@ -263,6 +278,11 @@ function StepItem({ step, children }: { step: AgentStep; children?: ReactNode })
         <p className={cn("mt-0.5 text-[13px] leading-relaxed whitespace-pre-line", step.kind === "think" ? "text-violet-900/80 italic" : "text-ink-600")}>
           {step.detail}
         </p>
+      )}
+      {shotUrl && (
+        <a href={shotUrl} target="_blank" rel="noreferrer" className="mt-2 block overflow-hidden rounded-lg border border-ink-200 bg-ink-50" title="Open the full screenshot">
+          <img src={shotUrl} alt={`Screenshot: ${step.title}`} loading="lazy" className="max-h-72 w-full object-cover object-top" />
+        </a>
       )}
       {children}
     </li>
@@ -363,7 +383,21 @@ function EmailDraftView({
   );
 }
 
-function PageDraftView({ draft, canApprove, busy, onApprove }: { draft: PageDraft; canApprove: boolean; busy: boolean; onApprove: () => Promise<void> }) {
+function PageDraftView({
+  draft,
+  canApprove,
+  cloud,
+  busy,
+  onApprove,
+  onCloud,
+}: {
+  draft: PageDraft;
+  canApprove: boolean;
+  cloud: boolean;
+  busy: boolean;
+  onApprove: () => Promise<void>;
+  onCloud: () => Promise<void>;
+}) {
   return (
     <div className="mt-3 overflow-hidden rounded-lg border border-ink-200 bg-white">
       <dl className="divide-y divide-ink-100 text-[12.5px]">
@@ -378,12 +412,48 @@ function PageDraftView({ draft, canApprove, busy, onApprove }: { draft: PageDraf
         ))}
       </dl>
       {canApprove && (
-        <div className="border-t border-ink-100 p-3.5">
-          <Button leftIcon={<ShieldCheck className="size-4" />} disabled={busy} onClick={() => onApprove().catch(() => {})}>
-            Approve and continue
-          </Button>
+        <div className="space-y-2 border-t border-ink-100 p-3.5">
+          {cloud ? (
+            <>
+              <div className="flex flex-wrap gap-2">
+                <Button leftIcon={<Bot className="size-4" />} disabled={busy} onClick={() => onCloud().catch(() => {})}>
+                  Fill it for me
+                </Button>
+                <Button variant="secondary" disabled={busy} onClick={() => onApprove().catch(() => {})}>
+                  I'll fill it myself
+                </Button>
+              </div>
+              <p className="text-[12px] text-ink-500">
+                MATRIX's browser fills the company's form with these answers and shows you a screenshot. It submits only after you approve it.
+              </p>
+            </>
+          ) : (
+            <Button leftIcon={<ShieldCheck className="size-4" />} disabled={busy} onClick={() => onApprove().catch(() => {})}>
+              Approve and continue
+            </Button>
+          )}
         </div>
       )}
+    </div>
+  );
+}
+
+function SubmitGate({ busy, onSubmit, onSelf }: { busy: boolean; onSubmit: () => Promise<void>; onSelf: () => Promise<void> }) {
+  return (
+    <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+      <p className="text-[14px] font-semibold text-ink-950">Check the filled form</p>
+      <p className="mt-1 text-[13px] text-ink-700">
+        Look at the screenshot above. Nothing has been submitted. If every field is right, MATRIX's browser fills the form the same way again and
+        presses the company's Submit button, once.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button leftIcon={<ShieldCheck className="size-4" />} disabled={busy} onClick={() => onSubmit().catch(() => {})}>
+          Submit it
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={() => onSelf().catch(() => {})}>
+          I'll do it myself
+        </Button>
+      </div>
     </div>
   );
 }

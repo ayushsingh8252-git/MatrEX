@@ -1,6 +1,8 @@
 # Local development stack: PostgreSQL + the MATRIX Rust API.
 #   docker compose up --build -d     → API on http://localhost:8080
 #   npm run dev                      → frontend on http://localhost:5173 (proxies /api)
+# Cloud browser for one-tap apply (set WORKER_TOKEN, 32+ characters, in .env):
+#   docker compose --profile worker up --build -d
 services:
   db:
     image: postgres:17-alpine
@@ -46,10 +48,35 @@ services:
       ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
       # Frontend address used in links the bot sends.
       APP_URL: ${APP_URL:-http://localhost:5173}
+      # Shared secret of the cloud browser worker; empty turns it off.
+      WORKER_TOKEN: ${WORKER_TOKEN:-}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
       - uploads:/data/uploads
+    networks: [default, browser]
+
+  # Headless Chromium that fills (and, after approval, submits) company
+  # forms. It sits on its own network: it can reach the API, not the
+  # database, and it refuses to open private addresses.
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    profiles: [worker]
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      MATRIX_API: http://api:8080
+      WORKER_TOKEN: ${WORKER_TOKEN:-}
+      # Only for tests: private hosts the browser may open (comma-separated).
+      WORKER_ALLOW_HOSTS: ${WORKER_ALLOW_HOSTS:-}
+    shm_size: 1gb
+    networks: [browser]
+
+networks:
+  default:
+  browser:
 
 volumes:
   pgdata:

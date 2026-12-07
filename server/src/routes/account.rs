@@ -470,6 +470,7 @@ pub async fn delete_account(
         ));
     }
     resume::delete_file_for(&state, user.id).await?;
+    super::agent::delete_shots_for(&state, user.id).await?;
     sqlx::query("INSERT INTO audit_log (user_id, action) VALUES ($1, 'account_deleted')")
         .bind(user.id)
         .execute(&state.db)

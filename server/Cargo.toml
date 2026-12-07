@@ -9,6 +9,7 @@ publish = false
 anyhow = "1"
 argon2 = "0.5"
 axum = { version = "0.8", features = ["multipart", "macros"] }
+base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hex = "0.4"
