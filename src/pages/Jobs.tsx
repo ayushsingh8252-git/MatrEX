@@ -75,10 +75,18 @@ export default function Jobs() {
         description="Openings from official career pages of Gujarat companies, scored against your profile."
       />
 
-      <Notice className="mb-5" icon={<Info className="size-4" />}>
-        All listings on this page are <strong className="font-semibold">simulated demo records</strong> — not verified live
-        vacancies. Each card's source link points to the company's real, verified career page.
-      </Notice>
+      {catalog && !catalog.hasLive && (
+        <Notice className="mb-5" icon={<Info className="size-4" />}>
+          All listings on this page are <strong className="font-semibold">simulated demo records</strong> — not verified live
+          vacancies. Each card's source link points to the company's real, verified career page.
+        </Notice>
+      )}
+      {catalog?.hasLive && includeDemo && (
+        <Notice className="mb-5" icon={<Info className="size-4" />}>
+          Demo listings are included. They're labelled <strong className="font-semibold">Demo</strong> and aren't real
+          vacancies.
+        </Notice>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="flex-1">

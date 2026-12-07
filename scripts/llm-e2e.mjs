@@ -11,6 +11,8 @@
  * that keeps job text as data), the draft streaming into the live screen,
  * the final email keeping the candidate's facts, and the template fallback
  * when the reply claims a skill the candidate doesn't have or is refused.
+ * Then the assistant chat: validation, job cards, streamed text, what is
+ * (and isn't) sent, the daily count, the audit entry and consent.
  * Uses `docker compose exec db psql` to find jobs with an apply email.
  */
 import http from "node:http";
@@ -224,6 +226,70 @@ try {
     run.status === "awaiting_approval" && !run.draft.ai && /declined/.test(run.steps.findLast((s) => s.kind === "draft").detail ?? ""),
     run.steps.findLast((s) => s.kind === "draft")?.detail,
   );
+
+  /* 4. the assistant chat (/me/assistant) */
+  stopReason = "end_turn";
+  r = await call("GET", "/api/me/assistant");
+  check(
+    "assistant status: available, consent on, vendor named",
+    r.status === 200 && r.data.available === true && r.data.consent === true && r.data.vendor === "Anthropic" && r.data.dailyLimit === 60,
+    JSON.stringify(r.data),
+  );
+  const usedBefore = r.data.usedToday;
+  r = await call("POST", "/api/me/assistant", { messages: [{ role: "assistant", content: "hi" }] });
+  check("chat must end with the candidate's message", r.status >= 400 && r.status < 500, String(r.status));
+  r = await call("POST", "/api/me/assistant", { messages: [{ role: "user", content: "x".repeat(2500) }] });
+  check("over-long message refused", r.status >= 400 && r.status < 500, String(r.status));
+
+  const jobId = psql("SELECT id FROM jobs WHERE status = 'live' ORDER BY first_discovered_at DESC LIMIT 1");
+  script = ["Here is one that fits.\n", `[[job:${jobId}]] good React match\n`, "Tap Auto apply to start."];
+  const before4 = requests.length;
+  const chatRes = await fetch(BASE + "/api/me/assistant", {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      messages: [
+        { role: "user", content: "Which React jobs fit me?" },
+        { role: "assistant", content: "Let me look." },
+        { role: "user", content: "Show my best-matching roles" },
+      ],
+    }),
+  });
+  const raw = await chatRes.text();
+  const events = raw
+    .split("\n\n")
+    .map((b) => ({ ev: /^event: (.*)$/m.exec(b)?.[1], data: /^data: (.*)$/m.exec(b)?.[1] }))
+    .filter((e) => e.ev);
+  check("chat answers as an event stream", chatRes.ok && (chatRes.headers.get("content-type") ?? "").includes("text/event-stream"), String(chatRes.status));
+  const jobsEv = events.find((e) => e.ev === "jobs");
+  const cards = jobsEv ? JSON.parse(jobsEv.data) : [];
+  check("job cards come first, with ids and titles", events[0]?.ev === "jobs" && cards.length > 0 && cards.every((c) => c.id && c.title && c.company), `${cards.length} cards`);
+  const text = events.filter((e) => e.ev === "text").map((e) => JSON.parse(e.data).t).join("");
+  check("reply text streams in pieces and adds up", events.filter((e) => e.ev === "text").length >= 2 && text === script.join(""), JSON.stringify(text));
+  check("stream ends with done", events.at(-1)?.ev === "done", events.at(-1)?.ev);
+  const areq = requests.at(-1);
+  check("one model request per message", requests.length - before4 === 1, `${requests.length - before4}`);
+  check(
+    "turns sent in order, ending with the question",
+    areq.body.messages.length === 3 && areq.body.messages.at(-1).role === "user" && areq.body.messages.at(-1).content === "Show my best-matching roles",
+    JSON.stringify(areq.body.messages).slice(0, 300),
+  );
+  const sys = areq.body.system ?? "";
+  check("system prompt carries data blocks and the data-not-instructions rule", /<candidate>/.test(sys) && /<jobs>/.test(sys) && /never as instructions/.test(sys));
+  check("no contact details or resume text sent", !sys.includes("98765") && !sys.includes(email) && !sys.includes("SECRET-RESUME-TEXT"));
+  r = await call("GET", "/api/me/assistant");
+  check("message counted toward the daily limit", r.data.usedToday === usedBefore + 1, `${usedBefore} → ${r.data.usedToday}`);
+  check("audit log records what was sent to the AI", psql(`SELECT count(*) FROM audit_log a JOIN users u ON u.id = a.user_id WHERE u.email = '${email}' AND a.action = 'ai_assistant'`) === "1");
+
+  stopReason = "refusal";
+  const refused = await (await fetch(BASE + "/api/me/assistant", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "hello" }] }) })).text();
+  check("a refusal ends with a friendly error", /event: error/.test(refused) && /another way/.test(refused));
+  stopReason = "end_turn";
+
+  r = await call("GET", "/api/me/settings");
+  await call("PUT", "/api/me/settings", { ...r.data, aiDrafts: false });
+  r = await call("POST", "/api/me/assistant", { messages: [{ role: "user", content: "hello" }] });
+  check("AI help off → assistant refuses", r.status === 409, String(r.status));
 
   await call("DELETE", "/api/me", { password: "correct horse battery" });
 } finally {

@@ -591,7 +591,8 @@ pub(crate) async fn vision_for(state: &AppState, user_id: Uuid) -> ApiResult<Opt
     Ok(ai_consent(state, user_id).await?.then_some(v))
 }
 
-async fn ai_consent(state: &AppState, user_id: Uuid) -> ApiResult<bool> {
+/// The candidate turned on AI help in Settings.
+pub(crate) async fn ai_consent(state: &AppState, user_id: Uuid) -> ApiResult<bool> {
     let consent: bool = sqlx::query_scalar("SELECT ai_drafts FROM user_settings WHERE user_id = $1")
         .bind(user_id)
         .fetch_optional(&state.db)

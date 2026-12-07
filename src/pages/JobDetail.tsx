@@ -86,7 +86,7 @@ export default function JobDetail() {
                     <SourceBadge verification={job.verification} />
                     {job.status === "closed" && <Badge>Closed</Badge>}
                   </div>
-                  <h1 className="mt-1 text-2xl font-semibold tracking-[-0.025em] text-ink-950 sm:text-[28px]">{job.title}</h1>
+                  <h1 className="mt-1.5 font-serif text-[2rem] leading-[1.05] font-normal tracking-[-0.02em] text-balance text-ink-950 sm:text-[2.5rem]">{job.title}</h1>
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13.5px] text-ink-600">
                     <span className="inline-flex items-center gap-1.5"><MapPin className="size-4 text-ink-400" />{job.location}</span>
                     <span className="inline-flex items-center gap-1.5"><Building2 className="size-4 text-ink-400" />{job.workMode} · {job.type}</span>

@@ -2,6 +2,7 @@ mod account;
 mod admin;
 pub(crate) mod agent;
 pub(crate) mod answers;
+mod assistant;
 pub(crate) mod applications;
 mod auth;
 mod catalog;
@@ -59,6 +60,7 @@ pub fn router(state: AppState) -> Router {
             put(account::save_job).delete(account::unsave_job),
         )
         .route("/me/activity", get(account::activity))
+        .route("/me/assistant", get(assistant::status).post(assistant::chat))
         .route("/me/matches", get(discovery::matches))
         .route("/me/notifications", get(discovery::notifications))
         .route("/me/notifications/read", post(discovery::mark_read))

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
+import { DisplayTitle, Kicker, PaperBackdrop } from "@/components/ui/Paper";
 
 export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -9,8 +10,9 @@ export function AppLayout() {
   useEffect(() => setMobileOpen(false), [pathname]);
 
   return (
-    <div className="min-h-dvh bg-paper">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-ink-200/80 bg-ink-50/60 lg:block">
+    <div className="relative isolate min-h-dvh bg-paper">
+      <PaperBackdrop fixed />
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-ink-200/70 bg-paper/80 backdrop-blur-xl lg:block">
         <Sidebar />
       </aside>
 
@@ -33,7 +35,18 @@ export function AppLayout() {
   );
 }
 
-/** Standard page header used across app pages. */
+/** The eyebrow each section shows when a page doesn't set its own. */
+const KICKERS: [string, string][] = [
+  ["/dashboard", "Overview"],
+  ["/jobs", "Fresh from career pages"],
+  ["/companies", "The directory"],
+  ["/applications", "Your pipeline"],
+  ["/profile", "Your profile"],
+  ["/assistant", "Ask MATRIX"],
+  ["/settings", "Preferences"],
+];
+
+/** Standard page header: coral eyebrow, serif title, as on the landing page. */
 export function PageHeader({
   title,
   description,
@@ -45,12 +58,14 @@ export function PageHeader({
   actions?: React.ReactNode;
   eyebrow?: React.ReactNode;
 }) {
+  const { pathname } = useLocation();
+  const kicker = eyebrow ?? KICKERS.find(([p]) => pathname.startsWith(p))?.[1];
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        {eyebrow && <div className="mb-2">{eyebrow}</div>}
-        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-ink-950 sm:text-[28px]">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-[14.5px] text-ink-500">{description}</p>}
+        {kicker && <div className="mb-3">{typeof kicker === "string" ? <Kicker>{kicker}</Kicker> : kicker}</div>}
+        <DisplayTitle>{title}</DisplayTitle>
+        {description && <p className="mt-2.5 max-w-2xl text-[15px] leading-relaxed text-pretty text-ink-500">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>

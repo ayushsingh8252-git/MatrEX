@@ -77,7 +77,15 @@ impl Llm {
     }
 
     /// Streams one reply. `on_text` gets the full text so far after each delta.
-    pub async fn stream(&self, system: &str, user: &str, mut on_text: impl FnMut(&str)) -> anyhow::Result<Reply> {
+    pub async fn stream(&self, system: &str, user: &str, on_text: impl FnMut(&str)) -> anyhow::Result<Reply> {
+        self.stream_chat(system, &[("user", user.to_string())], on_text).await
+    }
+
+    /// Streams the next reply of a conversation: `turns` are ("user" |
+    /// "assistant", text), oldest first, ending with the user's message.
+    pub async fn stream_chat(&self, system: &str, turns: &[(&str, String)], mut on_text: impl FnMut(&str)) -> anyhow::Result<Reply> {
+        let messages: Vec<Value> = turns.iter().map(|(role, content)| json!({ "role": role, "content": content })).collect();
+        let openai_messages: Vec<Value> = std::iter::once(json!({ "role": "system", "content": system })).chain(messages.iter().cloned()).collect();
         let request = || match self.provider {
             Provider::Groq => self
                 .http
@@ -90,10 +98,7 @@ impl Llm {
                     "reasoning_effort": "low",
                     "max_completion_tokens": 4096,
                     "temperature": 0.4,
-                    "messages": [
-                        { "role": "system", "content": system },
-                        { "role": "user", "content": user },
-                    ],
+                    "messages": openai_messages,
                 })),
             Provider::Anthropic => self
                 .http
@@ -108,7 +113,7 @@ impl Llm {
                     "output_config": { "effort": "low" },
                     "fallbacks": "default",
                     "system": system,
-                    "messages": [{ "role": "user", "content": user }],
+                    "messages": messages,
                 })),
         };
         let vendor = self.vendor();

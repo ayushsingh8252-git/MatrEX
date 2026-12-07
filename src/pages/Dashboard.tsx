@@ -17,6 +17,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { DemoBadge } from "@/components/ui/Badge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/Feedback";
 import { cn } from "@/lib/cn";
+import { DisplayTitle, Kicker } from "@/components/ui/Paper";
 
 const ACTIVITY_ICON: Record<Activity["kind"], typeof Briefcase> = {
   job_discovered: Briefcase,
@@ -61,13 +62,11 @@ export default function Dashboard() {
       {/* header */}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-[13px] text-ink-500">
-            {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
-          </p>
-          <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.03em] text-ink-950 sm:text-[32px]">
-            {greeting()}, {firstName}.
-          </h1>
-          <p className="mt-1 text-[14.5px] text-ink-500">
+          <Kicker>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</Kicker>
+          <DisplayTitle className="mt-3">
+            {greeting()}, <span className="text-signal-600 italic">{firstName}.</span>
+          </DisplayTitle>
+          <p className="mt-2.5 text-[15px] text-ink-500">
             {catalog ? (
               <>
                 <span className="font-medium text-ink-900">{fresh.length} new openings</span> across{" "}

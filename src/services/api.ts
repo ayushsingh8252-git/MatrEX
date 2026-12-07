@@ -317,4 +317,89 @@ export const api = {
 
   exportUrl: `${API_BASE_URL}/api/me/export`,
   deleteAccount: (password: string) => http<void>("DELETE", "/me", { password }),
+
+  /* ---- AI assistant ---- */
+  assistantStatus: () => http<AssistantStatus>("GET", "/me/assistant"),
+  assistantChat,
 };
+
+export interface AssistantStatus {
+  /** A text AI is configured on the server. */
+  available: boolean;
+  /** The candidate turned on AI help. */
+  consent: boolean;
+  vendor: string | null;
+  usedToday: number;
+  dailyLimit: number;
+}
+
+export interface AssistantJob {
+  id: string;
+  title: string;
+  company: string;
+  companyId: string;
+  location: string;
+  workMode: string;
+  score: number;
+  demo: boolean;
+}
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/**
+ * Sends the conversation and streams the reply: `onJobs` once (the jobs the
+ * reply may show as cards), then `onText` with each piece of text. Resolves
+ * when the reply is complete; rejects with an ApiError on any failure.
+ */
+async function assistantChat(
+  messages: ChatTurn[],
+  handlers: { onJobs: (jobs: AssistantJob[]) => void; onText: (delta: string) => void },
+  signal?: AbortSignal,
+): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/api/me/assistant`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages }),
+      signal,
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new ApiError(OFFLINE_MESSAGE, 0);
+  }
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => null);
+    if (res.status === 401) onUnauthorized?.();
+    throw new ApiError(data?.error?.message ?? defaultMessage(res.status), res.status, data?.error?.fields ?? {});
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let end: number;
+    while ((end = buf.indexOf("\n\n")) >= 0) {
+      const raw = buf.slice(0, end);
+      buf = buf.slice(end + 2);
+      let event = "message";
+      let data = "";
+      for (const line of raw.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data += line.slice(5).replace(/^ /, "");
+      }
+      if (!data) continue;
+      const parsed = JSON.parse(data);
+      if (event === "jobs") handlers.onJobs(parsed);
+      else if (event === "text") handlers.onText(parsed.t ?? "");
+      else if (event === "error") throw new ApiError(parsed.message ?? "The assistant couldn't answer.", 502);
+      else if (event === "done") return;
+    }
+  }
+  throw new ApiError("The answer was cut off. Try again.", 0);
+}

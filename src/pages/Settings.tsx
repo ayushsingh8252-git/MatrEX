@@ -92,7 +92,7 @@ export default function Settings() {
             </Row>
             <Row
               title="AI help"
-              body="Groq writes the opening of application emails and matches unusual form labels to your saved answers; for that, MATRIX sends it your name, current role, experience, location, skills and the job description, but not your phone number, email address or resume file. When MATRIX's browser fills a form for you, Google Gemini reads screenshots of the page to find the Apply button, check the filled form and read the page after Submit; the filled form's screenshot shows the answers on it, including your contact details. Both process data outside India. Off until you turn it on; you can turn it off at any time."
+              body="Groq writes the opening of application emails, matches unusual form labels to your saved answers, and answers your questions in Ask MATRIX; for that, MATRIX sends it your name, current role, experience, locations, skills, your applications and the jobs involved, but not your phone number, email address or resume file. When MATRIX's browser fills a form for you, Google Gemini reads screenshots of the page to find the Apply button, check the filled form and read the page after Submit; the filled form's screenshot shows the answers on it, including your contact details. Both process data outside India. Off until you turn it on; you can turn it off at any time."
             >
               <Switch label="AI help" checked={settings.aiDrafts} onChange={(v) => updateSettings({ aiDrafts: v })} />
             </Row>

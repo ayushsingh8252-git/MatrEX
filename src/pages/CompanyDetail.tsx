@@ -83,7 +83,7 @@ export default function CompanyDetail() {
           </div>
           <div className="mt-4 flex flex-col gap-4">
             <div>
-              <h1 className="text-2xl font-semibold tracking-[-0.025em] text-ink-950 sm:text-[28px]">{company.name}</h1>
+              <h1 className="font-serif text-[2rem] leading-[1.05] font-normal tracking-[-0.02em] text-ink-950 sm:text-[2.6rem]">{company.name}</h1>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Badge tone="outline">{company.industry}</Badge>
                 <Badge tone="outline">

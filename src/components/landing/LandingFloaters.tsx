@@ -6,7 +6,7 @@ import { Eyeball } from "./doodles";
 const DISMISS_KEY = "matrix.bubble.dismissed";
 
 /**
- * Bottom-left assistant greeting (links to the assistant preview page) and
+ * Bottom-left assistant greeting (links to the assistant) and
  * a bottom-right back-to-top button. Landing page only.
  */
 export function LandingFloaters() {
@@ -40,7 +40,7 @@ export function LandingFloaters() {
       <div className="fixed bottom-4 left-4 z-40 flex items-end gap-2 sm:bottom-6 sm:left-6">
         <Link
           to="/assistant"
-          aria-label="Open the MATRIX assistant preview"
+          aria-label="Open the MATRIX assistant"
           className="relative grid size-12 place-items-center rounded-full border-2 border-ink-950 bg-sun-300 shadow-[3px_3px_0_rgb(10_13_18)] transition hover:-translate-y-0.5 sm:size-14"
         >
           <Eyeball size={34} blinkDelay={4} />
@@ -50,9 +50,9 @@ export function LandingFloaters() {
           <div className="relative mb-2 hidden max-w-[250px] rounded-2xl rounded-bl-sm border border-ink-200 bg-white py-3 pr-8 pl-3.5 text-[13px] shadow-lift sm:block animate-hero-in">
             <p className="font-medium text-ink-900">Hi! I'm the MATRIX assistant.</p>
             <p className="mt-0.5 text-ink-500">
-              I'm still in preview —{" "}
+              Ask me which jobs fit you —{" "}
               <Link to="/assistant" className="font-medium text-signal-700 underline-offset-2 hover:underline">
-                see what I'll do
+                start a chat
               </Link>
               .
             </p>

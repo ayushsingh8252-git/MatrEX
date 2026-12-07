@@ -33,8 +33,8 @@ export function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onCl
         )}
       </div>
 
-      <nav className="flex-1 space-y-0.5 px-3 pt-2" aria-label="App">
-        <p className="px-2.5 pb-2 font-mono text-[10.5px] tracking-[0.14em] text-ink-400 uppercase">Workspace</p>
+      <nav className="flex-1 space-y-1 px-3 pt-3" aria-label="App">
+        <p className="px-2.5 pb-2 font-mono text-[10px] font-semibold tracking-[0.36em] text-coral-500 uppercase">Workspace</p>
         {APP_NAV.map(({ label, to, icon: Icon }) => (
           <NavLink
             key={to}
@@ -42,8 +42,10 @@ export function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onCl
             onClick={onNavigate}
             className={({ isActive }) =>
               cn(
-                "group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition",
-                isActive ? "bg-ink-950 text-white shadow-card" : "text-ink-600 hover:bg-ink-100 hover:text-ink-950",
+                "group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition",
+                isActive
+                  ? "bg-ink-950 text-white shadow-[0_0_0_1px_#0a0d12,0_8px_18px_-8px_rgb(10_13_18/0.6),inset_0_1px_0_rgb(255_255_255/0.18)]"
+                  : "text-ink-600 hover:bg-white hover:text-ink-950 hover:shadow-card",
               )
             }
           >
@@ -62,8 +64,8 @@ export function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onCl
                   </span>
                 )}
                 {label === "AI Assistant" && (
-                  <span className={cn("rounded px-1.5 font-mono text-[9.5px] tracking-wide uppercase", isActive ? "bg-white/15" : "bg-ink-100 text-ink-500")}>
-                    Soon
+                  <span className={cn("rounded px-1.5 font-mono text-[9.5px] font-semibold tracking-wide uppercase", isActive ? "bg-signal-400 text-ink-950" : "bg-signal-100 text-signal-800")}>
+                    New
                   </span>
                 )}
               </>
@@ -72,7 +74,7 @@ export function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onCl
         ))}
       </nav>
 
-      <div className="m-3 rounded-xl border border-ink-200 bg-white p-3.5 shadow-card">
+      <div className="m-3 rounded-2xl border-2 border-ink-950 bg-white p-3.5 shadow-[4px_4px_0_rgb(10_13_18)]">
         <div className="flex items-center gap-2.5">
           <div className="grid size-8 place-items-center rounded-full bg-ink-950 text-[11px] font-semibold text-white">
             {initials(candidate.fullName)}

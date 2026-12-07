@@ -9,6 +9,7 @@ import { formatRelative } from "@/lib/date";
 import { cn } from "@/lib/cn";
 import { useAppState } from "@/store/AppState";
 import { initials } from "./Sidebar";
+import { Eyeball } from "@/components/landing/doodles";
 
 const ICONS: Record<Activity["kind"], typeof Bell> = {
   job_discovered: Briefcase,
@@ -56,8 +57,9 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-200/80 bg-paper/85 px-4 backdrop-blur-xl sm:px-6">
-      <button onClick={onMenu} className="rounded-md p-2 text-ink-600 hover:bg-ink-100 lg:hidden" aria-label="Open navigation">
+    <header className="sticky top-0 z-30 px-3 pt-3 sm:px-5">
+      <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-3 rounded-2xl border border-ink-200/80 bg-white/75 pr-2 pl-3 shadow-lift backdrop-blur-xl sm:pl-4">
+      <button onClick={onMenu} className="rounded-lg p-2 text-ink-600 hover:bg-ink-100 lg:hidden" aria-label="Open navigation">
         <Menu className="size-5" />
       </button>
 
@@ -68,7 +70,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search roles, companies, skills…"
           aria-label="Search jobs"
-          className="h-9 w-full rounded-lg border border-ink-200 bg-white pr-3 pl-9 text-[13.5px] placeholder:text-ink-400 focus:border-ink-400 focus:ring-4 focus:ring-ink-100 focus:outline-none"
+          className="h-10 w-full rounded-xl border border-ink-200 bg-ink-50/70 pr-3 pl-9 text-[13.5px] transition placeholder:text-ink-400 focus:border-ink-400 focus:bg-white focus:ring-4 focus:ring-signal-100 focus:outline-none"
         />
       </form>
 
@@ -82,7 +84,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         <div ref={ref} className="relative">
           <button
             onClick={() => setOpen((o) => !o)}
-            className="relative rounded-lg p-2 text-ink-600 hover:bg-ink-100 hover:text-ink-950"
+            className="relative rounded-xl p-2.5 text-ink-600 hover:bg-ink-100 hover:text-ink-950"
             aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}
             aria-expanded={open}
           >
@@ -159,12 +161,20 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         </div>
 
         <Link
+          to="/assistant"
+          className="ml-1 hidden h-10 items-center gap-2 rounded-xl bg-ink-950 pr-3.5 pl-1.5 text-[13.5px] font-medium text-white shadow-[0_0_0_1px_#0a0d12,0_8px_18px_-6px_rgb(10_13_18/0.65),inset_0_1px_0_rgb(255_255_255/0.2)] transition hover:-translate-y-px hover:bg-ink-800 sm:inline-flex"
+        >
+          <Eyeball size={26} blinkDelay={3} />
+          Ask MATRIX
+        </Link>
+        <Link
           to="/profile"
-          className="ml-1 grid size-8 place-items-center rounded-full bg-ink-950 text-[11px] font-semibold text-white ring-2 ring-white transition hover:ring-signal-300"
+          className="ml-1 grid size-9 place-items-center rounded-full bg-ink-950 text-[11px] font-semibold text-white ring-2 ring-white transition hover:ring-signal-300"
           aria-label="Your profile"
         >
           {initials(candidate.fullName)}
         </Link>
+      </div>
       </div>
     </header>
   );

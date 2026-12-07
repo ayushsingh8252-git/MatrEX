@@ -82,7 +82,7 @@ export function Notice({
   return (
     <div
       className={cn(
-        "flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-[13px] leading-relaxed",
+        "flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed",
         tone === "amber" && "border-amber-200 bg-amber-50/70 text-amber-900",
         tone === "ink" && "border-ink-200 bg-ink-50 text-ink-700",
         tone === "signal" && "border-signal-200 bg-signal-50 text-signal-800",

@@ -45,6 +45,8 @@ function describe(e: AuditEntry): string | null {
         : d.purpose === "find_form"
           ? "AI (Google Gemini) looked for the Apply button on a careers page."
           : "AI (Google Gemini) read the page shown after Submit.";
+    case "ai_assistant":
+      return `You asked the assistant something; AI${d.to ? ` (${str(d.to)})` : ""} answered from your profile facts, applications and open jobs.`;
     case "ai_consent_given":
       return "You turned on AI help.";
     case "ai_consent_withdrawn":

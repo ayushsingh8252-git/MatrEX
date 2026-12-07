@@ -57,6 +57,7 @@ interface AppState {
 
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => void;
+  saveSettings: (patch: Partial<Settings>) => Promise<Settings>;
 
   toasts: Toast[];
   notify: (t: Omit<Toast, "id">) => void;
@@ -328,6 +329,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [fail],
   );
 
+  /** Saves now (no debounce) and resolves with what the server stored. */
+  const saveSettings = useCallback(
+    async (patch: Partial<Settings>) => {
+      window.clearTimeout(settingsTimer.current);
+      const saved = await api.updateSettings({ ...settings, ...patch, requireApproval: true });
+      setSettings(saved);
+      return saved;
+    },
+    [settings],
+  );
+
   const candidate = authStatus === "authenticated" ? profile : demoCandidate;
 
   const value = useMemo<AppState>(
@@ -336,13 +348,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       candidate, saveProfile, uploadResume, removeResume,
       applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob, refreshAccount,
       savedJobIds, toggleSaved,
-      settings, updateSettings,
+      settings, updateSettings, saveSettings,
       toasts, notify, dismissToast,
     }),
     [
       authStatus, apiAvailable, user, signup, login, logout, deleteAccount, candidate, saveProfile, uploadResume, removeResume,
       applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob, refreshAccount, savedJobIds,
-      toggleSaved, settings, updateSettings, toasts, notify, dismissToast,
+      toggleSaved, settings, updateSettings, saveSettings, toasts, notify, dismissToast,
     ],
   );
 

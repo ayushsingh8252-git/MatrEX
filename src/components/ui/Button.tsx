@@ -10,19 +10,19 @@ const base =
 
 const variants: Record<Variant, string> = {
   primary:
-    "bg-ink-950 text-white hover:bg-ink-800 shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_2px_rgb(10_13_18/0.2)]",
+    "bg-ink-950 text-white hover:bg-ink-800 hover:-translate-y-px shadow-[0_0_0_1px_#0a0d12,0_8px_18px_-8px_rgb(10_13_18/0.6),inset_0_1px_0_rgb(255_255_255/0.18)]",
   signal:
-    "bg-signal-500 text-ink-950 hover:bg-signal-400 shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_1px_2px_rgb(10_13_18/0.15)]",
-  secondary: "bg-white text-ink-900 border border-ink-200 hover:border-ink-300 hover:bg-ink-50 shadow-card",
+    "bg-signal-500 text-ink-950 hover:bg-signal-400 hover:-translate-y-px shadow-[0_0_0_1px_rgb(3_152_85/0.5),0_8px_18px_-8px_rgb(3_152_85/0.7),inset_0_1px_0_rgb(255_255_255/0.4)]",
+  secondary: "bg-white text-ink-900 border border-ink-200 hover:border-ink-300 hover:-translate-y-px shadow-card",
   ghost: "text-ink-600 hover:text-ink-950 hover:bg-ink-100",
   link: "text-ink-900 underline-offset-4 hover:underline px-0! h-auto!",
   danger: "bg-white text-red-600 border border-red-200 hover:bg-red-50",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-[13px] rounded-md",
-  md: "h-10 px-4 text-sm rounded-lg",
-  lg: "h-12 px-5 text-[15px] rounded-lg",
+  sm: "h-8 px-3 text-[13px] rounded-lg",
+  md: "h-10 px-4 text-sm rounded-xl",
+  lg: "h-12 px-5 text-[15px] rounded-xl",
 };
 
 interface CommonProps {

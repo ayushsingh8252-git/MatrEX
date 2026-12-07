@@ -6,7 +6,8 @@ import { ApiError, useAppState } from "@/store/AppState";
 import { Logo, LogoMark } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Form";
-import { Accent } from "@/components/ui/SectionHeading";
+import { DisplayTitle, Kicker, PaperBackdrop } from "@/components/ui/Paper";
+import { Bolt, Eyeball, Sparkle } from "@/components/landing/doodles";
 import { cn } from "@/lib/cn";
 
 /** Sign in / sign up against the MATRIX API (session cookie). */
@@ -71,24 +72,41 @@ export default function Login() {
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1.05fr]">
-      <div className="flex flex-col px-6 py-8 sm:px-12">
+      <div className="relative isolate flex flex-col overflow-hidden px-6 py-8 sm:px-12">
+        <PaperBackdrop />
+        <div className="pointer-events-none absolute top-24 right-[8%] hidden animate-float sm:block" style={{ ["--rot" as string]: "8deg" }} aria-hidden>
+          <div className="flex -space-x-2">
+            <Eyeball size={46} veins blinkDelay={1.2} />
+            <Eyeball size={40} iris="#53b1fd" blinkDelay={1.35} className="mt-2" />
+          </div>
+        </div>
+        <Sparkle size={14} color="#f0563f" className="absolute bottom-32 left-[12%] hidden sm:block" />
         <Logo />
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
-          <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-ink-950">
-            {mode === "signup" ? "Create your account" : "Welcome back"}
-          </h1>
-          <p className="mt-1.5 text-[14.5px] text-ink-500">
+          <Kicker>{mode === "signup" ? "Beyond the job boards" : "Good to see you"}</Kicker>
+          <DisplayTitle className="mt-3">
+            {mode === "signup" ? (
+              <>
+                Create your <span className="text-signal-600 italic">account.</span>
+              </>
+            ) : (
+              <>
+                Welcome <span className="text-signal-600 italic">back.</span>
+              </>
+            )}
+          </DisplayTitle>
+          <p className="mt-2.5 text-[15px] text-ink-500">
             {mode === "signup" ? "Start discovering roles from official career pages." : "Log in to your MATRIX workspace."}
           </p>
 
-          <div className="mt-7 grid grid-cols-2 rounded-lg border border-ink-200 bg-white p-1 shadow-card" role="tablist">
+          <div className="mt-7 grid grid-cols-2 rounded-xl border border-ink-200 bg-white p-1 shadow-card" role="tablist">
             {(["signin", "signup"] as const).map((m) => (
               <button
                 key={m}
                 role="tab"
                 aria-selected={mode === m}
                 onClick={() => switchMode(m)}
-                className={cn("rounded-md py-1.5 text-[13px] font-medium transition", mode === m ? "bg-ink-950 text-white" : "text-ink-600 hover:text-ink-950")}
+                className={cn("rounded-lg py-2 text-[13px] font-medium transition", mode === m ? "bg-ink-950 text-white" : "text-ink-600 hover:text-ink-950")}
               >
                 {m === "signin" ? "Log in" : "Sign up"}
               </button>
@@ -140,14 +158,20 @@ export default function Login() {
         </div>
       </div>
 
-      <div className="relative hidden overflow-hidden bg-ink-950 lg:block">
+      <div className="relative hidden overflow-hidden bg-[#0b0d14] lg:block">
+        {/* the landing's poster: deep blue and rust washes, grain, faint grid */}
+        <div className="absolute inset-0 bg-[radial-gradient(60%_50%_at_15%_10%,rgb(36_52_110/0.55),transparent),radial-gradient(50%_45%_at_90%_85%,rgb(110_60_30/0.45),transparent)]" />
         <div className="absolute inset-0 bg-grid-dark mask-radial" />
-        <div className="absolute -bottom-40 -left-20 h-[500px] w-[700px] rounded-full bg-[radial-gradient(closest-side,rgb(50_213_131/0.18),transparent)]" />
+        <div className="absolute inset-0 bg-grain opacity-[0.07] mix-blend-overlay" />
+        <div className="absolute top-16 right-14 animate-float-slow" aria-hidden>
+          <Bolt size={58} rotate={12} />
+        </div>
         <div className="relative flex h-full flex-col justify-between p-12">
           <LogoMark dark className="size-9" />
           <div>
-            <p className="max-w-md text-4xl leading-[1.08] font-semibold tracking-[-0.035em] text-white">
-              Your next job. <Accent>Already in motion.</Accent>
+            <p className="font-mono text-[11px] font-semibold tracking-[0.42em] text-coral-400 uppercase">Your next job</p>
+            <p className="mt-4 max-w-md font-serif text-[3.4rem] leading-[1.02] tracking-[-0.02em] text-white">
+              Already in <span className="font-display font-extrabold tracking-[-0.03em] text-sun-400 [text-shadow:3px_3px_0_rgb(110_60_30/0.9)]">MOTION.</span>
             </p>
             <ul className="mt-8 space-y-3">
               {["Openings from official company career pages", "Transparent match scores for every role", "Nothing submitted without your approval"].map((t) => (

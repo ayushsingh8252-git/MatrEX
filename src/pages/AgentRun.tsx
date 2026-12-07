@@ -296,7 +296,7 @@ export default function AgentRunPage() {
       <div className="mb-5 flex items-center gap-3">
         {company && <CompanyLogo company={company} />}
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold tracking-[-0.02em] text-ink-950">
+          <h1 className="truncate font-serif text-[1.75rem] leading-tight font-normal tracking-[-0.015em] text-ink-950">
             {job ? <Link to={`/jobs/${job.id}`} className="hover:underline">{job.title}</Link> : "Application agent"}
           </h1>
           <p className="text-[13px] text-ink-500">

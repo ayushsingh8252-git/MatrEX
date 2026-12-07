@@ -16,7 +16,8 @@ with counsel. Everything below is planned as if it applies now.
   how the data is processed.
 - **Data Processors** act for MATRIX:
   - the hosting provider (database and file storage);
-  - Groq, for AI text help (email openings, form-label matching), only when
+  - Groq, for AI text help (email openings, form-label matching, the Ask
+    MATRIX assistant), only when
     the candidate opts in (Anthropic instead, if a deployment uses the Claude
     API);
   - Google (Gemini API), for reading the cloud browser's screenshots, only
@@ -40,6 +41,7 @@ with counsel. Everything below is planned as if it applies now.
 | Cloud browser screenshots (they show the filled form) | Proof of what was filled and submitted | No one; Telegram if the run came from there | **30 days after the run ends** (hourly job) |
 | Live view frames during an "I'm not a robot" check, and the candidate's clicks on them | Letting the candidate tick the check themselves | No one (shown only to the signed-in candidate who owns the run) | Kept in memory only, never written to disk; dropped when the check or the run ends |
 | AI prompts: name, role, experience, location, skills, job description; form labels | AI help | Groq, **only with opt-in** | Not stored by MATRIX; see Groq's API retention terms |
+| Assistant chats: the candidate's messages, first name, role, experience, locations, skills, missing profile details, their applications, open jobs (no phone, email or resume file) | Ask MATRIX | Groq, **only with opt-in** | Not stored on the server; kept in the browser tab until it is closed. The audit log records that a message was sent, not its text |
 | Cloud browser screenshots and page text sent for reading (the filled form shows the candidate's answers and contact details) | Finding the form, checking it before approval, reading the result | Google (Gemini API), **only with opt-in** | Not stored by MATRIX beyond the screenshot itself; see Google's Gemini API terms (paid tier: not used for training) |
 | Telegram chat id and username; phone if shared at Telegram sign-up | Alerts and the apply loop | Telegram | Until disconnected or deleted |
 | Extension connection code (SHA-256 only) | Signing in the extension | No one | Until replaced or disconnected |
