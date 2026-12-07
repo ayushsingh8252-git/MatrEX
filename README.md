@@ -1,253 +1,111 @@
-# MATRIX — AI-Powered Job Discovery & Application Platform
+<div align="center">
 
-> Your next job. Already in motion.
+# MATRIX
 
-MATRIX is a company-centric job discovery platform. It maintains a directory of companies and their official career pages, surfaces fresh openings, matches them to a candidate's profile and (in later phases) assists with approval-gated applications.
+**An AI job agent that finds the right openings, fills the application, and waits for your yes before anything is sent.**
 
-**Current: Phases 2a–2d.** React frontend + Rust API + PostgreSQL.
+[![Live](https://img.shields.io/badge/live-matrexai.duckdns.org-22c55e?style=for-the-badge)](https://matrexai.duckdns.org)
 
-- **Accounts & data (2a):** profiles, resume upload, saved jobs, settings and the application tracker live on the server, so a user's data follows them between devices.
-- **Job discovery (2b):** a crawler reads openings from each company's official careers source every 6 hours, keeps them in step and closes listings that disappear.
-- **Matching (2c):** match scores are computed on the server; uploaded resumes (PDF/DOCX) are read for skills; candidates get in-app alerts for new roles above their threshold.
-- **Telegram sign-up (2e):** people can sign up in the bot with their phone number and set up their profile there (resume, experience, up to 5 locations).
-- **Telegram alerts (2d):** candidates connect Telegram from Settings and get the same alerts there, with **Apply** (adds the job to their tracker as Prepared) and **Skip** buttons.
+![Rust](https://img.shields.io/badge/Rust-axum-000?logo=rust)
+![React](https://img.shields.io/badge/React_19-TypeScript-61dafb?logo=react&logoColor=000)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL_17-336791?logo=postgresql&logoColor=fff)
+![Playwright](https://img.shields.io/badge/Playwright-Chromium-2ead33?logo=playwright)
+![LLM](https://img.shields.io/badge/LLM-Groq_+_Gemini_Vision-f55036)
+![Docker](https://img.shields.io/badge/Docker-Caddy_HTTPS-2496ed?logo=docker&logoColor=fff)
 
-Not built yet: AI agents, email and WhatsApp delivery, and real applications. MATRIX never contacts employers.
+**[Open the app →](https://matrexai.duckdns.org)**
 
-## Run
+</div>
 
-Requires Docker and Node 20+.
+---
+
+## What it does
+
+1. **Discover.** A crawler reads openings straight from companies' official career pages every 6 hours. There are no job-board scrapes and no made-up listings.
+2. **Match.** Each job is scored against your profile (skills 60, experience 20, location 10, role 10). Uploaded resumes are read to find your skills.
+3. **Apply.** An agent drafts the email or fills the company's form in a cloud browser, and streams every step to a live screen.
+4. **Approve.** Nothing is submitted until you tap **Submit it**, on the web or in Telegram.
+
+You can use it on the website, in a Telegram bot, or through a Chrome extension.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U["Candidate<br/>Web · Telegram · Chrome extension"] -->|HTTPS| C["Caddy<br/>TLS + static site"]
+    C --> A["Rust API<br/>axum · sqlx · tokio"]
+    A --> DB[("PostgreSQL")]
+    A --> CR["Crawler<br/>robots.txt-aware"]
+    CR --> CP["Official career pages<br/>Lever · Workday · Keka · JSON-LD"]
+    A --> T["Groq LLM<br/>text"]
+    A --> V["Gemini<br/>vision"]
+    A <-->|"job queue<br/>token auth"| K["Cloud browser<br/>Playwright Chromium"]
+
+    subgraph isolated["Isolated network: no route to the database"]
+        K
+    end
+```
+
+Production runs on one EC2 server with Docker Compose. Caddy issues and renews the HTTPS certificate on its own, and database migrations run when the API starts.
+
+## AI system design
+
+The agent is built so that an LLM mistake can't turn into a wrong application.
+
+```mermaid
+flowchart LR
+    M[Match] --> D["Draft<br/>LLM"] --> G{"Guardrails"}
+    G -->|pass| H["Candidate approves"]
+    G -->|fail| F["Fixed template"] --> H
+    H --> B["Cloud browser fills form"] --> VC{"Vision check<br/>+ re-fill diff"}
+    VC --> S["Candidate taps Submit"] --> R["Read result page"]
+```
+
+| Concern | How MATRIX handles it |
+|---|---|
+| **Hallucination** | Drafts are rejected if they name a skill you don't have. A rejected draft is rewritten once with those words banned, then falls back to a fixed template. |
+| **Prompt injection** | Text copied from career pages goes into the prompt marked as data, so it can't steer the model. |
+| **Grounded vision** | A Gemini answer about a screenshot is used only when it quotes text that really is on the page. |
+| **Grounded chat** | The assistant recommends jobs by tag, and the page turns each tag into a real job card. It can't show a job that doesn't exist. |
+| **Human in the loop** | The worker stops at the filled form. Before pressing Submit, it fills the form again and compares it with the screenshot you approved. |
+| **Captchas** | MATRIX never solves them. You tick the box in a live, clickable view of the cloud browser. |
+| **Privacy** | AI help is off by default and asks for consent. Your phone number, email and resume file are never sent to the model. |
+| **Resilience** | When a vision model is busy, the next one in the list is tried, and Groq is retried when rate-limited. Without any AI, the agent still works on templates. |
+| **Abuse limits** | At most 20 agent runs a day, 3 applications to one company in 30 days, and 10 cloud-browser fills a day. Every action is written to an audit log. |
+
+## Engineering highlights
+
+- **Rust backend.** An async API built on axum, sqlx and tokio. Passwords are hashed with Argon2. Session tokens are random 256-bit values, stored only as SHA-256 hashes.
+- **Polite crawler.** It obeys robots.txt, sends one request at a time per host with 1.5 s between them, and caps responses at 6 MB. If a source suddenly returns nothing, the run counts as failed and no listings are closed.
+- **Realtime.** The agent's live screen and the assistant's answers stream over server-sent events.
+- **Sandboxed browser.** The cloud browser runs on its own Docker network and refuses private addresses, so it can't reach the database or internal services.
+- **Data protection.** Users can export or delete all their data. Screenshots are deleted after 30 days. The [DPDP review](docs/DPDP-REVIEW.md) covers India's data protection law.
+- **End-to-end tests.** Each integration is tested against a mock of its outside service: LLM, Google OAuth, Telegram, the extension, the cloud browser and the limits (see [`scripts/`](scripts)).
+
+## Tech stack
+
+| Layer | Tech |
+|---|---|
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4 |
+| API | Rust, axum 0.8, sqlx, tokio |
+| Data | PostgreSQL 17 |
+| AI | Groq (`gpt-oss-120b`) for text, Gemini 2.5 Flash for vision, Claude API as an optional text provider |
+| Automation | Playwright Chromium worker, Chrome extension (Manifest V3) |
+| Channels | Web, Telegram bot, Google OAuth (PKCE) |
+| Infra | Docker Compose, Caddy, AWS EC2, S3 backup script |
+
+## Run locally
 
 ```bash
-docker compose up --build -d   # Postgres + API on http://localhost:8080 (migrates and seeds itself)
-npm install
-npm run dev                    # http://localhost:5173 (proxies /api to :8080)
+docker compose up --build -d     # Postgres + API on :8080 (migrates and seeds itself)
+npm install && npm run dev       # app on http://localhost:5173
 ```
 
-| Command | What it does |
-|---|---|
-| `npm run build` | typecheck + production build |
-| `npm run preview` | serve the production build (also proxies `/api`) |
-| `node scripts/api-smoke.mjs` | end-to-end API checks against a running API |
-| `node scripts/export-seed.mjs` | regenerate `server/seed/*.json` from `src/data` after editing companies or demo jobs |
-| `docker compose logs -f api` | API logs |
-| `docker compose down -v` | stop and **delete** the database and uploads |
+To add the cloud browser, put `WORKER_TOKEN` (32+ characters) in `.env` and run `docker compose --profile worker up --build -d`.
 
-**Production (one server, HTTPS):** `docker-compose.prod.yml` adds Caddy in front: it serves the built website and the API on one domain with a Let's Encrypt certificate. It also sets secure cookies and turns off the demo jobs. Step by step for AWS EC2: [deploy/EC2.md](deploy/EC2.md).
+## Docs
 
-### Configuration
-
-| Variable | Where | Default |
-|---|---|---|
-| `POSTGRES_PASSWORD` | compose | `matrix-dev-only`. Set a real secret outside local development |
-| `CORS_ORIGIN` | API | `http://localhost:5173` |
-| `COOKIE_SECURE` | API | `true`. Compose sets `false` for plain-http localhost |
-| `SESSION_DAYS` | API | `30` |
-| `SEED_DEMO_JOBS` | API | Compose sets `true`. Upserts the labelled demo jobs |
-| `CRAWL_ENABLED` | API | `true`. Scheduled job discovery |
-| `CRAWL_INTERVAL_HOURS` | API | `6` |
-| `CRAWL_INITIAL_DELAY_SECS` | API | `30`. First crawl after start-up |
-| `CRAWL_DELAY_MS` | API | `1500`. Pause between two requests to the same host (min. 500) |
-| `CRAWLER_USER_AGENT` | API | `Mozilla/5.0 (compatible; JobDiscoveryBot/0.1)`. Add a contact URL before running in production |
-| `ADMIN_TOKEN` | API | unset. When set (16+ chars), enables `POST /api/admin/crawl` with header `x-admin-token` |
-| `TELEGRAM_BOT_TOKEN` | API | unset. The token from @BotFather; turns Telegram alerts on. Put it in `.env` (git-ignored) |
-| `TELEGRAM_BOT_USERNAME` | API | unset. The bot's username, without `@`. Required with the token |
-| `GROQ_API_KEY` | API | unset. Text AI: application email openings and form-label matching. Without a text key the agent uses its template. Put keys in `.env` |
-| `GROQ_MODEL` | API | `openai/gpt-oss-120b` |
-| `GEMINI_API_KEY` | API | unset. Vision AI: the cloud browser's screenshots (find the Apply button, check the filled form, read the page after Submit) |
-| `GEMINI_MODELS` | API | `gemini-2.5-flash,gemini-flash-lite-latest,gemini-flash-latest`, tried in order when one is busy |
-| `ANTHROPIC_API_KEY` | API | unset. Text AI on the Claude API instead, used only when `GROQ_API_KEY` isn't set |
-| `ANTHROPIC_MODEL` | API | `claude-opus-5-5` |
-| `WORKER_TOKEN` | API, worker | unset. Shared secret (32+ characters) of the cloud browser worker; turns on "Fill it for me" |
-| `WORKER_ALLOW_HOSTS` | worker | unset. Tests only: private hosts the browser may open, comma-separated |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | unset. Turn on **Continue with Google** (set both). The Google client's redirect URI must be `${APP_URL}/api/auth/google/callback`. Setup: `deploy/EC2.md` |
-| `APP_URL` | API | `CORS_ORIGIN`. Public frontend address, used in links the bot sends. "View in MATRIX" buttons appear only when it isn't localhost |
-| `VITE_API_PROXY` | Vite | `http://localhost:8080` |
-| `VITE_API_BASE_URL` | frontend | empty (same origin). Set it only when the API is on another origin |
-
-## API
-
-All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
-
-| Route | |
-|---|---|
-| `GET /health` | liveness + DB check |
-| `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | session cookie auth (`HttpOnly`, `SameSite=Lax`) |
-| `GET /companies`, `/companies/{id}`, `/jobs`, `/jobs/{id}` | public catalog (`/jobs` also returns recently closed listings; the UI hides them) |
-| `GET /sources` | how each company's openings are discovered, last check, open count |
-| `POST /admin/crawl` | run discovery now (needs `ADMIN_TOKEN`) |
-| `GET /me/matches` | match score for every open job, for the signed-in candidate |
-| `GET /me/notifications`, `POST /me/notifications/read` | in-app job alerts |
-| `GET/PUT /me/profile`, `POST/DELETE /me/resume`, `GET /me/resume/file` | profile + resume (PDF/DOC/DOCX, ≤ 5 MB, checked by content) |
-| `GET/POST /me/applications`, `PATCH/DELETE /me/applications/{id}` | tracker. Creating one never contacts the employer |
-| `GET /me/saved`, `PUT/DELETE /me/saved/{jobId}` | saved jobs |
-| `GET/PUT /me/settings`, `GET /me/activity` | preferences, activity derived from real events |
-| `GET/PUT/DELETE /me/telegram`, `POST /me/telegram/link` | Telegram status, pause/resume alerts, disconnect; one-time connect link (valid 15 min) |
-| `GET/DELETE /me/extension`, `POST /me/extension/token` | browser extension status, disconnect; a new connection code (shown once, replaces the old) |
-| `POST /me/agent/runs/{id}/browser`, `/submit`, `/self`; `GET /me/agent/runs/{id}/shots/{seq}` | cloud browser: fill the form, submit the approved filled form, finish it yourself; step screenshots |
-| `GET /auth/providers`; `GET /auth/google?next=`, `GET /auth/google/callback` | the sign-in options this server offers; Sign in with Google (OAuth code flow with PKCE; ends on the page in `next`, or on `/login?error=…`) |
-| `GET /stats` | public counts for the landing and login pages: accounts, career pages, open jobs, applications sent (cached for a minute) |
-| `GET/POST /me/assistant` | Ask MATRIX: status (AI available, consent, messages used today); send the chat and get the answer as server-sent events (`jobs`, `text`, then `done` or `error`) |
-| `GET /me/audit` | what MATRIX did for the candidate and what was sent where (the full log is in `/me/export`) |
-| `GET /admin/metrics?days=30`, `POST /admin/retention` | agent funnel, channels, AI, browser, extension and limits; run the screenshot retention job now (need `ADMIN_TOKEN`) |
-| `GET /me/agent/runs/{id}/live`, `POST /me/agent/runs/{id}/live/click`; `POST /me/agent/runs/{id}/answers` | live view of the browser during an "I'm not a robot" check, and the candidate's clicks on it; several missing answers at once |
-| `POST /worker/claim`, `/worker/runs/{id}/step`, `/look`, `/live`, `/submitting`, `/result` | for the cloud browser worker only (`WORKER_TOKEN`) |
-| `GET /ext/me`, `/ext/runs?url=`, `/ext/runs/{id}/fill`, `/ext/resume`; `POST /ext/runs/{id}/map`, `/report`, `/confirm` | for the browser extension only (`Authorization: Bearer mxe_…`); acts only on runs the candidate approved |
-| `GET /me/export`, `DELETE /me` | download all my data; delete the account (password required) |
-
-### Telegram alerts
-
-1. Create a bot with [@BotFather](https://t.me/BotFather) and put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in `.env` next to `docker-compose.yml`.
-2. `docker compose up --build -d`. The log shows `telegram: bot @<name> connected`.
-3. In MATRIX, open **Settings → Telegram alerts → Connect Telegram** and tap **Start** in the chat that opens.
-
-People can also start in Telegram with no MATRIX account. Messaging the bot shows a welcome screen with **Share my phone number** (Telegram confirms the number is theirs) and **I already have a MATRIX account**. Sharing the number creates an account with no email or password. The bot then asks for a resume (PDF/DOCX, or typed skills), years of experience and up to 5 locations, and sends the best open matches straight away. If the number matches one typed into a website profile, the accounts are not merged, because that number was never verified; the person chooses. `/delete` removes a Telegram-created account entirely, and only disconnects a website account.
-
-The bot long-polls Telegram, so it needs no public URL and works on localhost. Run only one API instance with the token set: two pollers on one bot conflict. New `job_match` alerts are delivered within about 15 seconds of the crawl creating them. Bot commands: `/profile`, `/resume`, `/locations`, `/matches`, `/stop`, `/start`, `/delete`, `/help`.
-
-**Applying from Telegram.** An alert's **Apply** button starts the application agent. The bot follows the run in the chat: it asks for anything missing (the candidate types the answer), shows the email draft or form answers, and waits for **Approve**. Then it sends a Gmail link and the candidate's resume file. The candidate sends the email themselves and taps **I've sent it**, which marks the application Submitted. A week after submitting, and at most three times, the bot asks whether the company replied (**Interview / Rejected / No reply yet**). The same run can be opened on the website at `/agent/<id>`.
-
-### AI-drafted emails
-
-With a text AI key set (`GROQ_API_KEY`, or `ANTHROPIC_API_KEY`), and only for candidates who turn on **AI help** in Settings (off by default, because it sends profile facts to the AI provider), the agent asks the AI to write the opening of each application email, and the live screen shows it as it is written. Only the opening comes from the AI; the greeting, the candidate's details (notice period, CTC and so on) and the signature are filled in from the profile and answer bank. The prompt holds the profile facts and the job's description, marked as data so text copied from a careers page can't steer it. The phone number, email address and resume file are not sent. Before a draft is shown for approval, MATRIX checks that it isn't empty, too long or full of placeholders, and that it names no skill the candidate hasn't listed (skills in the role's title are allowed). A draft that names such a skill is rewritten once, with those words named as off-limits. If a check still fails, if the AI can't be reached, or if it declines, the agent uses the fixed template and says why. Groq is retried once when it is rate-limited. On the Claude API, server-side refusal fallbacks are on (`fallbacks: "default"`).
-
-**Vision.** With `GEMINI_API_KEY` set and the same consent, the API has Gemini read some of the cloud browser's screenshots: to find the button that opens the form when it isn't called "Apply", to check the filled form for errors or empty required fields before the candidate approves it (anything flagged is repeated in the approval message), and to read the page after Submit when it doesn't use the usual "thank you for applying" wording. Gemini's answers are only used when they quote text that is really on the page, and it never presses Submit or sign-in buttons. Busy models (503) are retried and then skipped for the next one in `GEMINI_MODELS`; with none available the browser carries on without AI.
-
-**Ask MATRIX (the assistant, `/assistant`).** With the same key and consent, candidates can chat about their job search. Each message sends the AI the conversation so far (the last 12 turns) and a short snapshot from MATRIX's own data: the candidate's first name, role, experience, locations and skills, which profile details are missing, their applications, and up to 14 open jobs picked for the question (keyword hits, best matches, newest). Phone number, email address and resume file are not sent. The AI recommends jobs by tag, and the page turns each tag into a job card with **Details** and **Auto apply**, so it can only show jobs that exist. It can't apply or send anything itself. Chats are not stored on the server; the page keeps them in the browser tab until it is closed. Each message is recorded in the activity log, and there is a limit of 60 messages per candidate per day. On Groq's free tier (8000 tokens per minute) a burst of questions can be rate-limited; the page then asks the candidate to wait a few seconds.
-
-**Live test with the real providers:** `scripts/ai-live-e2e.mjs` (needs the keys in `.env`, the worker profile and internet; it makes a few dozen small API calls).
-
-Testing without a real key: `scripts/llm-e2e.mjs` runs a mock Claude API on port 8098. Start the API with `GROQ_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY=test-key-not-real ANTHROPIC_BASE_URL=http://host.docker.internal:8098 docker compose up -d` (the empty values keep the real keys in `.env` out of the mock test), then run `node scripts/llm-e2e.mjs`. Run `scripts/api-smoke.mjs` without the key: it checks the template wording.
-
-### Browser extension
-
-`extension/` is a Chrome extension (Manifest V3) that fills a company's application form with the answers approved on the agent screen. To install it, open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick the `extension` folder. In MATRIX, open **Settings → Browser extension → Make a connection code** and paste the code into the extension with your MATRIX address.
-
-On a company's apply page, click the extension and **Fill this form**. The extension:
-- fills the empty fields it recognises from your profile and answer bank, finding labels the way Keka and other Angular forms lay them out as well as linked labels;
-- attaches your resume;
-- never overwrites what you typed and never fills passwords, captchas or referral fields;
-- never presses Submit.
-
-If AI help is on, the labels no rule recognised are sent to the text AI, which only picks which saved answer each label means. The values always come from your answers, and "expected salary" labels are never sent. Every field the extension fills appears on the live agent screen. You check the page, submit it yourself, and click **I've submitted it**. The extension reads only the open tab, and only when you click it (`activeTab`). Its only other access is to your MATRIX address, which it asks for when you connect.
-
-### Cloud browser (one tap)
-
-`worker/` is a headless Chromium (Playwright) that applies on company forms for the candidate:
-1. **Fill it for me**, on the agent screen or in Telegram, hands the approved answers to the worker.
-2. The worker opens the apply page, clicks **Apply** if the form is behind it, and fills the form with the same filler as the extension. It sends a screenshot after every action to the live screen. The filled form and the page after submitting also go to Telegram as photos.
-3. It stops at the filled form. Nothing is submitted until the candidate taps **Submit it**.
-4. The worker then fills the form again, checks that the same fields were filled as in the approved screenshot, and presses Submit once. It reports what the page said.
-
-**"I'm not a robot" checks.** MATRIX never answers these itself. A form with a reCAPTCHA, hCaptcha or Turnstile box is still filled. After **Submit it**, the agent screen shows a live, clickable view of the worker's browser, and Telegram sends an **Open the live view** link. The candidate ticks the box there, and solves any picture puzzle. The worker presses Submit as soon as the check passes. If it isn't done within `HUMAN_CHECK_SECONDS` (default 240) or the run is stopped, nothing is submitted.
-
-The worker hands back to the candidate, with nothing submitted, on a sign-in page, a required question MATRIX has no answer for, or a form that changed. It never opens private or internal addresses, and it runs on its own Docker network with no route to the database.
-
-Run it with `WORKER_TOKEN` (32+ characters) in `.env` and `docker compose --profile worker up --build -d`. "Fill it for me" appears once the worker is polling. Test: `scripts/browser-e2e.mjs` runs a fixture careers site and a mock Bot API (the command is in the file's header).
-
-**Watch it apply without sending anything real.** Add `WORKER_ALLOW_HOSTS=host.docker.internal` to `.env`, restart the stack, and run `node scripts/demo-site.mjs`. It adds three practice jobs (search "Practice"), and the applications they receive are printed in that terminal. "Practice: Support Engineer" has an "I'm not a robot" box to tick in the live view. Stop it with Ctrl+C, which removes the practice jobs.
-
-Testing: `node scripts/extension-e2e.mjs` runs the filler against fixture forms in jsdom and the extension's flow against the API.
-
-### Limits, audit and retention
-
-- **Limits:** 20 agent runs a day per candidate; 3 applications to one company in 30 days; 10 cloud-browser form fills a day; 30 AI label matches a day.
-- **Audit:** every start, approval, application sent (with where it went), AI use, consent change and limit hit is audit-logged. Candidates see theirs in Settings and in their data download. Deleting an account keeps only anonymous "what happened when" rows.
-- **Retention:** cloud-browser screenshots are deleted 30 days after the run ends, by an hourly job.
-- **Metrics:** `GET /api/admin/metrics` shows the agent funnel and where runs stop.
-- **DPDP:** [docs/DPDP-REVIEW.md](docs/DPDP-REVIEW.md) covers the data inventory, what is in place and what is still open.
-
-Test: `ADMIN_TOKEN=e2e-admin-token-0123456789 docker compose up -d`, then `node scripts/limits-e2e.mjs`.
-
-Testing Sign in with Google without Google: `scripts/google-e2e.mjs` runs a mock Google on port 8096 and checks the redirect (PKCE, state cookie), the code exchange, new, returning and linked accounts, refusals (cancel, wrong state, unverified email, conflict, failed exchange, unsafe `next`), deleting a Google account, the public counts and the admin account metrics. Start the API with `GOOGLE_CLIENT_ID=e2e-client.apps.googleusercontent.com GOOGLE_CLIENT_SECRET=e2e-google-secret GOOGLE_AUTH_URL=http://host.docker.internal:8096/auth GOOGLE_TOKEN_URL=http://host.docker.internal:8096/token GOOGLE_USERINFO_URL=http://host.docker.internal:8096/userinfo ADMIN_TOKEN=e2e-admin-token-0123456789 docker compose up -d`, then run `node scripts/google-e2e.mjs` (or `node scripts/google-e2e.mjs https://<host>` against an HTTPS deployment).
-
-Testing the bot without Telegram: `scripts/telegram-e2e.mjs` runs a mock Bot API on port 8099. Start the API with `TELEGRAM_BOT_TOKEN=123456:e2e-test-token-not-a-real-bot-token-000 TELEGRAM_BOT_USERNAME=matrix_test_bot TELEGRAM_API_BASE=http://host.docker.internal:8099 docker compose up -d`, then run `node scripts/telegram-e2e.mjs`. Leave `TELEGRAM_API_BASE` unset in real use.
-
-Security: Argon2 password hashes; random 256-bit session tokens, stored only as SHA-256; failed logins rate-limited per email; unknown emails take as long as wrong passwords; uploads stored under random keys outside the web root.
-
-## Routes
-
-| Route | Page |
-|---|---|
-| `/` | Landing page |
-| `/dashboard` | Candidate dashboard |
-| `/jobs`, `/jobs/:id` | Job discovery (search, 8 filters, sorting) and job detail |
-| `/companies`, `/companies/:id` | Vadodara company directory and company profile |
-| `/applications` | Application tracker (7 statuses, timeline) |
-| `/profile` | Resume upload UI and editable candidate profile |
-| `/assistant` | Ask MATRIX: chat about jobs, your profile and applications; job cards with Auto apply |
-| `/settings` | Notifications, saved answers, AI help, Telegram, extension, activity log, data export, logout, account deletion |
-| `/login` | Sign in / sign up with email or Google (`?mode=signup`, `?next=/path`, `?error=google_…`) |
-
-Workspace routes require an account. Signed-out visitors are sent to `/login?next=…`.
-
-## Job discovery
-
-Each company has one source in `server/seed/job-sources.json`, checked by hand against its official careers page:
-
-| Kind | Read from | Companies |
-|---|---|---|
-| `keka`, `lever`, `workable`, `workday` | the public job feed of the hiring platform the company's careers page links to | Matrix Comsec, Prakash, Allata, Civica, Mastercard, MRI |
-| `jsonld` | schema.org `JobPosting` data on the careers page | Atyantik |
-| `links` | job pages linked from the careers page | WOVV, Spaculus, Svaapta, Pavans |
-| `manual` | not read automatically; the UI says so and links to the career page | the other 9 |
-
-Rules the crawler follows:
-
-- **Official sources only**, and only openings in Vadodara (or with no location stated).
-- **robots.txt is obeyed.** Pavans' job pages are on a host that disallows crawlers, so only the titles shown on pavansgroup.com are used.
-- **Polite:** one request at a time per host, 1.5 s apart, 30 s timeout, 6 MB response cap.
-- **Nothing is invented.** Experience, work mode and skills come from the listing text; unstated experience stays "not stated". Salary is not guessed.
-- **Expiry:** a listing missing from its source is closed on the next run; one past its "apply by" date is closed; closed listings nobody saved or applied to are deleted after 60 days. If a source suddenly returns nothing, that is treated as a failure and nothing is closed.
-
-Run a crawl by hand:
-
-```bash
-ADMIN_TOKEN=$(openssl rand -hex 24) docker compose up -d
-curl -X POST -H "x-admin-token: $ADMIN_TOKEN" http://localhost:8080/api/admin/crawl
-```
-
-## Matching
-
-`server/src/matching.rs` (and its browser copy `src/lib/matching.ts`, used for the signed-out preview) scores skills 60 · experience 20 · location 10 · role 10. Skills are compared through one shared dictionary (`server/src/skills.rs`), so "ReactJS" on a resume matches "React" on a job. A listing with no stated experience gets a neutral experience score.
-
-Uploaded PDF and DOCX resumes are read once to find skills; only the skill names are stored, not the text. The candidate chooses which suggested skills to add. Legacy `.doc` files and scanned PDFs are stored but not read.
-
-After each crawl, new listings are scored for every candidate with job alerts on; matches at or above their threshold appear in the bell menu.
-
-## Structure
-
-```
-server/           Rust API (axum + sqlx + Postgres)
-  migrations/     SQL schema
-  seed/           companies.json, demo-jobs.json (generated by scripts/export-seed.mjs)
-  seed/job-sources.json  where each company's openings are read from
-  src/crawler/    discovery: polite fetcher (robots.txt), source adapters, normalisation, scheduler
-  src/routes/     auth, catalog, account, applications, resume, discovery
-  src/matching.rs, skills.rs, resume_parse.rs
-scripts/          export-seed.mjs, api-smoke.mjs
-src/
-  types/          Domain types (Company, Job, Candidate, Application, …)
-  data/           Companies (researched), demo jobs, demo candidate for the signed-out preview
-  services/api.ts REST client for the MATRIX API
-  lib/            Pure business logic: matching, job filters, formatting, dates
-  store/          Session-aware state: loads the signed-in user's data from the API
-  hooks/          useAsync, useCatalog, useDocumentTitle
-  components/
-    ui/           Design-system primitives (Button, Badge, Card, Form, Modal, …)
-    layout/       Marketing + app shells, sidebar, topbar
-    landing/      Landing page sections
-    jobs/ companies/ applications/ dashboard/ profile/
-  pages/          Route components (code-split)
-```
-
-## Data integrity
-
-- **Companies** (`src/data/companies.ts`): 20 companies with a Vadodara presence, researched on 5 Dec 2026 from each official website. A career-page URL is filled in only if it is linked from the official site *and* loaded during research; otherwise it is empty and marked **"Career page not verified"**. Each record lists its verification sources.
-- **Live jobs** (`verification = 'live'`): read from the official source and labelled **Official source**, with a link to the original listing and when it was last checked.
-- **Demo jobs** (`verification = 'demo'`): simulated and labelled **DEMO DATA**. Once live listings exist they are hidden unless you tick "Include demo listings"; the static website preview (no API) shows only these.
-- **Applications**: real records in the user's own tracker. MATRIX has not sent anything to any employer; status changes are the candidate's own notes.
-
-## Next
-
-The application agent is built end to end: phases A–H in [docs/APPLY-AGENT-PLAN.md](docs/APPLY-AGENT-PLAN.md) cover everything from the application package to the live agent screen, the extension, one-tap apply and the DPDP controls. Before launch, the open items in [docs/DPDP-REVIEW.md](docs/DPDP-REVIEW.md) remain: privacy notice, 18+ declaration, grievance contact, breach runbook and processor agreements. Email delivery for alerts needs a mail provider and a sender domain first.
+- [Full reference](docs/REFERENCE.md): every setting, API route, flow and test
+- [Deploy to AWS EC2](deploy/EC2.md)
+- [Application agent design](docs/APPLY-AGENT-PLAN.md)
+- [DPDP review](docs/DPDP-REVIEW.md)
