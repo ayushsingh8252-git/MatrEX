@@ -21,6 +21,10 @@ pub struct SessionUser {
     id: Uuid,
     email: String,
     created_at: DateTime<Utc>,
+    /// Signs in with a password (false for Google and Telegram accounts).
+    has_password: bool,
+    /// Linked to a Google account.
+    google: bool,
 }
 
 #[derive(Deserialize)]
@@ -121,6 +125,8 @@ pub async fn signup(
         id,
         email,
         created_at: Utc::now(),
+        has_password: true,
+        google: false,
     };
     Ok((
         StatusCode::CREATED,
@@ -138,17 +144,21 @@ pub async fn login(
     let email = body.email.trim().to_lowercase();
     state.limiter.check(&email)?;
 
-    let row: Option<(Uuid, String, DateTime<Utc>)> =
-        sqlx::query_as("SELECT id, password_hash, created_at FROM users WHERE email = $1")
-            .bind(&email)
-            .fetch_optional(&state.db)
-            .await?;
-    let ok = auth::verify_password(body.password, row.as_ref().map(|r| r.1.clone())).await?;
-    let Some((id, _, created_at)) = row.filter(|_| ok) else {
+    let row: Option<(Uuid, Option<String>, DateTime<Utc>, bool)> = sqlx::query_as(
+        "SELECT id, password_hash, created_at, google_sub IS NOT NULL FROM users WHERE email = $1",
+    )
+    .bind(&email)
+    .fetch_optional(&state.db)
+    .await?;
+    let ok = auth::verify_password(body.password, row.as_ref().and_then(|r| r.1.clone())).await?;
+    let google_only = row.as_ref().is_some_and(|r| r.1.is_none() && r.3);
+    let Some((id, _, created_at, google)) = row.filter(|_| ok) else {
         state.limiter.fail(&email);
-        return Err(AppError::InvalidCredentials(
-            "Incorrect email or password.".into(),
-        ));
+        return Err(AppError::InvalidCredentials(if google_only {
+            "This account signs in with Google. Use Continue with Google.".into()
+        } else {
+            "Incorrect email or password.".into()
+        }));
     };
     state.limiter.reset(&email);
     audit(&state, Some(id), "login").await?;
@@ -158,6 +168,8 @@ pub async fn login(
         id,
         email,
         created_at,
+        has_password: true,
+        google,
     };
     Ok((
         [(header::SET_COOKIE, cookie)],
@@ -180,12 +192,18 @@ pub async fn me(
     let Some(user) = auth::current_user(&state, &headers).await? else {
         return Ok(Json(json!({ "user": null })));
     };
-    let created_at: DateTime<Utc> =
-        sqlx::query_scalar("SELECT created_at FROM users WHERE id = $1")
-            .bind(user.id)
-            .fetch_one(&state.db)
-            .await?;
-    Ok(Json(
-        json!({ "user": SessionUser { id: user.id, email: user.email, created_at } }),
-    ))
+    let (created_at, has_password, google): (DateTime<Utc>, bool, bool) = sqlx::query_as(
+        "SELECT created_at, password_hash IS NOT NULL, google_sub IS NOT NULL FROM users WHERE id = $1",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(Json(json!({
+        "user": SessionUser { id: user.id, email: user.email, created_at, has_password, google }
+    })))
+}
+
+/// Which ways to sign in this server offers (public).
+pub async fn providers(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(json!({ "password": true, "google": state.config.google.is_some() }))
 }

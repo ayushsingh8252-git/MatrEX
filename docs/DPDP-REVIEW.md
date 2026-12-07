@@ -23,6 +23,10 @@ with counsel. Everything below is planned as if it applies now.
   - Google (Gemini API), for reading the cloud browser's screenshots, only
     when the candidate opts in;
   - MATRIX's own cloud browser worker.
+- **Google sign-in** (optional) is a sign-in method the candidate picks.
+  MATRIX sends Google nothing about the candidate. Google tells MATRIX the
+  account id, name and verified email, with the candidate's consent on
+  Google's own screen.
 - **Telegram** carries messages the candidate chose to receive there. Treat it
   as a channel the candidate picked, and name it in the notice.
 - **Employers** receive an application only when the candidate approves that
@@ -34,6 +38,8 @@ with counsel. Everything below is planned as if it applies now.
 | Data | Purpose | Shared with | Kept |
 |---|---|---|---|
 | Email, password hash, sessions | Sign-in | No one | Until the account is deleted; sessions 30 days |
+| Google account id (`sub`), name and email from Google, when the candidate signs in with Google | Sign-in; the name starts the profile | No one | Until the account is deleted. Linking a Google account removes that account's password |
+| Counts on the public pages: number of accounts, career pages, open jobs, applications sent | Showing real numbers on the landing and login pages | Public (counts only, never who) | Computed on request, cached for a minute |
 | Profile: name, phone, location, role, experience, current company, expected CTC, skills | Matching and applications | The employer, per approved application | Until deleted |
 | Resume file and extracted skills | Matching and applications | The employer, per approved application (attached by the candidate or the cloud browser) | Until replaced or deleted |
 | Answer bank: notice period, current CTC, work authorisation, relocation, links, custom answers | Filling applications | The employer, per approved application | Until deleted |

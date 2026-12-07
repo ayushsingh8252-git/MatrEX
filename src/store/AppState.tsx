@@ -204,11 +204,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteAccount = useCallback(
-    async (password: string, beforeClear?: () => void) => {
-      await api.deleteAccount(password);
+    /** `secret`: the password, or "DELETE" typed by an account without one. */
+    async (secret: string, beforeClear?: () => void) => {
+      if (user?.hasPassword === false) await api.deleteAccount("", secret);
+      else await api.deleteAccount(secret);
       endSession(beforeClear);
     },
-    [endSession],
+    [endSession, user?.hasPassword],
   );
 
   /* ------------------------------------------------------------- profile */

@@ -21,6 +21,21 @@ export interface SessionUser {
   id: string;
   email: string;
   createdAt: string;
+  /** Signs in with a password (false for Google and Telegram accounts). */
+  hasPassword: boolean;
+  /** Linked to a Google account. */
+  google: boolean;
+}
+
+/** Real counts for the public pages (cached for a minute on the server). */
+export interface PublicStats {
+  candidates: number;
+  joinedThisWeek: number;
+  companies: number;
+  verifiedCareerPages: number;
+  liveJobs: number;
+  newJobsThisWeek: number;
+  applicationsSent: number;
 }
 
 export interface Settings {
@@ -250,6 +265,12 @@ export const api = {
   login: (email: string, password: string) =>
     http<{ user: SessionUser }>("POST", "/auth/login", { email, password }).then((r) => r.user),
   logout: () => http<void>("POST", "/auth/logout"),
+  /** Which ways to sign in the server offers. */
+  providers: () => http<{ password: boolean; google: boolean }>("GET", "/auth/providers"),
+  /** Full-page address that starts Sign in with Google (returns to `next`). */
+  googleSignInUrl: (next?: string | null) =>
+    `${API_BASE_URL}/api/auth/google${next ? `?next=${encodeURIComponent(next)}` : ""}`,
+  publicStats: () => http<PublicStats>("GET", "/stats"),
 
   /* ---- the signed-in candidate ---- */
   getProfile: () => http<Candidate>("GET", "/me/profile"),
@@ -316,7 +337,8 @@ export const api = {
   disconnectExtension: () => http<ExtensionStatus>("DELETE", "/me/extension"),
 
   exportUrl: `${API_BASE_URL}/api/me/export`,
-  deleteAccount: (password: string) => http<void>("DELETE", "/me", { password }),
+  /** Password for password accounts; `confirm: "DELETE"` for the others. */
+  deleteAccount: (password: string, confirm = "") => http<void>("DELETE", "/me", { password, confirm }),
 
   /* ---- AI assistant ---- */
   assistantStatus: () => http<AssistantStatus>("GET", "/me/assistant"),

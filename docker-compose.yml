@@ -59,6 +59,15 @@ services:
       APP_URL: ${APP_URL:-http://localhost:5173}
       # Shared secret of the cloud browser worker; empty turns it off.
       WORKER_TOKEN: ${WORKER_TOKEN:-}
+      # Sign in with Google: an OAuth "Web application" client whose
+      # authorised redirect URI is ${APP_URL}/api/auth/google/callback.
+      # Leave both empty to offer email and password only.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Only for tests against a mock Google; leave unset in real use.
+      GOOGLE_AUTH_URL: ${GOOGLE_AUTH_URL:-}
+      GOOGLE_TOKEN_URL: ${GOOGLE_TOKEN_URL:-}
+      GOOGLE_USERINFO_URL: ${GOOGLE_USERINFO_URL:-}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

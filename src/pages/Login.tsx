@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { ArrowRight, BadgeCheck, Info, ShieldCheck } from "lucide-react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { ApiError, useAppState } from "@/store/AppState";
+import { api } from "@/services/api";
+import { formatCount, usePublicStats } from "@/hooks/usePublicStats";
 import { Logo, LogoMark } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Form";
@@ -26,6 +28,21 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [google, setGoogle] = useState(false);
+  const stats = usePublicStats();
+  const googleError = GOOGLE_ERRORS[params.get("error") ?? ""];
+
+  useEffect(() => {
+    if (!apiAvailable) return;
+    let live = true;
+    api
+      .providers()
+      .then((p) => live && setGoogle(p.google))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [apiAvailable]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -62,6 +79,7 @@ export default function Login() {
   const switchMode = (m: "signin" | "signup") => {
     setErrors({});
     setFormError(null);
+    // switching tabs also clears a Google error from the address
     const p: Record<string, string> = m === "signup" ? { mode: "signup" } : {};
     if (next) p.next = next;
     setParams(p, { replace: true });
@@ -121,7 +139,30 @@ export default function Login() {
             </p>
           )}
 
-          <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
+          {googleError && (
+            <p role="alert" className="mt-6 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700">
+              {googleError}
+            </p>
+          )}
+
+          {google && (
+            <>
+              <a
+                href={api.googleSignInUrl(next)}
+                className="mt-6 flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-ink-200 bg-white text-[14px] font-medium text-ink-900 shadow-card transition hover:-translate-y-0.5 hover:border-ink-300"
+              >
+                <GoogleG className="size-[18px]" />
+                {mode === "signup" ? "Sign up with Google" : "Continue with Google"}
+              </a>
+              <div className="mt-6 flex items-center gap-3 text-[11px] font-medium tracking-[0.18em] text-ink-400 uppercase">
+                <span className="h-px flex-1 bg-ink-200" />
+                or with email
+                <span className="h-px flex-1 bg-ink-200" />
+              </div>
+            </>
+          )}
+
+          <form onSubmit={submit} className={cn("space-y-4", google ? "mt-5" : "mt-6")} noValidate>
             {mode === "signup" && (
               <Field label="Full name" htmlFor="l-name" error={errors.name}>
                 <Input id="l-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
@@ -173,6 +214,20 @@ export default function Login() {
             <p className="mt-4 max-w-md font-serif text-[3.4rem] leading-[1.02] tracking-[-0.02em] text-white">
               Already in <span className="font-display font-extrabold tracking-[-0.03em] text-sun-400 [text-shadow:3px_3px_0_rgb(110_60_30/0.9)]">MOTION.</span>
             </p>
+            {stats && stats.candidates > 0 && (
+              <dl className="mt-8 grid max-w-md grid-cols-3 gap-3">
+                {[
+                  [stats.candidates === 1 ? "job seeker joined" : "job seekers joined", stats.candidates],
+                  ["official career pages", stats.verifiedCareerPages],
+                  ["open roles right now", stats.liveJobs],
+                ].map(([label, n]) => (
+                  <div key={label} className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
+                    <dd className="font-serif text-[2rem] leading-none text-white">{formatCount(n as number)}</dd>
+                    <dt className="mt-1.5 text-[12px] leading-snug text-ink-300">{label}</dt>
+                  </div>
+                ))}
+              </dl>
+            )}
             <ul className="mt-8 space-y-3">
               {["Openings from official company career pages", "Transparent match scores for every role", "Nothing submitted without your approval"].map((t) => (
                 <li key={t} className="flex items-center gap-2.5 text-[14.5px] text-ink-200">
@@ -185,5 +240,26 @@ export default function Login() {
         </div>
       </div>
     </div>
+  );
+}
+
+const GOOGLE_ERRORS: Record<string, string> = {
+  google_off: "Google sign-in isn't set up on this server yet. Use your email instead.",
+  google_cancelled: "Google sign-in was cancelled.",
+  google_expired: "That sign-in took too long or was started in another browser. Try again.",
+  google_failed: "Google sign-in didn't work just now. Try again in a moment.",
+  google_unverified: "Your Google account's email address isn't verified, so MATRIX can't use it.",
+  google_conflict: "This email is already linked to a different Google account. Sign in with that one.",
+};
+
+/** Google's "G" mark, as its sign-in branding guidelines ask. */
+function GoogleG({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden>
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+      <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+    </svg>
   );
 }

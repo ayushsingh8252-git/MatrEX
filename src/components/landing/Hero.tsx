@@ -17,9 +17,11 @@ import {
 } from "./doodles";
 import { LogoMark } from "@/components/ui/Logo";
 import type { Catalog } from "@/hooks/useCatalog";
+import { formatCount, usePublicStats } from "@/hooks/usePublicStats";
 
 export function Hero({ catalog }: { catalog?: Catalog }) {
-  const verified = catalog?.companies.filter((c) => c.careerPageStatus === "verified").length;
+  const stats = usePublicStats();
+  const verified = stats?.verifiedCareerPages ?? catalog?.companies.filter((c) => c.careerPageStatus === "verified").length;
   const reduced = usePrefersReducedMotion();
   // 0 → 1 as the product stage scrolls up: drives the "lay flat" tilt.
   const stage = useScrollProgress<HTMLDivElement>("--p", 1.05, 0.35, reduced);
@@ -120,6 +122,21 @@ export function Hero({ catalog }: { catalog?: Catalog }) {
               </span>
             </div>
           </div>
+
+          {stats && stats.candidates > 0 && (
+            <p className="mt-7 inline-flex items-center gap-2.5 rounded-full border border-ink-200 bg-white/80 py-1.5 pr-4 pl-1.5 text-[13px] text-ink-700 shadow-card backdrop-blur animate-hero-in [animation-delay:1100ms]">
+              <span className="flex -space-x-1.5" aria-hidden>
+                {["#32d583", "#f2cf3c", "#ff7a5c", "#84caff"].map((c) => (
+                  <span key={c} className="size-6 rounded-full border-2 border-white" style={{ background: c }} />
+                ))}
+              </span>
+              <span>
+                <b className="font-semibold text-ink-950">{formatCount(stats.candidates)}</b>{" "}
+                {stats.candidates === 1 ? "job seeker has" : "job seekers have"} joined
+                {stats.joinedThisWeek > 0 && <span className="hidden text-ink-500 sm:inline"> · {formatCount(stats.joinedThisWeek)} this week</span>}
+              </span>
+            </p>
+          )}
 
           <p className="mt-6 text-[12.5px] text-ink-500 animate-hero-in [animation-delay:1150ms]">
             <ShieldCheck className="mr-1.5 -mt-0.5 inline size-3.5 text-signal-600" />

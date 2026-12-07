@@ -73,6 +73,14 @@ pub async fn metrics(State(state): State<AppState>, headers: HeaderMap, Query(q)
 
     Ok(Json(json!({
         "days": days,
+        "accounts": {
+            "total": count("SELECT count(*) FROM users".into()).await?,
+            "bySource": by("SELECT signup_source, count(*) FROM users GROUP BY 1".into()).await?,
+            "withGoogle": count("SELECT count(*) FROM users WHERE google_sub IS NOT NULL".into()).await?,
+            "signups": count(format!("SELECT count(*) FROM users WHERE created_at > {since}")).await?,
+            "logins": by(format!("SELECT COALESCE(detail->>'method', 'password'), count(*) FROM audit_log WHERE at > {since} AND action = 'login' GROUP BY 1")).await?,
+            "usersSignedIn": count(format!("SELECT count(DISTINCT user_id) FROM audit_log WHERE at > {since} AND action IN ('login', 'signup')")).await?,
+        },
         "funnel": { "started": started, "reachedApproval": reached, "approved": approved, "sent": sent, "medianMinutesToSend": median_minutes },
         "runs": {
             "byStatus": by(format!("SELECT status, count(*) FROM agent_runs WHERE created_at > {since} GROUP BY 1")).await?,

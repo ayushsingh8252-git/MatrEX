@@ -6,6 +6,8 @@ mod assistant;
 pub(crate) mod applications;
 mod auth;
 mod catalog;
+mod google;
+mod stats;
 pub(crate) mod extension;
 pub(crate) mod discovery;
 pub(crate) mod resume;
@@ -35,6 +37,10 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))
+        .route("/auth/providers", get(auth::providers))
+        .route("/auth/google", get(google::start))
+        .route("/auth/google/callback", get(google::callback))
+        .route("/stats", get(stats::public))
         // public catalog
         .route("/companies", get(catalog::list_companies))
         .route("/companies/{id}", get(catalog::get_company))

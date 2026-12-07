@@ -25,6 +25,8 @@ export default function Settings() {
   const [password, setPassword] = useState("");
   const [deleteError, setDeleteError] = useState<string>();
   const [deleting, setDeleting] = useState(false);
+  // Google (and Telegram) accounts have no password: they type DELETE instead.
+  const noPassword = user?.hasPassword === false;
 
   const closeDelete = () => {
     setConfirm(false);
@@ -38,7 +40,7 @@ export default function Settings() {
       await deleteAccount(password, () => navigate("/", { replace: true }));
       notify({ tone: "success", title: "Your account has been deleted", description: "Your profile, resume and applications were removed." });
     } catch (e) {
-      setDeleteError(e instanceof ApiError ? (e.fields.password ?? e.message) : "Could not delete the account.");
+      setDeleteError(e instanceof ApiError ? (e.fields.password ?? e.fields.confirm ?? e.message) : "Could not delete the account.");
     } finally {
       setDeleting(false);
     }
@@ -102,7 +104,7 @@ export default function Settings() {
         <AuditCard />
 
         <Card>
-          <CardHeader title="Your data & account" description={user ? `Signed in as ${user.email} · member since ${formatDate(user.createdAt)}` : undefined} action={<UserRound className="size-4 text-ink-400" />} />
+          <CardHeader title="Your data & account" description={user ? `Signed in as ${user.email}${user.google ? " with Google" : ""} · member since ${formatDate(user.createdAt)}` : undefined} action={<UserRound className="size-4 text-ink-400" />} />
           <div className="space-y-4 px-5 pt-3 pb-5">
             <div className="flex flex-wrap gap-2">
               <a
@@ -134,19 +136,25 @@ export default function Settings() {
         open={confirm}
         onClose={closeDelete}
         title="Delete your account?"
-        description="This permanently deletes everything MATRIX stores about you. Enter your password to confirm."
+        description={`This permanently deletes everything MATRIX stores about you. ${noPassword ? "Type DELETE to confirm." : "Enter your password to confirm."}`}
         footer={
           <>
             <Button variant="secondary" onClick={closeDelete}>Cancel</Button>
-            <Button variant="danger" disabled={deleting || !password} onClick={doDelete}>
+            <Button variant="danger" disabled={deleting || (noPassword ? password.trim().toUpperCase() !== "DELETE" : !password)} onClick={doDelete}>
               {deleting ? "Deleting…" : "Delete permanently"}
             </Button>
           </>
         }
       >
-        <Field label="Password" htmlFor="del-pass" error={deleteError}>
-          <Input id="del-pass" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </Field>
+        {noPassword ? (
+          <Field label="Type DELETE" htmlFor="del-pass" error={deleteError}>
+            <Input id="del-pass" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="DELETE" />
+          </Field>
+        ) : (
+          <Field label="Password" htmlFor="del-pass" error={deleteError}>
+            <Input id="del-pass" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+        )}
       </Modal>
     </>
   );

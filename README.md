@@ -60,6 +60,7 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `ANTHROPIC_MODEL` | API | `claude-opus-5-5` |
 | `WORKER_TOKEN` | API, worker | unset. Shared secret (32+ characters) of the cloud browser worker; turns on "Fill it for me" |
 | `WORKER_ALLOW_HOSTS` | worker | unset. Tests only: private hosts the browser may open, comma-separated |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | unset. Turn on **Continue with Google** (set both). The Google client's redirect URI must be `${APP_URL}/api/auth/google/callback`. Setup: `deploy/EC2.md` |
 | `APP_URL` | API | `CORS_ORIGIN`. Public frontend address, used in links the bot sends. "View in MATRIX" buttons appear only when it isn't localhost |
 | `VITE_API_PROXY` | Vite | `http://localhost:8080` |
 | `VITE_API_BASE_URL` | frontend | empty (same origin). Set it only when the API is on another origin |
@@ -84,6 +85,8 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `GET/PUT/DELETE /me/telegram`, `POST /me/telegram/link` | Telegram status, pause/resume alerts, disconnect; one-time connect link (valid 15 min) |
 | `GET/DELETE /me/extension`, `POST /me/extension/token` | browser extension status, disconnect; a new connection code (shown once, replaces the old) |
 | `POST /me/agent/runs/{id}/browser`, `/submit`, `/self`; `GET /me/agent/runs/{id}/shots/{seq}` | cloud browser: fill the form, submit the approved filled form, finish it yourself; step screenshots |
+| `GET /auth/providers`; `GET /auth/google?next=`, `GET /auth/google/callback` | the sign-in options this server offers; Sign in with Google (OAuth code flow with PKCE; ends on the page in `next`, or on `/login?error=…`) |
+| `GET /stats` | public counts for the landing and login pages: accounts, career pages, open jobs, applications sent (cached for a minute) |
 | `GET/POST /me/assistant` | Ask MATRIX: status (AI available, consent, messages used today); send the chat and get the answer as server-sent events (`jobs`, `text`, then `done` or `error`) |
 | `GET /me/audit` | what MATRIX did for the candidate and what was sent where (the full log is in `/me/export`) |
 | `GET /admin/metrics?days=30`, `POST /admin/retention` | agent funnel, channels, AI, browser, extension and limits; run the screenshot retention job now (need `ADMIN_TOKEN`) |
@@ -156,6 +159,8 @@ Testing: `node scripts/extension-e2e.mjs` runs the filler against fixture forms 
 
 Test: `ADMIN_TOKEN=e2e-admin-token-0123456789 docker compose up -d`, then `node scripts/limits-e2e.mjs`.
 
+Testing Sign in with Google without Google: `scripts/google-e2e.mjs` runs a mock Google on port 8096 and checks the redirect (PKCE, state cookie), the code exchange, new, returning and linked accounts, refusals (cancel, wrong state, unverified email, conflict, failed exchange, unsafe `next`), deleting a Google account, the public counts and the admin account metrics. Start the API with `GOOGLE_CLIENT_ID=e2e-client.apps.googleusercontent.com GOOGLE_CLIENT_SECRET=e2e-google-secret GOOGLE_AUTH_URL=http://host.docker.internal:8096/auth GOOGLE_TOKEN_URL=http://host.docker.internal:8096/token GOOGLE_USERINFO_URL=http://host.docker.internal:8096/userinfo ADMIN_TOKEN=e2e-admin-token-0123456789 docker compose up -d`, then run `node scripts/google-e2e.mjs` (or `node scripts/google-e2e.mjs https://<host>` against an HTTPS deployment).
+
 Testing the bot without Telegram: `scripts/telegram-e2e.mjs` runs a mock Bot API on port 8099. Start the API with `TELEGRAM_BOT_TOKEN=123456:e2e-test-token-not-a-real-bot-token-000 TELEGRAM_BOT_USERNAME=matrix_test_bot TELEGRAM_API_BASE=http://host.docker.internal:8099 docker compose up -d`, then run `node scripts/telegram-e2e.mjs`. Leave `TELEGRAM_API_BASE` unset in real use.
 
 Security: Argon2 password hashes; random 256-bit session tokens, stored only as SHA-256; failed logins rate-limited per email; unknown emails take as long as wrong passwords; uploads stored under random keys outside the web root.
@@ -170,9 +175,9 @@ Security: Argon2 password hashes; random 256-bit session tokens, stored only as 
 | `/companies`, `/companies/:id` | Vadodara company directory and company profile |
 | `/applications` | Application tracker (7 statuses, timeline) |
 | `/profile` | Resume upload UI and editable candidate profile |
-| `/assistant` | AI assistant + agent roadmap (not live yet) |
-| `/settings` | Notification preferences, data export, logout, account deletion |
-| `/login` | Sign in / sign up (`?mode=signup`, `?next=/path`) |
+| `/assistant` | Ask MATRIX: chat about jobs, your profile and applications; job cards with Auto apply |
+| `/settings` | Notifications, saved answers, AI help, Telegram, extension, activity log, data export, logout, account deletion |
+| `/login` | Sign in / sign up with email or Google (`?mode=signup`, `?next=/path`, `?error=google_…`) |
 
 Workspace routes require an account. Signed-out visitors are sent to `/login?next=…`.
 

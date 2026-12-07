@@ -87,12 +87,48 @@ nano .env
 - **GROQ_API_KEY, GEMINI_API_KEY**: the same keys as on your laptop. Use a
   **paid** Gemini tier for real users.
 - **TELEGRAM_BOT_TOKEN and TELEGRAM_BOT_USERNAME**: see the warning below.
+- **GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET**: for "Continue with Google";
+  see the next section. Leave them empty to offer email sign-in only.
 
 Then lock the file: `chmod 600 .env`.
 
 > **Telegram:** only one place may run the bot. Once the server runs it,
 > stop the local stack on your laptop, or give the laptop a second test bot
 > from @BotFather. Two servers with one token take each other's messages.
+
+### Google sign-in
+
+In the [Google Cloud console](https://console.cloud.google.com/):
+
+1. **Create a project** (or pick one), for example "MATRIX".
+2. **Google Auth Platform → Branding** (older consoles call it the OAuth consent screen):
+   app name "MATRIX", your support email, and under **Authorised domains**
+   your domain (for `jobs.example.com`, add `example.com`). Leave the logo
+   out for now: with a logo, Google must verify the app first, and that
+   needs a home page and a privacy policy page on your domain. MATRIX
+   doesn't have a privacy policy page yet, and the DPDP notice needs one too.
+3. **Audience:** user type **External**. Click **Publish app** so anyone can
+   sign in. While it is "Testing", only the test users you list can.
+   MATRIX asks only for `openid`, `email` and `profile`, which need no
+   review by Google.
+4. **Clients → Create client:** type **Web application**.
+   - Authorised JavaScript origins: `https://<your-domain>`
+   - Authorised redirect URIs: `https://<your-domain>/api/auth/google/callback`
+     (exactly this, with `https` and no slash at the end)
+5. Copy the **Client ID** and **Client secret** into `.env` as
+   `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+After the start, `https://<your-domain>/api/auth/providers` shows
+`"google":true`, and the login page shows **Continue with Google**. If Google
+shows `redirect_uri_mismatch`, the redirect URI in step 4 doesn't match
+`https://<DOMAIN>/api/auth/google/callback` exactly.
+
+How accounts work: a new Google user gets a new account. If someone already
+has an email-and-password account with the same address, signing in with
+Google links the two. That account's password is then removed and its other
+sessions are signed out, because MATRIX doesn't verify email addresses at
+sign-up and Google does. Accounts without a password delete themselves by
+typing DELETE in Settings.
 
 ## 5. Start
 
@@ -111,7 +147,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f api
 The log should show `AI text on (Groq…)`, `AI vision on (Gemini…)`,
 `cloud browser worker API on`, and `telegram: bot @… connected`.
 
-Open `https://<your-domain>` and sign up. The first jobs arrive from the
+Open `https://<your-domain>` and sign up (with Google too, if you set it
+up). The first jobs arrive from the
 career-page crawl about a minute after the start, then every 6 hours.
 
 To save typing, add this alias:
@@ -161,7 +198,11 @@ dc exec -T api tar -C /data -xzf - < ~/backups/uploads-<stamp>.tgz
   ```bash
   curl -H "x-admin-token: <ADMIN_TOKEN>" "https://<your-domain>/api/admin/metrics?days=7"
   ```
-  It shows how many applications were started, sent, and stuck, and where.
+  It shows how many accounts there are (by sign-up method), sign-ups and
+  logins (password or Google), and how many applications were started,
+  sent, and stuck, and where. The landing and login pages show the real
+  number of people who joined (from `/api/stats`), and nothing until the first
+  person signs up.
 - **Browser extension.** Users enter `https://<your-domain>` as the MATRIX
   address.
 - **Cost.** A t3.medium in Mumbai, 30 GB of disk and the Elastic IP come to
@@ -172,6 +213,8 @@ dc exec -T api tar -C /data -xzf - < ~/backups/uploads-<stamp>.tgz
 
 | Problem | Fix |
 |---|---|
+| `redirect_uri_mismatch` from Google | The redirect URI in the Google client must be exactly `https://<DOMAIN>/api/auth/google/callback`. |
+| "Google sign-in isn't set up" on the login page | `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` is empty. Set both, then `dc up -d api`. |
 | No HTTPS certificate | The DNS A record doesn't point at the Elastic IP yet, or port 80 is closed. Check `dc logs web`. |
 | `set POSTGRES_PASSWORD in .env` | `.env` is missing or not next to `docker-compose.yml`. |
 | Build killed / out of memory | The swap from step 2 is missing (`free -h`). |

@@ -461,7 +461,12 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
 
 #[derive(Deserialize)]
 pub struct DeleteBody {
+    /// Required for accounts with a password.
+    #[serde(default)]
     password: String,
+    /// Accounts without one (Google, Telegram) type DELETE instead.
+    #[serde(default)]
+    confirm: String,
 }
 
 pub async fn delete_account(
@@ -469,14 +474,25 @@ pub async fn delete_account(
     user: AuthUser,
     Json(body): Json<DeleteBody>,
 ) -> ApiResult<Response> {
-    let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+    let hash: Option<String> = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
         .bind(user.id)
         .fetch_one(&state.db)
         .await?;
-    if !auth::verify_password(body.password, Some(hash)).await? {
-        return Err(AppError::Validation(
-            [("password".to_string(), "Password is incorrect.".to_string())].into(),
-        ));
+    match hash {
+        Some(hash) => {
+            if !auth::verify_password(body.password, Some(hash)).await? {
+                return Err(AppError::Validation(
+                    [("password".to_string(), "Password is incorrect.".to_string())].into(),
+                ));
+            }
+        }
+        None => {
+            if !body.confirm.trim().eq_ignore_ascii_case("delete") {
+                return Err(AppError::Validation(
+                    [("confirm".to_string(), "Type DELETE to confirm.".to_string())].into(),
+                ));
+            }
+        }
     }
     resume::delete_file_for(&state, user.id).await?;
     super::agent::delete_shots_for(&state, user.id).await?;

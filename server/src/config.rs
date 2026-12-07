@@ -74,6 +74,20 @@ pub struct Config {
     /// Shared secret of the cloud browser worker (Phase G), WORKER_TOKEN,
     /// at least 32 characters. Unset: the worker API is off.
     pub worker_token: Option<Secret>,
+    /// Sign in with Google: on when GOOGLE_CLIENT_ID and
+    /// GOOGLE_CLIENT_SECRET are both set (a "Web application" OAuth client
+    /// whose redirect URI is `{APP_URL}/api/auth/google/callback`).
+    pub google: Option<GoogleOAuth>,
+}
+
+#[derive(Debug, Clone)]
+pub struct GoogleOAuth {
+    pub client_id: String,
+    pub client_secret: Secret,
+    /// Google's endpoints; GOOGLE_*_URL replace them only in tests.
+    pub auth_url: String,
+    pub token_url: String,
+    pub userinfo_url: String,
 }
 
 impl Config {
@@ -120,7 +134,22 @@ impl Config {
             telegram_bot_token.is_none() || telegram_bot_username.is_some(),
             "TELEGRAM_BOT_USERNAME must be set together with TELEGRAM_BOT_TOKEN"
         );
+        let google = match (text("GOOGLE_CLIENT_ID"), secret("GOOGLE_CLIENT_SECRET")) {
+            (Some(client_id), Some(client_secret)) => Some(GoogleOAuth {
+                client_id,
+                client_secret,
+                auth_url: text("GOOGLE_AUTH_URL")
+                    .unwrap_or_else(|| "https://accounts.google.com/o/oauth2/v2/auth".into()),
+                token_url: text("GOOGLE_TOKEN_URL")
+                    .unwrap_or_else(|| "https://oauth2.googleapis.com/token".into()),
+                userinfo_url: text("GOOGLE_USERINFO_URL")
+                    .unwrap_or_else(|| "https://openidconnect.googleapis.com/v1/userinfo".into()),
+            }),
+            (None, None) => None,
+            _ => anyhow::bail!("set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither"),
+        };
         Ok(Self {
+            google,
             database_url: std::env::var("DATABASE_URL")
                 .map_err(|_| anyhow::anyhow!("DATABASE_URL must be set"))?,
             bind_addr: var("BIND_ADDR", "0.0.0.0:8080"),

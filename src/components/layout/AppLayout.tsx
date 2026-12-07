@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router";
+import { Outlet, useLocation, useSearchParams } from "react-router";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { DisplayTitle, Kicker, PaperBackdrop } from "@/components/ui/Paper";
+import { useAppState } from "@/store/AppState";
 
 export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { pathname } = useLocation();
   useEffect(() => setMobileOpen(false), [pathname]);
+  useGoogleWelcome();
 
   return (
     <div className="relative isolate min-h-dvh bg-paper">
@@ -33,6 +35,25 @@ export function AppLayout() {
       </div>
     </div>
   );
+}
+
+/** After Sign in with Google the server adds ?google=new (a new account)
+ * or ?google=linked (an existing account now signs in with Google). */
+function useGoogleWelcome() {
+  const [params, setParams] = useSearchParams();
+  const { notify } = useAppState();
+  const flag = params.get("google");
+  useEffect(() => {
+    if (!flag) return;
+    if (flag === "new") {
+      notify({ tone: "success", title: "Welcome to MATRIX", description: "Signed up with Google. Add your resume and skills to get accurate match scores." });
+    } else if (flag === "linked") {
+      notify({ tone: "success", title: "Google is now linked", description: "This account now signs in with Google only; its password was removed." });
+    }
+    const rest = new URLSearchParams(params);
+    rest.delete("google");
+    setParams(rest, { replace: true });
+  }, [flag, notify, params, setParams]);
 }
 
 /** The eyebrow each section shows when a page doesn't set its own. */
