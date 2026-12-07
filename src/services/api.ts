@@ -31,6 +31,45 @@ export interface Settings {
   requireApproval: boolean;
 }
 
+export interface StandardAnswer {
+  key: string;
+  question: string;
+  hint: string;
+  required: boolean;
+  answer: string | null;
+}
+
+export interface CustomAnswer {
+  key: string;
+  question: string;
+  answer: string;
+}
+
+export interface AnswerBank {
+  standard: StandardAnswer[];
+  custom: CustomAnswer[];
+}
+
+export interface PackField {
+  key: string;
+  label: string;
+  value: string | null;
+  source: "profile" | "answers";
+  required: boolean;
+}
+
+/** What an application form would be filled with, and what is still missing. */
+export interface ApplicationPack {
+  applicationId: string;
+  applyUrl: string;
+  ats: string;
+  tier: "api" | "form" | "assist";
+  resumeAttached: boolean;
+  fields: PackField[];
+  missing: string[];
+  ready: boolean;
+}
+
 export interface TelegramStatus {
   /** The server has a Telegram bot configured. */
   available: boolean;
@@ -139,6 +178,12 @@ export const api = {
   updateApplication: (id: string, status: ApplicationStatus, note?: string) =>
     http<Application>("PATCH", `/me/applications/${id}`, { status, note }),
   deleteApplication: (id: string) => http<void>("DELETE", `/me/applications/${id}`),
+  getApplicationPack: (id: string) => http<ApplicationPack>("GET", `/me/applications/${id}/pack`),
+
+  getAnswers: () => http<AnswerBank>("GET", "/me/answers"),
+  setAnswer: (key: string, answer: string) => http<AnswerBank>("PUT", `/me/answers/${encodeURIComponent(key)}`, { answer }),
+  addCustomAnswer: (question: string, answer: string) => http<AnswerBank>("POST", "/me/answers", { question, answer }),
+  deleteAnswer: (key: string) => http<AnswerBank>("DELETE", `/me/answers/${encodeURIComponent(key)}`),
 
   listSaved: () => http<string[]>("GET", "/me/saved"),
   saveJob: (jobId: string) => http<string[]>("PUT", `/me/saved/${encodeURIComponent(jobId)}`),

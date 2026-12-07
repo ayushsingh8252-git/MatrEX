@@ -1,4 +1,5 @@
 mod account;
+pub(crate) mod answers;
 pub(crate) mod applications;
 mod auth;
 mod catalog;
@@ -67,6 +68,15 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/me/applications/{id}",
             patch(applications::update).delete(applications::remove),
+        )
+        .route("/me/applications/{id}/pack", get(applications::pack))
+        .route(
+            "/me/answers",
+            get(answers::list).post(answers::create),
+        )
+        .route(
+            "/me/answers/{key}",
+            put(answers::put).delete(answers::remove),
         )
         .route(
             "/me/resume",

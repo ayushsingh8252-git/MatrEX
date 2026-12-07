@@ -29,15 +29,15 @@ const STEPS = [
   {
     n: "03",
     icon: MousePointerClick,
-    title: "One tap. The agent applies.",
-    body: "Tap Apply and the application agent opens the company's own careers site, fills the form from your profile and tailored resume, and shows you everything before it submits.",
+    title: "One tap. Your package is ready.",
+    body: "Tap Apply and MATRIX gets your application package ready: your details, your saved answers and the company's own apply page. You check it, then submit on their site.",
     visual: <FormFillVisual />,
   },
   {
     n: "04",
     icon: Bell,
-    title: "Hear back on Telegram too",
-    body: "Every submission lands in your timeline. When a recruiter replies or the status changes, you get a Telegram message right away.",
+    title: "Track it all in one place",
+    body: "Every application lands in your timeline. Mark it as applied, interview or offer as things move, and see the full history for each role.",
     visual: <TrackVisual />,
   },
 ];
@@ -50,10 +50,10 @@ export function HowItWorks() {
           eyebrow="How it works"
           title={
             <>
-              A Telegram ping, one tap, <Accent>application sent.</Accent>
+              A Telegram ping, one tap, <Accent>application ready.</Accent>
             </>
           }
-          description="No job boards and no forms to fill by hand. MATRIX finds the opening at the source, messages you on Telegram, and its agent applies on the company's own site once you say yes."
+          description="No job boards to trawl. MATRIX finds the opening at the source, messages you on Telegram, and prepares your application once you say yes, so you can apply on the company's own site in minutes."
         />
         <div className="mt-16 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4 lg:gap-5">
           {STEPS.map(({ n, icon: Icon, title, body, visual }, i) => (
@@ -184,8 +184,8 @@ function TrackVisual() {
         </div>
       ))}
     </div>
-      <div className="mt-2.5 ml-auto w-fit rounded-lg rounded-br-none border border-ink-200 bg-[#effdde] px-2 py-1 text-[9px] text-ink-800 shadow-card">
-        Recruiter replied, interview Thursday?
+      <div className="mt-2.5 ml-auto w-fit rounded-lg rounded-br-none border border-ink-200 bg-signal-50 px-2 py-1 text-[9px] text-ink-800 shadow-card">
+        Moved to Interview
       </div>
     </div>
   );

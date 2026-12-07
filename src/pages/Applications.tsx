@@ -8,6 +8,8 @@ import { useAppState } from "@/store/AppState";
 import { APPLICATION_STATUSES, PIPELINE } from "@/data/applications";
 import { PageHeader } from "@/components/layout/AppLayout";
 import { StatusBadge } from "@/components/applications/StatusBadge";
+import { ApplicationPackPanel } from "@/components/applications/ApplicationPackPanel";
+import { api, ApiError, type ApplicationPack } from "@/services/api";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Form";
@@ -226,6 +228,23 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
   const { setApplicationStatus, removeApplication, notify } = useAppState();
   const [approveOpen, setApproveOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [pack, setPack] = useState<ApplicationPack>();
+  const [packError, setPackError] = useState<string>();
+  // The package only matters until the candidate has applied.
+  const showPack = app.status === "Prepared" || app.status === "Awaiting Approval";
+  useEffect(() => {
+    if (!showPack) return;
+    let live = true;
+    setPack(undefined);
+    setPackError(undefined);
+    api
+      .getApplicationPack(app.id)
+      .then((p) => live && setPack(p))
+      .catch((e) => live && setPackError(e instanceof ApiError ? e.message : "Could not load the application package."));
+    return () => {
+      live = false;
+    };
+  }, [app.id, showPack]);
   const job = catalog.jobMap.get(app.jobId);
   const company = catalog.companyMap.get(app.companyId);
   if (!job || !company) return null;
@@ -274,11 +293,15 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
         <Item label="Salary">{formatSalary(job.salary)}</Item>
       </dl>
 
+      {showPack && <ApplicationPackPanel pack={pack} error={packError} />}
+
       {/* actions */}
       <div className="space-y-2 border-b border-ink-100 p-5">
         {app.status === "Prepared" && (
           <Button
             className="w-full"
+            disabled={!pack?.ready}
+            title={pack && !pack.ready ? `Still needed: ${pack.missing.join(", ")}` : undefined}
             onClick={async () => {
               if (await setApplicationStatus(app.id, "Awaiting Approval"))
                 notify({ title: "Moved to Awaiting Approval", description: "Review the package and approve when ready." });

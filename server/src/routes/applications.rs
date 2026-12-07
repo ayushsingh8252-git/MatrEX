@@ -236,3 +236,148 @@ pub async fn remove(
     }
     Ok(StatusCode::NO_CONTENT)
 }
+
+/* ------------------------------------------------------------------- pack */
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackField {
+    key: String,
+    label: String,
+    value: Option<String>,
+    /// "profile" or "answers": where the value comes from.
+    source: &'static str,
+    required: bool,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pack {
+    application_id: Uuid,
+    apply_url: String,
+    ats: &'static str,
+    tier: &'static str,
+    resume_attached: bool,
+    fields: Vec<PackField>,
+    /// Labels of required items still empty (including the resume).
+    missing: Vec<String>,
+    /// Everything required is filled in, so the package can go to review.
+    ready: bool,
+}
+
+fn non_empty(s: &str) -> Option<String> {
+    let t = s.trim();
+    (!t.is_empty()).then(|| t.to_string())
+}
+
+fn years(v: f64) -> String {
+    if v.fract() == 0.0 {
+        format!("{} years", v as i64)
+    } else {
+        format!("{v:.1} years")
+    }
+}
+
+/// What the application form would be filled with, from the profile and the
+/// answer bank, and what is still missing. Read-only: nothing is sent anywhere.
+pub async fn pack(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Pack>> {
+    let job: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT j.source_url, j.source_kind FROM applications a JOIN jobs j ON j.id = a.job_id \
+         WHERE a.id = $1 AND a.user_id = $2",
+    )
+    .bind(id)
+    .bind(user.id)
+    .fetch_optional(&state.db)
+    .await?;
+    let (apply_url, source_kind) =
+        job.ok_or_else(|| AppError::NotFound("Application not found".into()))?;
+
+    type ProfileFields = (
+        String,
+        String,
+        String,
+        String,
+        f64,
+        String,
+        Option<String>,
+        Option<f64>,
+    );
+    let profile: Option<ProfileFields> = sqlx::query_as(
+        "SELECT full_name, contact_email, phone, current_location, total_experience_years, \
+           role_title, current_company, expected_salary_lpa \
+         FROM candidate_profiles WHERE user_id = $1",
+    )
+    .bind(user.id)
+    .fetch_optional(&state.db)
+    .await?;
+    let (name, email, phone, location, experience, role, company, expected) =
+        profile.ok_or_else(|| AppError::NotFound("Profile not found".into()))?;
+
+    let resume_attached: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM resumes WHERE user_id = $1)")
+            .bind(user.id)
+            .fetch_one(&state.db)
+            .await?;
+    let bank = super::answers::load_rows(&state, user.id).await?;
+
+    let profile_field = |key: &str, label: &str, value: Option<String>, required: bool| PackField {
+        key: key.to_string(),
+        label: label.to_string(),
+        value,
+        source: "profile",
+        required,
+    };
+    let mut fields = vec![
+        profile_field("full_name", "Full name", non_empty(&name), true),
+        profile_field("email", "Email", non_empty(&email), true),
+        profile_field("phone", "Phone", non_empty(&phone), true),
+        profile_field("location", "Current location", non_empty(&location), true),
+        profile_field("experience", "Total experience", Some(years(experience)), true),
+        profile_field("role_title", "Current role", non_empty(&role), true),
+        profile_field(
+            "current_company",
+            "Current company",
+            company.as_deref().and_then(non_empty),
+            false,
+        ),
+        profile_field(
+            "expected_ctc",
+            "Expected CTC",
+            expected.map(|v| format!("{v} LPA")),
+            false,
+        ),
+    ];
+    for s in super::answers::STANDARD.iter() {
+        fields.push(PackField {
+            key: s.key.to_string(),
+            label: s.question.to_string(),
+            value: bank.iter().find(|r| r.0 == s.key).map(|r| r.2.clone()),
+            source: "answers",
+            required: s.required,
+        });
+    }
+
+    let mut missing: Vec<String> = fields
+        .iter()
+        .filter(|f| f.required && f.value.is_none())
+        .map(|f| f.label.clone())
+        .collect();
+    if !resume_attached {
+        missing.push("Resume".to_string());
+    }
+    let ats = crate::ats::detect(&apply_url, source_kind.as_deref());
+    Ok(Json(Pack {
+        application_id: id,
+        apply_url,
+        ats: ats.name,
+        tier: ats.tier,
+        resume_attached,
+        fields,
+        ready: missing.is_empty(),
+        missing,
+    }))
+}

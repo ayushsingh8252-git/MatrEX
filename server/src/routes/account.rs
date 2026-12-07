@@ -430,6 +430,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "profile": load_candidate(&state, user.id).await?,
         "settings": load_settings(&state, user.id).await?,
         "applications": load_applications(&state, user.id).await?,
+        "answers": super::answers::load(&state, user.id).await?,
         "savedJobIds": saved_ids(&state, user.id).await?,
         "notifications": super::discovery::load_notifications(&state, user.id, 1000).await?,
         "telegram": super::telegram::load_status(&state, user.id).await?,

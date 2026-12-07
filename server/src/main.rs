@@ -5,6 +5,7 @@
 //! sources (Phase 2b) and server-side matching with resume skill extraction
 //! and in-app job alerts (Phase 2c), and job alerts on Telegram (Phase 2d).
 
+mod ats;
 mod auth;
 mod config;
 mod crawler;

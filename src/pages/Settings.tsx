@@ -13,6 +13,7 @@ import { Field, Input } from "@/components/ui/Form";
 import { api, ApiError } from "@/services/api";
 import { formatDate } from "@/lib/date";
 import { TelegramCard } from "@/components/settings/TelegramCard";
+import { ApplicationAnswersCard } from "@/components/settings/ApplicationAnswersCard";
 
 export default function Settings() {
   useDocumentTitle("Settings");
@@ -73,6 +74,8 @@ export default function Settings() {
         </Card>
 
         <TelegramCard />
+
+        <ApplicationAnswersCard />
 
         <Card>
           <CardHeader title="Approvals" description="How MATRIX acts on your behalf." action={<ShieldCheck className="size-4 text-ink-400" />} />
