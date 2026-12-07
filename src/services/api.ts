@@ -62,6 +62,10 @@ export interface PackField {
 export interface ApplicationPack {
   applicationId: string;
   applyUrl: string;
+  /** Careers email the company publishes, when known. */
+  applyEmail?: string;
+  /** "email" when the company takes applications by email, else "page". */
+  channel: "email" | "page";
   ats: string;
   tier: "api" | "form" | "assist";
   resumeAttached: boolean;

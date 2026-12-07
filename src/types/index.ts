@@ -48,6 +48,8 @@ export interface Company {
   website: string;
   careerPageUrl: string; // empty string when not verified
   careerPageStatus: CareerPageStatus;
+  /** Careers/HR email published on the official careers page, used for apply by email. */
+  applyEmail?: string;
   industry: Industry;
   tags: string[];
   /** The Gujarat city of the office below. */

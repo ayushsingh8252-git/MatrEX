@@ -242,9 +242,9 @@ pub async fn remove(
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackField {
-    key: String,
-    label: String,
-    value: Option<String>,
+    pub key: String,
+    pub label: String,
+    pub value: Option<String>,
     /// "profile" or "answers": where the value comes from.
     source: &'static str,
     required: bool,
@@ -253,16 +253,32 @@ pub struct PackField {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pack {
-    application_id: Uuid,
-    apply_url: String,
-    ats: &'static str,
-    tier: &'static str,
-    resume_attached: bool,
-    fields: Vec<PackField>,
+    pub application_id: Uuid,
+    pub apply_url: String,
+    /// Careers email published by the company, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub apply_email: Option<String>,
+    /// How this application can be sent: "email" when the company publishes
+    /// a careers email, otherwise "page" (its own apply page).
+    pub channel: &'static str,
+    pub ats: &'static str,
+    pub tier: &'static str,
+    pub resume_attached: bool,
+    pub fields: Vec<PackField>,
     /// Labels of required items still empty (including the resume).
-    missing: Vec<String>,
+    pub missing: Vec<String>,
     /// Everything required is filled in, so the package can go to review.
-    ready: bool,
+    pub ready: bool,
+}
+
+impl Pack {
+    /// The filled-in value of a field, if any.
+    pub fn value(&self, key: &str) -> Option<&str> {
+        self.fields
+            .iter()
+            .find(|f| f.key == key)
+            .and_then(|f| f.value.as_deref())
+    }
 }
 
 fn non_empty(s: &str) -> Option<String> {
@@ -285,15 +301,20 @@ pub async fn pack(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<Pack>> {
-    let job: Option<(String, Option<String>)> = sqlx::query_as(
-        "SELECT j.source_url, j.source_kind FROM applications a JOIN jobs j ON j.id = a.job_id \
+    Ok(Json(build_pack(&state, user.id, id).await?))
+}
+
+pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<Pack> {
+    let job: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT j.source_url, j.source_kind, c.apply_email FROM applications a \
+           JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id \
          WHERE a.id = $1 AND a.user_id = $2",
     )
     .bind(id)
-    .bind(user.id)
+    .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
-    let (apply_url, source_kind) =
+    let (apply_url, source_kind, apply_email) =
         job.ok_or_else(|| AppError::NotFound("Application not found".into()))?;
 
     type ProfileFields = (
@@ -311,7 +332,7 @@ pub async fn pack(
            role_title, current_company, expected_salary_lpa \
          FROM candidate_profiles WHERE user_id = $1",
     )
-    .bind(user.id)
+    .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
     let (name, email, phone, location, experience, role, company, expected) =
@@ -319,10 +340,10 @@ pub async fn pack(
 
     let resume_attached: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM resumes WHERE user_id = $1)")
-            .bind(user.id)
+            .bind(user_id)
             .fetch_one(&state.db)
             .await?;
-    let bank = super::answers::load_rows(&state, user.id).await?;
+    let bank = super::answers::load_rows(state, user_id).await?;
 
     let profile_field = |key: &str, label: &str, value: Option<String>, required: bool| PackField {
         key: key.to_string(),
@@ -370,14 +391,16 @@ pub async fn pack(
         missing.push("Resume".to_string());
     }
     let ats = crate::ats::detect(&apply_url, source_kind.as_deref());
-    Ok(Json(Pack {
+    Ok(Pack {
         application_id: id,
         apply_url,
+        channel: if apply_email.is_some() { "email" } else { "page" },
+        apply_email,
         ats: ats.name,
         tier: ats.tier,
         resume_attached,
         fields,
         ready: missing.is_empty(),
         missing,
-    }))
+    })
 }

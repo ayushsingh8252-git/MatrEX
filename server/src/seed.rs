@@ -22,6 +22,8 @@ struct SeedCompany {
     website: String,
     career_page_url: String,
     career_page_status: String,
+    #[serde(default)]
+    apply_email: Option<String>,
     industry: String,
     tags: Vec<String>,
     presence: String,
@@ -49,15 +51,15 @@ pub async fn run(db: &sqlx::PgPool, demo_jobs: bool) -> anyhow::Result<()> {
     for c in &companies {
         sqlx::query(
             "INSERT INTO companies (id, name, initials, tint, website, career_page_url, career_page_status, industry, tags, \
-               presence, city, gujarat_address, headquarters, founded, description, sources, verified_on, featured) \
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) \
+               presence, city, gujarat_address, headquarters, founded, description, sources, verified_on, featured, apply_email) \
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) \
              ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, initials = EXCLUDED.initials, tint = EXCLUDED.tint, \
                website = EXCLUDED.website, career_page_url = EXCLUDED.career_page_url, \
                career_page_status = EXCLUDED.career_page_status, industry = EXCLUDED.industry, tags = EXCLUDED.tags, \
                presence = EXCLUDED.presence, city = EXCLUDED.city, gujarat_address = EXCLUDED.gujarat_address, \
                headquarters = EXCLUDED.headquarters, founded = EXCLUDED.founded, description = EXCLUDED.description, \
                sources = EXCLUDED.sources, verified_on = EXCLUDED.verified_on, featured = EXCLUDED.featured, \
-               updated_at = now()",
+               apply_email = EXCLUDED.apply_email, updated_at = now()",
         )
         .bind(&c.id)
         .bind(&c.name)
@@ -77,6 +79,7 @@ pub async fn run(db: &sqlx::PgPool, demo_jobs: bool) -> anyhow::Result<()> {
         .bind(&c.sources)
         .bind(c.verified_on)
         .bind(c.featured)
+        .bind(&c.apply_email)
         .execute(&mut *tx)
         .await?;
     }

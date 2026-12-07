@@ -95,6 +95,9 @@ check("health ok", r.status === 200 && r.data.status === "ok", JSON.stringify(r.
 r = await call("GET", "/api/companies");
 check(`${SEED_COMPANIES} companies`, r.status === 200 && r.data.length === SEED_COMPANIES, `got ${r.data.length}`);
 check("company shape is camelCase", "careerPageUrl" in r.data[0] && "verifiedOn" in r.data[0]);
+const companies = r.data;
+const seedEmails = seed("companies.json").filter((c) => c.applyEmail).length;
+check("apply emails served", companies.filter((c) => c.applyEmail).length === seedEmails && seedEmails > 0, `${seedEmails} in seed`);
 r = await call("GET", "/api/companies/ltts");
 check("get company", r.status === 200 && r.data.name.includes("L&T"));
 r = await call("GET", "/api/companies/nope");
@@ -269,6 +272,12 @@ check(
   JSON.stringify(r.data.missing),
 );
 check("pack names the apply page", typeof r.data.ats === "string" && r.data.applyUrl === job.sourceUrl);
+const jobCompany = companies.find((c) => c.id === job.companyId);
+check(
+  "pack channel follows the company's apply email",
+  r.data.channel === (jobCompany?.applyEmail ? "email" : "page") && r.data.applyEmail === jobCompany?.applyEmail,
+  `${r.data.channel} ${r.data.applyEmail}`,
+);
 for (const [key, answer] of [["notice_period", "30 days"], ["current_ctc_lpa", "8"], ["work_authorization", "Indian citizen"], ["willing_to_relocate", "Yes"]]) {
   r = await call("PUT", `/api/me/answers/${key}`, { json: { answer: ` ${answer} ` } });
 }

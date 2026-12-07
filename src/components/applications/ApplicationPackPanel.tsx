@@ -23,7 +23,9 @@ export function ApplicationPackPanel({ pack, error }: { pack?: ApplicationPack; 
     <div className="border-b border-ink-100 p-5">
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-[13px] font-semibold text-ink-950">Application package</h3>
-        <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-medium text-ink-600">Applies on {pack.ats}</span>
+        <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-medium text-ink-600">
+          {pack.channel === "email" ? "Applies by email" : `Applies on ${pack.ats}`}
+        </span>
       </div>
 
       {pack.ready ? (
@@ -62,7 +64,10 @@ export function ApplicationPackPanel({ pack, error }: { pack?: ApplicationPack; 
       </dl>
 
       <p className="mt-3 flex items-center gap-1 text-[12px] text-ink-500">
-        <ExternalLink className="size-3.5" /> You submit on the company's own page. MATRIX does not send this for you yet.
+        <ExternalLink className="size-3.5" />
+        {pack.channel === "email"
+          ? `${pack.applyEmail} is published on the company's careers page. MATRIX does not send anything without your approval.`
+          : "You submit on the company's own page. MATRIX does not send anything without your approval."}
       </p>
     </div>
   );
