@@ -171,4 +171,4 @@ src/
 
 ## Next
 
-Phase 3: AI agents (resume tailoring, the assistant), which will return the same `MatchBreakdown` shape. Email delivery for alerts needs a mail provider and a sender domain first.
+The application agent, from the package to a live agent screen and one-tap apply, is planned phase by phase in [docs/APPLY-AGENT-PLAN.md](docs/APPLY-AGENT-PLAN.md). Email delivery for alerts needs a mail provider and a sender domain first.

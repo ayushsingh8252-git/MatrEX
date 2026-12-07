@@ -6,6 +6,11 @@
  * Usage: node scripts/api-smoke.mjs [baseUrl]   (default http://localhost:8080)
  */
 import { crc32 } from "node:zlib";
+import { readFileSync } from "node:fs";
+
+// Expected directory size comes from the seed the API loads.
+const seed = (f) => JSON.parse(readFileSync(new URL(`../server/seed/${f}`, import.meta.url), "utf8"));
+const SEED_COMPANIES = seed("companies.json").length;
 const BASE = (process.argv[2] ?? "http://localhost:8080").replace(/\/$/, "");
 let cookie = "";
 let passed = 0;
@@ -88,7 +93,7 @@ const password = "correct horse battery";
 let r = await call("GET", "/api/health");
 check("health ok", r.status === 200 && r.data.status === "ok", JSON.stringify(r.data));
 r = await call("GET", "/api/companies");
-check("20 companies", r.status === 200 && r.data.length === 20, `got ${r.data.length}`);
+check(`${SEED_COMPANIES} companies`, r.status === 200 && r.data.length === SEED_COMPANIES, `got ${r.data.length}`);
 check("company shape is camelCase", "careerPageUrl" in r.data[0] && "verifiedOn" in r.data[0]);
 r = await call("GET", "/api/companies/ltts");
 check("get company", r.status === 200 && r.data.name.includes("L&T"));
@@ -111,7 +116,7 @@ const job = demoJobs.find((j) => j.status === "open");
 
 // --- discovery
 r = await call("GET", "/api/sources");
-check("discovery sources listed", r.status === 200 && r.data.length === 20, `got ${r.data?.length}`);
+check("discovery sources listed", r.status === 200 && r.data.length === SEED_COMPANIES, `got ${r.data?.length}`);
 check("sources say whether they are automated", r.data.every((s) => typeof s.automated === "boolean" && s.kind) && r.data.some((s) => s.automated));
 r = await call("POST", "/api/admin/crawl");
 check("manual crawl needs the admin token", r.status === 401 || r.status === 404, `status ${r.status}`);
@@ -254,12 +259,47 @@ form.append("file", new Blob([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1
 r = await call("POST", "/api/me/resume", { form });
 check("legacy .doc stored but not parsed", r.status === 200 && r.data.resume.parseStatus === "unsupported");
 
+// --- answer bank + application package
+r = await call("GET", "/api/me/answers");
+check("answer bank lists standard questions", r.status === 200 && r.data.standard.length >= 4 && r.data.standard.every((s) => s.answer === null) && r.data.custom.length === 0);
+r = await call("GET", `/api/me/applications/${app.id}/pack`);
+check(
+  "pack lists missing answers",
+  r.status === 200 && r.data.ready === false && r.data.resumeAttached === true && r.data.missing.includes("Notice period") && r.data.fields.find((f) => f.key === "experience")?.value === "3.5 years",
+  JSON.stringify(r.data.missing),
+);
+check("pack names the apply page", typeof r.data.ats === "string" && r.data.applyUrl === job.sourceUrl);
+for (const [key, answer] of [["notice_period", "30 days"], ["current_ctc_lpa", "8"], ["work_authorization", "Indian citizen"], ["willing_to_relocate", "Yes"]]) {
+  r = await call("PUT", `/api/me/answers/${key}`, { json: { answer: ` ${answer} ` } });
+}
+check("standard answers saved and trimmed", r.status === 200 && r.data.standard.find((s) => s.key === "notice_period").answer === "30 days");
+r = await call("GET", `/api/me/applications/${app.id}/pack`);
+check("pack ready once required answers exist", r.status === 200 && r.data.ready === true && r.data.missing.length === 0, JSON.stringify(r.data.missing));
+r = await call("POST", "/api/me/answers", { json: { question: "Why do you want to join us?", answer: "I like the product." } });
+const customKey = r.data.custom?.[0]?.key;
+check("custom question added", r.status === 201 && customKey?.startsWith("c_"));
+r = await call("POST", "/api/me/answers", { json: { question: "  why do you want to JOIN us? ", answer: "Updated." } });
+check("same question (case/spacing) updates, not duplicates", r.data.custom.length === 1 && r.data.custom[0].answer === "Updated.");
+r = await call("PUT", `/api/me/answers/${customKey}`, { json: { answer: "" } });
+check("custom answer cannot be blanked", r.status === 422);
+r = await call("PUT", "/api/me/answers/c_doesnotexist", { json: { answer: "x" } });
+check("unknown answer key 404", r.status === 404);
+r = await call("PUT", "/api/me/answers/notice_period", { json: { answer: "x".repeat(1001) } });
+check("answer length limit", r.status === 422);
+r = await call("DELETE", `/api/me/answers/${customKey}`);
+check("custom answer removed", r.status === 200 && r.data.custom.length === 0);
+r = await call("PUT", "/api/me/answers/linkedin_url", { json: { answer: "https://linkedin.com/in/smoke" } });
+r = await call("PUT", "/api/me/answers/linkedin_url", { json: { answer: "" } });
+check("blank standard answer clears it", r.data.standard.find((s) => s.key === "linkedin_url").answer === null);
+r = await call("GET", "/api/me/applications/00000000-0000-0000-0000-000000000000/pack");
+check("pack of unknown application 404", r.status === 404);
+
 // --- activity + export
 r = await call("GET", "/api/me/activity");
 check("activity derived from real events", r.status === 200 && r.data.some((a) => a.title === "Moved to Interview") && r.data.some((a) => a.title === "Resume uploaded"));
 r = await call("GET", "/api/me/export");
 const exported = r.data;
-check("data export", r.status === 200 && exported.account.email === email && exported.applications.length === 1 && Array.isArray(exported.notifications));
+check("data export", r.status === 200 && exported.account.email === email && exported.applications.length === 1 && Array.isArray(exported.notifications) && exported.answers?.standard.some((s) => s.answer === "30 days"));
 
 // --- remove resume / application
 r = await call("DELETE", "/api/me/resume");
