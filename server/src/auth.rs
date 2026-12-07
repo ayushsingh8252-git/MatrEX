@@ -76,7 +76,7 @@ fn dummy_hash() -> &'static str {
 
 /* -------------------------------------------------------------- sessions */
 
-fn sha256(bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn sha256(bytes: &[u8]) -> Vec<u8> {
     Sha256::digest(bytes).to_vec()
 }
 

@@ -74,6 +74,8 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `GET /me/saved`, `PUT/DELETE /me/saved/{jobId}` | saved jobs |
 | `GET/PUT /me/settings`, `GET /me/activity` | preferences, activity derived from real events |
 | `GET/PUT/DELETE /me/telegram`, `POST /me/telegram/link` | Telegram status, pause/resume alerts, disconnect; one-time connect link (valid 15 min) |
+| `GET/DELETE /me/extension`, `POST /me/extension/token` | browser extension status, disconnect; a new connection code (shown once, replaces the old) |
+| `GET /ext/me`, `/ext/runs?url=`, `/ext/runs/{id}/fill`, `/ext/resume`; `POST /ext/runs/{id}/map`, `/report`, `/confirm` | for the browser extension only (`Authorization: Bearer mxe_…`); acts only on runs the candidate approved |
 | `GET /me/export`, `DELETE /me` | download all my data; delete the account (password required) |
 
 ### Telegram alerts
@@ -93,6 +95,20 @@ The bot long-polls Telegram, so it needs no public URL and works on localhost. R
 With `ANTHROPIC_API_KEY` set, the agent asks Claude to write the opening of each application email, and the live screen shows it as it is written. Only the opening comes from Claude; the greeting, the candidate's details (notice period, CTC and so on) and the signature are filled in from the profile and answer bank. The prompt holds the profile facts and the job's description, marked as data so text copied from a careers page can't steer it. The phone number, email address and resume file are not sent. Before a draft is shown for approval, MATRIX checks that it isn't empty, too long or full of placeholders, and that it names no skill the candidate hasn't listed (skills in the role's title are allowed). If any check fails, if Claude can't be reached, or if Claude declines, the agent uses the fixed template and says why. Server-side refusal fallbacks are on (`fallbacks: "default"`): if the main model's safety checks decline a request, the API retries it on a fallback model within the same call.
 
 Testing without a real key: `scripts/llm-e2e.mjs` runs a mock Claude API on port 8098. Start the API with `ANTHROPIC_API_KEY=test-key-not-real ANTHROPIC_BASE_URL=http://host.docker.internal:8098 docker compose up -d`, then run `node scripts/llm-e2e.mjs`. Run `scripts/api-smoke.mjs` without the key: it checks the template wording.
+
+### Browser extension
+
+`extension/` is a Chrome extension (Manifest V3) that fills a company's application form with the answers approved on the agent screen. To install it, open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick the `extension` folder. In MATRIX, open **Settings → Browser extension → Make a connection code** and paste the code into the extension with your MATRIX address.
+
+On a company's apply page, click the extension and **Fill this form**. The extension:
+- fills the empty fields it recognises from your profile and answer bank, finding labels the way Keka and other Angular forms lay them out as well as linked labels;
+- attaches your resume;
+- never overwrites what you typed and never fills passwords, captchas or referral fields;
+- never presses Submit.
+
+If AI drafts are on, the labels no rule recognised are sent to Claude, which only picks which saved answer each label means. The values always come from your answers, and "expected salary" labels are never sent. Every field the extension fills appears on the live agent screen. You check the page, submit it yourself, and click **I've submitted it**. The extension reads only the open tab, and only when you click it (`activeTab`). Its only other access is to your MATRIX address, which it asks for when you connect.
+
+Testing: `node scripts/extension-e2e.mjs` runs the filler against fixture forms in jsdom and the extension's flow against the API.
 
 Testing the bot without Telegram: `scripts/telegram-e2e.mjs` runs a mock Bot API on port 8099. Start the API with `TELEGRAM_BOT_TOKEN=123456:e2e-test-token-not-a-real-bot-token-000 TELEGRAM_BOT_USERNAME=matrix_test_bot TELEGRAM_API_BASE=http://host.docker.internal:8099 docker compose up -d`, then run `node scripts/telegram-e2e.mjs`. Leave `TELEGRAM_API_BASE` unset in real use.
 

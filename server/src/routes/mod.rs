@@ -4,6 +4,7 @@ pub(crate) mod answers;
 pub(crate) mod applications;
 mod auth;
 mod catalog;
+pub(crate) mod extension;
 pub(crate) mod discovery;
 pub(crate) mod resume;
 mod telegram;
@@ -60,6 +61,19 @@ pub fn router(state: AppState) -> Router {
                 .delete(telegram::unlink),
         )
         .route("/me/telegram/link", post(telegram::link))
+        .route(
+            "/me/extension",
+            get(extension::status).delete(extension::disconnect),
+        )
+        .route("/me/extension/token", post(extension::create_token))
+        // the browser extension (connection-code auth)
+        .route("/ext/me", get(extension::me))
+        .route("/ext/runs", get(extension::runs))
+        .route("/ext/runs/{id}/fill", get(extension::fill))
+        .route("/ext/runs/{id}/map", post(extension::map))
+        .route("/ext/runs/{id}/report", post(extension::report))
+        .route("/ext/runs/{id}/confirm", post(extension::confirm))
+        .route("/ext/resume", get(extension::resume))
         .route("/me/export", get(account::export))
         .route("/me", delete(account::delete_account))
         .route(

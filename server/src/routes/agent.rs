@@ -125,7 +125,7 @@ async fn steps_after(db: &sqlx::PgPool, run_id: Uuid, seq: i32) -> ApiResult<Vec
         .collect())
 }
 
-async fn add_step(
+pub(crate) async fn add_step(
     db: &sqlx::PgPool,
     run_id: Uuid,
     kind: &str,
@@ -824,7 +824,10 @@ pub async fn approve_run(
     let (title, detail) = if run.channel == "email" {
         ("You approved the email", "Open it in your mail app, attach your resume and press Send. Then tell me it's sent.")
     } else {
-        ("You approved the answers", "Open the company's apply page, fill the form with these answers and submit. Then tell me it's done.")
+        (
+            "You approved the answers",
+            "Open the company's apply page and click the MATRIX extension to fill the form, or copy these answers. Check the page, submit it yourself, then tell me it's done.",
+        )
     };
     add_step(&state.db, run_id, "act", title, Some(detail), None).await?;
     load_run(state, user_id, run_id).await

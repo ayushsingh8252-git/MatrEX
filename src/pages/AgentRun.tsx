@@ -422,7 +422,10 @@ function Handoff({ run, busy, onConfirm }: { run: Run; busy: boolean; onConfirm:
         </>
       ) : isPage(d) ? (
         <>
-          <p className="mt-1 text-[13px] text-ink-700">Open the apply page, fill the form with the answers above, attach your resume and submit.</p>
+          <p className="mt-1 text-[13px] text-ink-700">
+            Open the apply page and click the MATRIX extension to fill the form with the answers above and attach your resume. Each
+            field it fills appears here. No extension? Copy the answers instead. Check the page and submit it yourself.
+          </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <ButtonAnchor href={d.applyUrl} variant="primary" size="sm" rightIcon={<ExternalLink className="size-3.5" />}>
               Open apply page

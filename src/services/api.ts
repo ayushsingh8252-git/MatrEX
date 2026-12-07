@@ -125,6 +125,12 @@ export interface AgentRun {
 
 export const AGENT_ACTIVE: AgentRunStatus[] = ["running", "needs_input", "awaiting_approval", "handoff"];
 
+export interface ExtensionStatus {
+  connected: boolean;
+  createdAt?: string;
+  lastUsedAt?: string;
+}
+
 export interface TelegramStatus {
   /** The server has a Telegram bot configured. */
   available: boolean;
@@ -268,6 +274,9 @@ export const api = {
   createTelegramLink: () => http<{ url: string; expiresAt: string }>("POST", "/me/telegram/link"),
   setTelegramAlerts: (alertsEnabled: boolean) => http<TelegramStatus>("PUT", "/me/telegram", { alertsEnabled }),
   disconnectTelegram: () => http<void>("DELETE", "/me/telegram"),
+  getExtension: () => http<ExtensionStatus>("GET", "/me/extension"),
+  createExtensionToken: () => http<{ token: string }>("POST", "/me/extension/token"),
+  disconnectExtension: () => http<ExtensionStatus>("DELETE", "/me/extension"),
 
   exportUrl: `${API_BASE_URL}/api/me/export`,
   deleteAccount: (password: string) => http<void>("DELETE", "/me", { password }),

@@ -1,0 +1,270 @@
+/**
+ * Fills a job application form on the open page with the candidate's
+ * approved answers. Injected into the tab by the popup
+ * (chrome.scripting.executeScript), so it must stay self-contained: no
+ * imports and no outside variables.
+ *
+ * It never submits, never clicks buttons, and never overwrites a field that
+ * already has a value. It returns what it filled and what it left.
+ *
+ * input: {
+ *   fields: [{ key, label, value }],   // approved answers from MATRIX
+ *   mapping?: { [pageLabel]: key },     // extra matches suggested by Claude
+ *   resume?: { name, type, base64 },    // the resume to attach, if any
+ * }
+ * returns: {
+ *   filled: [{ label, key, how: "rule" | "ai" }],
+ *   unmatched: [label],   // empty fields no rule matched (worth asking about)
+ *   left: [label],        // fields still empty after filling
+ *   resume: boolean,      // whether the resume was attached
+ * }
+ */
+export function matrixFill(input) {
+  const values = new Map(input.fields.map((f) => [f.key, f.value]));
+  const mapping = input.mapping || {};
+  const doc = document;
+
+  /* ---------------------------------------------------------- labels */
+  const norm = (s) =>
+    String(s || "")
+      .toLowerCase()
+      .replace(/\*|\(required\)|\(optional\)/g, " ")
+      .replace(/[^a-z0-9+#]+/g, " ")
+      .trim();
+  const clean = (s) => String(s || "").replace(/\s+/g, " ").replace(/\s*\*\s*$/, "").trim();
+  const text = (el) => (el ? clean(el.textContent) : "");
+
+  function labelOf(el) {
+    const by = el.getAttribute("aria-labelledby");
+    if (by) {
+      const t = by
+        .split(/\s+/)
+        .map((id) => text(doc.getElementById(id)))
+        .join(" ")
+        .trim();
+      if (t) return t;
+    }
+    if (el.getAttribute("aria-label")) return clean(el.getAttribute("aria-label"));
+    if (el.id) {
+      const l = doc.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      if (text(l)) return text(l);
+    }
+    const wrap = el.closest("label");
+    if (wrap) {
+      const copy = wrap.cloneNode(true);
+      copy.querySelectorAll("input, select, textarea, option").forEach((n) => n.remove());
+      if (text(copy)) return text(copy);
+    }
+    // A label-like element just before the field in its container (common in
+    // Angular/Keka forms that don't link labels to inputs).
+    let node = el;
+    for (let depth = 0; depth < 4 && node && node !== doc.body; depth++) {
+      let prev = node.previousElementSibling;
+      while (prev) {
+        // another field comes first: what's before it is that field's label
+        if (prev.matches("input, select, textarea, button") || prev.querySelector("input, select, textarea")) break;
+        const forOther = prev.matches("label[for]") && prev.htmlFor !== el.id;
+        if (!forOther && prev.matches("label, legend, .label, [class*='label'], h4, h5, h6, p, span, div")) {
+          const t = text(prev);
+          if (t && t.length <= 160) return t;
+        }
+        prev = prev.previousElementSibling;
+      }
+      node = node.parentElement;
+    }
+    if (el.placeholder) return clean(el.placeholder);
+    if (el.name) return clean(el.name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\-.[\]]+/g, " "));
+    return "";
+  }
+
+  /* ----------------------------------------------------------- rules */
+  const RULES = [
+    ["first_name", /^(first|given) ?name$|^fname$/],
+    ["last_name", /^(last|family|sur) ?name$|^surname$|^lname$/],
+    ["full_name", /^(full |your |candidate |applicant )?name$|^name of (the )?(candidate|applicant)$/],
+    ["email", /e ?mail/],
+    ["phone", /phone|mobile|contact (no|number)|whatsapp|cell/],
+    ["expected_ctc", /(expected|desired) (ctc|salary|compensation|package)|salary expectation/],
+    ["current_ctc_lpa", /(current|present|existing) (ctc|salary|compensation|package)|^ctc$/],
+    ["notice_period", /notice/],
+    ["experience", /total (work )?experience|years of experience|experience in years|^(work )?experience( years)?$|^exp$/],
+    ["role_title", /current (role|designation|title|position|job title)|^designation$/],
+    ["current_company", /current (company|employer|organi[sz]ation)|^(company|employer) name$/],
+    ["location", /current (city|location)|^city$|^(current )?location$|where are you (based|located)/],
+    ["work_authorization", /work authori[sz]ation|authori[sz]ed to work|right to work|visa status|citizenship/],
+    ["willing_to_relocate", /relocat/],
+    ["linkedin_url", /linked ?in/],
+    ["github_url", /git ?hub/],
+    ["portfolio_url", /portfolio|personal (website|site)|^website$/],
+  ];
+  const NEVER = /reference|referr|captcha|password|\botp\b|security code/;
+  // Without a saved value these are the candidate's call: never sent to Claude
+  // for matching, so "Expected CTC" can't end up with the current salary.
+  const OWN_CALL = /expected|desired|expectation/;
+  const byLabel = new Map(input.fields.map((f) => [norm(f.label), f.key]));
+
+  function valueFor(key) {
+    const full = values.get("full_name") || "";
+    if (key === "first_name") return full.split(/\s+/)[0] || undefined;
+    if (key === "last_name") return full.split(/\s+/).slice(1).join(" ") || undefined;
+    return values.get(key);
+  }
+  function ruleKey(label) {
+    const n = norm(label);
+    if (!n || NEVER.test(n)) return undefined;
+    if (byLabel.has(n)) return byLabel.get(n); // the same question as a saved answer
+    for (const [key, re] of RULES) if (re.test(n) && valueFor(key) !== undefined) return key;
+    return undefined;
+  }
+
+  /* --------------------------------------------------------- setting */
+  function visible(el) {
+    if (el.disabled || el.readOnly || el.hidden || el.closest("[hidden], [aria-hidden='true']")) return false;
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (s.display === "none" || s.visibility === "hidden") return false;
+    }
+    return true;
+  }
+  function setNative(el, value) {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, "value").set;
+    el.focus && el.focus();
+    setter.call(el, value); // React tracks the native setter, not el.value =
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    el.dispatchEvent(new Event("blur", { bubbles: true }));
+  }
+  const number = (v) => {
+    const m = /\d+(\.\d+)?/.exec(v);
+    return m ? m[0] : undefined;
+  };
+  const yesNo = (v) => (/^\s*(yes|y|true|open)\b/i.test(v) ? "yes" : /^\s*(no|n|false|not)\b/i.test(v) ? "no" : undefined);
+
+  function pickOption(options, value) {
+    const v = norm(value);
+    const yn = yesNo(value);
+    const n = parseFloat(number(value) ?? "NaN");
+    const opts = options.filter((o) => norm(o.text) && !/^(select|choose|please select|\-+)/.test(norm(o.text)));
+    return (
+      opts.find((o) => norm(o.text) === v || norm(o.value) === v) ||
+      (yn && opts.find((o) => norm(o.text).startsWith(yn))) ||
+      (!Number.isNaN(n) &&
+        opts.find((o) => {
+          const r = /(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)/.exec(o.text);
+          if (r) return n >= parseFloat(r[1]) && n <= parseFloat(r[2]);
+          const one = number(o.text);
+          return one !== undefined && parseFloat(one) === n && norm(o.text).replace(/[0-9. ]/g, "").length <= 12;
+        })) ||
+      (v.length >= 3 && opts.find((o) => norm(o.text).includes(v) || v.includes(norm(o.text))))
+    );
+  }
+
+  function fill(el, value) {
+    if (el instanceof HTMLSelectElement) {
+      const o = pickOption([...el.options], value);
+      if (!o) return false;
+      setNative(el, o.value);
+      return true;
+    }
+    if (el.type === "number") {
+      const n = number(value);
+      if (n === undefined) return false;
+      setNative(el, n);
+      return true;
+    }
+    if (el.maxLength > 0 && value.length > el.maxLength) return false;
+    setNative(el, value);
+    return true;
+  }
+
+  /* ------------------------------------------------------------ walk */
+  const filled = [];
+  const unmatched = [];
+  const left = [];
+  const TEXTY = /^(text|email|tel|url|number|search|)$/;
+  const controls = [...doc.querySelectorAll("input, textarea, select")].filter(
+    (el) => visible(el) && (el.tagName !== "INPUT" || TEXTY.test(el.type) || el.type === "radio" || el.type === "file"),
+  );
+  const empty = (el) => {
+    if (!(el instanceof HTMLSelectElement)) return !el.value;
+    if (!el.value) return true;
+    // a first option like "Select…" counts as empty
+    return el.selectedIndex === 0 && /^\s*(select|choose|please|-)/i.test(el.options[0]?.text || "");
+  };
+  const keyFor = (label) => {
+    if (mapping[label]) return [mapping[label], "ai"];
+    const k = ruleKey(label);
+    return k ? [k, "rule"] : [undefined, undefined];
+  };
+
+  // radio groups, by name
+  const groups = new Map();
+  for (const el of controls.filter((c) => c.type === "radio")) {
+    const g = groups.get(el.name) || [];
+    g.push(el);
+    groups.set(el.name, g);
+  }
+  for (const [name, radios] of groups) {
+    if (radios.some((r) => r.checked)) continue;
+    const fs = radios[0].closest("fieldset");
+    const container = fs || radios[0].closest("[role='radiogroup']") || radios[0].parentElement?.parentElement;
+    let label = fs ? text(fs.querySelector("legend")) : "";
+    if (!label && container) label = labelOf(container.querySelector("input")) || "";
+    if (!label || label === labelOf(radios[0])) {
+      // the first radio's own label is an option ("Yes"), not the question
+      const c = container?.cloneNode(true);
+      c?.querySelectorAll("input, label").forEach((n) => n.remove());
+      label = text(c) || clean(name);
+    }
+    const [key, how] = keyFor(label);
+    const value = key && valueFor(key);
+    const yn = value && yesNo(value);
+    const pick = value && radios.find((r) => {
+      const t = norm(labelOf(r) || r.value);
+      return t === norm(value) || (yn && t.startsWith(yn));
+    });
+    if (pick) {
+      pick.click();
+      filled.push({ label, key, how });
+    } else {
+      if (!key) unmatched.push(label);
+      left.push(label);
+    }
+  }
+
+  let resumeAttached = false;
+  for (const el of controls.filter((c) => c.type !== "radio")) {
+    const label = labelOf(el);
+    if (el.type === "file") {
+      if (!input.resume || resumeAttached || (el.files && el.files.length)) continue;
+      const files = controls.filter((c) => c.type === "file");
+      const isResume = /resume|cv|curriculum/i.test(label + " " + (el.name || "") + " " + (el.id || "")) || files.length === 1;
+      if (!isResume) continue;
+      try {
+        const bytes = Uint8Array.from(atob(input.resume.base64), (c) => c.charCodeAt(0));
+        const file = new File([bytes], input.resume.name, { type: input.resume.type || "application/pdf" });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        el.files = dt.files;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        resumeAttached = true;
+      } catch {
+        left.push(label || "Resume");
+      }
+      continue;
+    }
+    if (!empty(el)) continue;
+    const [key, how] = keyFor(label);
+    const value = key && valueFor(key);
+    if (value && fill(el, value)) {
+      filled.push({ label: label || key, key: key === "first_name" || key === "last_name" ? "full_name" : key, how });
+    } else {
+      // Fields like "Expected CTC" are the candidate's call, never matched.
+      if (!key && label && !NEVER.test(norm(label)) && !OWN_CALL.test(norm(label))) unmatched.push(label);
+      if (label) left.push(label);
+    }
+  }
+  return { filled, unmatched: [...new Set(unmatched)].slice(0, 30), left: [...new Set(left)].slice(0, 30), resume: resumeAttached };
+}

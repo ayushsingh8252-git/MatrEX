@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>MATRIX</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <strong>MATRIX</strong>
+      <span id="who"></span>
+    </header>
+
+    <section id="connect" hidden>
+      <p>Connect the extension to your MATRIX account. In MATRIX, open <b>Settings → Browser extension</b> and create a connection code.</p>
+      <label>MATRIX address<input id="base" type="url" value="http://localhost:5173" /></label>
+      <label>Connection code<input id="code" type="password" autocomplete="off" placeholder="mxe_…" /></label>
+      <button id="connect-btn">Connect</button>
+    </section>
+
+    <section id="main" hidden>
+      <div id="runs"></div>
+      <p class="muted" id="empty" hidden>
+        No form applications ready. In MATRIX, click <b>Auto apply</b> on a job that applies through the company's page and approve the answers.
+      </p>
+      <footer><button id="disconnect" class="link">Disconnect</button></footer>
+    </section>
+
+    <section id="result" hidden>
+      <h2 id="result-title"></h2>
+      <ul id="result-list"></ul>
+      <p class="muted">Nothing was submitted. Check every field on the page, then press the company's Submit button.</p>
+      <button id="submitted">I've submitted it</button>
+      <a id="live" target="_blank" rel="noopener">Open the live screen</a>
+      <button id="back" class="link">Back</button>
+    </section>
+
+    <p id="error" role="alert" hidden></p>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

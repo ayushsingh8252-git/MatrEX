@@ -158,10 +158,15 @@ pub async fn store(
 }
 
 pub async fn download(State(state): State<AppState>, user: AuthUser) -> ApiResult<Response> {
+    file_response(&state, user.id).await
+}
+
+/// The candidate's resume file as a download (also used by the extension).
+pub async fn file_response(state: &AppState, user_id: Uuid) -> ApiResult<Response> {
     let row: Option<(String, String, String)> = sqlx::query_as(
         "SELECT original_name, content_type, storage_key FROM resumes WHERE user_id = $1",
     )
-    .bind(user.id)
+    .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
     let (name, content_type, key) =
