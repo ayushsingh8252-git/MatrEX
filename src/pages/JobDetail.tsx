@@ -221,8 +221,8 @@ export default function JobDetail() {
                     <StatusBadge status={app.status} />
                   </div>
                   {(app.status === "Prepared" || app.status === "Awaiting Approval") && job.status !== "closed" && (
-                    <Button className="w-full" variant="signal" disabled={agent.starting} onClick={() => agent.start(job.id)} leftIcon={<Bot className="size-4" />}>
-                      Auto apply
+                    <Button className="w-full" size="lg" variant="signal" disabled={agent.starting} onClick={() => agent.start(job.id)} leftIcon={<Bot className="size-4" />}>
+                      {agent.starting ? "Starting…" : "Continue applying"}
                     </Button>
                   )}
                   <ButtonLink to={`/applications?focus=${app.id}`} className="w-full" variant="secondary">
@@ -231,11 +231,11 @@ export default function JobDetail() {
                 </>
               ) : (
                 <>
-                  <Button className="w-full" variant="signal" disabled={job.status === "closed" || agent.starting} onClick={() => agent.start(job.id)} leftIcon={<Bot className="size-4" />}>
-                    Auto apply
+                  <Button className="w-full" size="lg" variant="signal" disabled={job.status === "closed" || agent.starting} onClick={() => agent.start(job.id)} leftIcon={<Bot className="size-4" />}>
+                    {agent.starting ? "Starting…" : "Auto apply"}
                   </Button>
-                  <Button className="w-full" variant="secondary" disabled={job.status === "closed"} onClick={() => prepare(job)} leftIcon={<Sparkles className="size-4" />}>
-                    Prepare application
+                  <Button className="w-full" variant="ghost" size="sm" disabled={job.status === "closed"} onClick={() => prepare(job)} leftIcon={<Sparkles className="size-3.5" />}>
+                    Only add to my tracker
                   </Button>
                 </>
               )}
@@ -249,7 +249,7 @@ export default function JobDetail() {
               </div>
             </div>
             <p className="mt-3 text-[11.5px] leading-relaxed text-ink-500">
-              Auto apply opens the agent: you watch it prepare your email or form answers, and nothing is sent until you approve.
+              Watch the agent prepare your application live. Nothing is sent until you approve.
             </p>
           </Card>
 

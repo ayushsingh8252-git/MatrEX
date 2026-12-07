@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router";
-import { Bookmark, BookmarkCheck, Briefcase, Clock, ExternalLink, IndianRupee, MapPin, Sparkles } from "lucide-react";
+import { Bookmark, BookmarkCheck, Bot, Briefcase, Clock, ExternalLink, IndianRupee, MapPin } from "lucide-react";
 import type { Company, Job, MatchBreakdown } from "@/types";
 import { cn } from "@/lib/cn";
 import { formatExperience, formatSalary, hostname } from "@/lib/format";
@@ -9,7 +9,7 @@ import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { Badge, SourceBadge } from "@/components/ui/Badge";
 import { MatchRing } from "@/components/ui/MatchRing";
 import { Button } from "@/components/ui/Button";
-import { usePrepareApplication } from "./usePrepareApplication";
+import { useStartAgent } from "./useStartAgent";
 
 interface Props {
   job: Job;
@@ -21,7 +21,7 @@ interface Props {
 
 export function JobCard({ job, company, match, variant = "full", className }: Props) {
   const { savedJobIds, toggleSaved, applicationForJob } = useAppState();
-  const prepare = usePrepareApplication();
+  const agent = useStartAgent();
   const navigate = useNavigate();
   const saved = savedJobIds.includes(job.id);
   const existing = applicationForJob(job.id);
@@ -120,21 +120,21 @@ export function JobCard({ job, company, match, variant = "full", className }: Pr
             {saved ? <BookmarkCheck className="size-4" /> : <Bookmark className="size-4" />}
           </Button>
           <Button variant="secondary" size="sm" onClick={() => navigate(`/jobs/${job.id}`)}>
-            View details
+            Details
           </Button>
-          {existing ? (
-            <Button variant="primary" size="sm" onClick={() => navigate(`/applications?focus=${existing.id}`)}>
+          {existing && !(["Prepared", "Awaiting Approval"] as string[]).includes(existing.status) ? (
+            <Button variant="secondary" size="sm" onClick={() => navigate(`/applications?focus=${existing.id}`)}>
               {existing.status}
             </Button>
           ) : (
             <Button
-              variant="primary"
+              variant="signal"
               size="sm"
-              disabled={closed}
-              onClick={() => prepare(job)}
-              leftIcon={<Sparkles className="size-3.5" />}
+              disabled={closed || agent.starting}
+              onClick={() => agent.start(job.id)}
+              leftIcon={<Bot className="size-3.5" />}
             >
-              Prepare
+              {existing ? "Continue" : "Auto apply"}
             </Button>
           )}
         </div>

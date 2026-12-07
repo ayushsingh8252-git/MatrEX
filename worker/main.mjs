@@ -25,7 +25,7 @@ import { makeGuard } from "./guard.mjs";
 const API = (process.env.MATRIX_API ?? "http://api:8080").replace(/\/+$/, "");
 const TOKEN = process.env.WORKER_TOKEN ?? "";
 const allowed = makeGuard((process.env.WORKER_ALLOW_HOSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
-const IDLE_MS = 2000;
+const IDLE_MS = 1000;
 const MAX_SHOT = 2_500_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
@@ -117,7 +117,7 @@ async function work(browser, job) {
     let page = await ctx.newPage();
     page.setDefaultTimeout(20_000);
     await page.goto(job.applyUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+    await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
     const host = new URL(page.url()).hostname;
     const openedSeq = await step("act", `Opened ${host}`, (await page.title()).slice(0, 200) || undefined, page);
 
@@ -146,7 +146,7 @@ async function work(browser, job) {
         const opened = await popup;
         if (opened) page = opened;
         await page.waitForLoadState("domcontentloaded").catch(() => {});
-        await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+        await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
         await step("act", found, how, page);
       }
       blocker = await page.evaluate(pageBlockers);
@@ -196,7 +196,7 @@ async function work(browser, job) {
     const nav = page.waitForNavigation({ timeout: 10_000 }).catch(() => null);
     await page.locator("[data-matrix-submit]").first().click();
     await nav;
-    await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+    await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
     const o = await page.evaluate(outcome);
     const afterSeq = await step("observe", "The page after Submit", o.text, page);
     if (!o.submitted) {

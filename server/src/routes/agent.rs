@@ -29,7 +29,7 @@ use crate::{
 };
 
 /// Pause between steps so the candidate can follow along on the live screen.
-const PACE: Duration = Duration::from_millis(600);
+const PACE: Duration = Duration::from_millis(250);
 /// Runs a candidate may start per day.
 const DAILY_RUNS: i64 = 20;
 /// Applications sent to one company in 30 days before MATRIX waits.
@@ -663,10 +663,21 @@ async fn ai_email(
                 .await?;
             prompt = format!(
                 "{user}\n\nYour previous draft mentioned {}, which are not in the candidate's Skills. \
-                 Write it again without naming those or any other technology the candidate doesn't list.",
-                invented.join(", ")
+                 Write it again. The only skills, tools or methods you may name are: {}.",
+                invented.join(", "),
+                if mine.is_empty() { "none".to_string() } else { mine.join(", ") },
             );
             continue;
+        }
+        // Still naming a skill after the rewrite: drop just those sentences,
+        // if enough of the draft is left to stand on its own.
+        if problem.is_some() && !invented.is_empty() {
+            if let Some(trimmed) = reply.as_ref().ok().and_then(|r| without_sentences_naming(&r.text, &allowed)) {
+                if check_opening(&trimmed, &allowed).is_none() {
+                    let reply = Ok(crate::llm::Reply { text: trimmed, stop_reason: Some("end_turn".into()) });
+                    break (reply, None);
+                }
+            }
         }
         break (reply, problem);
     };
@@ -732,6 +743,36 @@ fn check_opening(text: &str, allowed_skills: &[String]) -> Option<String> {
 fn invented_skills(text: &str, allowed_skills: &[String]) -> Vec<String> {
     let mine: Vec<String> = allowed_skills.iter().map(|s| crate::skills::key(s)).collect();
     crate::skills::extract(text).into_iter().filter(|s| !mine.contains(&crate::skills::key(s))).collect()
+}
+
+/// The text without the sentences that name a skill outside `allowed`, or
+/// None when too little would be left (under two sentences or 150 characters).
+fn without_sentences_naming(text: &str, allowed: &[String]) -> Option<String> {
+    let mut kept = 0;
+    let paragraphs: Vec<String> = text
+        .split("\n\n")
+        .map(|para| {
+            let mut out = Vec::new();
+            let mut start = 0;
+            let chars: Vec<(usize, char)> = para.char_indices().collect();
+            for (i, &(pos, c)) in chars.iter().enumerate() {
+                let end_of_sentence = matches!(c, '.' | '!' | '?') && chars.get(i + 1).is_none_or(|&(_, n)| n.is_whitespace());
+                if end_of_sentence {
+                    out.push(para[start..pos + c.len_utf8()].trim().to_string());
+                    start = pos + c.len_utf8();
+                }
+            }
+            if !para[start..].trim().is_empty() {
+                out.push(para[start..].trim().to_string());
+            }
+            let good: Vec<String> = out.into_iter().filter(|s| invented_skills(s, allowed).is_empty()).collect();
+            kept += good.len();
+            good.join(" ")
+        })
+        .filter(|p| !p.is_empty())
+        .collect();
+    let joined = paragraphs.join("\n\n");
+    (kept >= 2 && joined.chars().count() >= 150).then_some(joined)
 }
 
 fn page_draft(pack: &Pack) -> Value {
@@ -1158,7 +1199,7 @@ pub async fn events(
             return None;
         }
         if !t.first {
-            tokio::time::sleep(Duration::from_millis(400)).await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
         }
         t.first = false;
         let mut out = Vec::new();
@@ -1347,6 +1388,18 @@ async fn save_answer(state: &AppState, user_id: Uuid, key: &str, value: &str) ->
 #[cfg(test)]
 mod tests {
     use super::check_opening;
+
+    #[test]
+    fn drops_only_sentences_naming_unlisted_skills() {
+        let mine = vec!["React".to_string(), "TypeScript".to_string()];
+        let text = "I'm excited to apply for the Backend Engineer role at Kestrel Analytics. I have two years of experience building interfaces in React and TypeScript.\n\nI enjoy Agile teams and Kubernetes. I'd be glad to bring careful, well-tested work to your product team.";
+        let out = super::without_sentences_naming(text, &mine).unwrap();
+        assert!(!out.contains("Agile") && !out.contains("Kubernetes"));
+        assert!(out.contains("React and TypeScript.") && out.contains("well-tested work"));
+        assert!(check_opening(&out, &mine).is_none());
+        // too little left: None
+        assert!(super::without_sentences_naming("I know Kubernetes. I like React.", &mine).is_none());
+    }
 
     #[test]
     fn opening_guard() {

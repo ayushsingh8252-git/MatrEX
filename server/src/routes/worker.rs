@@ -277,7 +277,7 @@ pub async fn look(
                 "This is a screenshot of a job application form that software filled in for a candidate. It has NOT been submitted. \
                  List problems a careful person would catch before pressing Submit: error messages shown on the page, required fields \
                  (marked * or 'required') that are still empty, or a value that is clearly in the wrong field (such as an email address in a phone field). \
-                 Don't judge the answers themselves, and don't mention optional fields left empty. Keep each problem under 20 words. \
+                 Don't judge the answers themselves. Fields without * or 'required' are optional: never mention them, even when empty.                  Keep each problem under 20 words. \
                  An empty list means it looks ready. {LOOK_RULES}\n<page>\n{page}\n</page>"
             ),
             json!({ "type": "object", "properties": { "problems": { "type": "array", "items": { "type": "string" } } }, "required": ["problems"] }),
@@ -356,6 +356,15 @@ fn contains_text(haystack: &str, needle: &str) -> bool {
     let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
     let n = norm(needle.trim_matches(|c: char| c == '"' || c == '“' || c == '”'));
     !n.is_empty() && norm(haystack).contains(&n)
+}
+
+/// `text` names one of `labels` (ignoring case and a trailing "*").
+fn mentions_any(text: &str, labels: &[String]) -> bool {
+    let t = text.to_lowercase();
+    labels.iter().any(|l| {
+        let l = l.trim().trim_end_matches('*').trim().to_lowercase();
+        l.chars().count() >= 3 && t.contains(&l)
+    })
 }
 
 /// Buttons the browser never presses to find a form.
@@ -440,10 +449,14 @@ pub async fn result(
             if !transition(db, run_id, "browser", "awaiting_submit").await? {
                 return Err(AppError::Conflict("This run is no longer with the browser.".into()));
             }
+            // Empty optional fields are listed already; the AI repeating them is noise.
             let flagged: Vec<String> = draft["browserCheck"]["problems"]
                 .as_array()
-                .map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_string)).collect())
-                .unwrap_or_default();
+                .map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_string)).collect::<Vec<_>>())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|p| !mentions_any(p, &left))
+                .collect();
             let mut detail = if left.is_empty() {
                 "Nothing has been submitted. Check the screenshot. If it's right, tap Submit it and I'll press the company's Submit button. Or finish it yourself.".to_string()
             } else {
@@ -534,6 +547,13 @@ fn reason_kind(reason: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn optional_fields_are_not_flagged_twice() {
+        let left = vec!["LinkedIn profile".to_string(), "Anything else? *".to_string()];
+        assert!(super::mentions_any("LinkedIn profile is empty, which is usually expected", &left));
+        assert!(!super::mentions_any("An error says the opening is closed", &left));
+    }
+
     #[test]
     fn page_text_matching() {
         assert!(super::contains_text("Thanks!\n  We got   your application. Bye", "we got your application."));

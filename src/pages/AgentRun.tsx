@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import {
+  ArrowLeft,
   Bot,
   Brain,
+  Check,
   CircleCheck,
   CircleHelp,
   Copy,
@@ -13,6 +15,7 @@ import {
   LoaderCircle,
   Mail,
   MousePointerClick,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   TriangleAlert,
@@ -21,13 +24,12 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAgentRun } from "@/hooks/useAgentRun";
 import { useCatalog } from "@/hooks/useCatalog";
 import { useAppState } from "@/store/AppState";
-import { PageHeader } from "@/components/layout/AppLayout";
+import { useStartAgent } from "@/components/jobs/useStartAgent";
 import { Card } from "@/components/ui/Card";
 import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/Button";
-import { Field, Input, Textarea } from "@/components/ui/Form";
+import { Input, Textarea } from "@/components/ui/Form";
 import { ErrorState, Skeleton } from "@/components/ui/Feedback";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
-import { formatDateTime } from "@/lib/date";
 import { cn } from "@/lib/cn";
 import {
   api,
@@ -43,51 +45,55 @@ import {
   type StepShot,
 } from "@/services/api";
 
-const KIND: Record<AgentStepKind, { label: string; icon: typeof Bot; tone: string }> = {
-  think: { label: "Thinking", icon: Brain, tone: "bg-violet-50 text-violet-700 ring-violet-200" },
-  act: { label: "Doing", icon: MousePointerClick, tone: "bg-ink-50 text-ink-700 ring-ink-200" },
-  observe: { label: "Noticed", icon: Eye, tone: "bg-sky-50 text-sky-700 ring-sky-200" },
-  ask: { label: "Question for you", icon: CircleHelp, tone: "bg-amber-50 text-amber-800 ring-amber-200" },
-  draft: { label: "Draft", icon: FileText, tone: "bg-signal-50 text-signal-800 ring-signal-200" },
-  approval: { label: "Your approval", icon: ShieldCheck, tone: "bg-amber-50 text-amber-800 ring-amber-200" },
-  done: { label: "Done", icon: CircleCheck, tone: "bg-signal-50 text-signal-800 ring-signal-200" },
-  error: { label: "Stopped", icon: TriangleAlert, tone: "bg-red-50 text-red-700 ring-red-200" },
+const KIND: Record<AgentStepKind, { icon: typeof Bot; tone: string }> = {
+  think: { icon: Brain, tone: "bg-violet-50 text-violet-700" },
+  act: { icon: MousePointerClick, tone: "bg-ink-100 text-ink-700" },
+  observe: { icon: Eye, tone: "bg-sky-50 text-sky-700" },
+  ask: { icon: CircleHelp, tone: "bg-amber-50 text-amber-800" },
+  draft: { icon: FileText, tone: "bg-signal-50 text-signal-800" },
+  approval: { icon: ShieldCheck, tone: "bg-amber-50 text-amber-800" },
+  done: { icon: CircleCheck, tone: "bg-signal-50 text-signal-800" },
+  error: { icon: TriangleAlert, tone: "bg-red-50 text-red-700" },
 };
 
-const STATUS: Record<AgentRunStatus, string> = {
-  running: "Working",
-  needs_input: "Needs your answer",
-  awaiting_approval: "Waiting for your approval",
-  browser: "MATRIX's browser is working",
-  awaiting_submit: "Check the filled form",
-  handoff: "Ready for you to send",
-  done: "Application sent",
-  cancelled: "Cancelled",
-  failed: "Stopped",
+/** Where the run is, in four stages the candidate can follow at a glance. */
+const PHASES = ["Prepare", "Your review", "Applying", "Done"] as const;
+const PHASE: Record<AgentRunStatus, number> = {
+  running: 0,
+  needs_input: 0,
+  awaiting_approval: 1,
+  browser: 2,
+  awaiting_submit: 2,
+  handoff: 2,
+  done: 3,
+  cancelled: -1,
+  failed: -1,
 };
+const YOUR_TURN: AgentRunStatus[] = ["needs_input", "awaiting_approval", "awaiting_submit", "handoff"];
 
 const isEmail = (d: Run["draft"] | AgentStep["data"]): d is EmailDraft => !!d && "subject" in d;
 const isPage = (d: Run["draft"]): d is PageDraft => !!d && "fields" in d;
 const isShot = (d: AgentStep["data"]): d is StepShot => !!d && "shot" in d && d.shot === true;
+const gmailUrl = (d: EmailDraft) =>
+  `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(d.to)}&su=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`;
 
 export default function AgentRunPage() {
   const { runId } = useParams();
-  useDocumentTitle("Application agent");
-  const { run, error, live, apply } = useAgentRun(runId);
+  const { run, error, apply } = useAgentRun(runId);
+  const yourTurn = !!run && YOUR_TURN.includes(run.status);
+  useDocumentTitle(yourTurn ? "Your turn · Application agent" : "Application agent");
   const { catalog } = useCatalog();
   const { refreshAccount, notify } = useAppState();
+  const agent = useStartAgent();
   const [busy, setBusy] = useState(false);
-  const bottom = useRef<HTMLDivElement>(null);
 
-  // follow the newest step, and keep the tracker in step with the agent
-  const stepCount = run?.steps.length ?? 0;
-  useEffect(() => bottom.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), [stepCount]);
+  // keep the tracker in step with the agent
   useEffect(() => {
     if (run?.status) void refreshAccount();
   }, [run?.status, refreshAccount]);
 
   if (error) return <ErrorState error={new Error(error)} />;
-  if (!run) return <Skeleton className="h-96 w-full" />;
+  if (!run) return <Skeleton className="mx-auto h-96 w-full max-w-3xl" />;
 
   const job = catalog?.jobMap.get(run.jobId);
   const company = job ? catalog?.companyMap.get(job.companyId) : undefined;
@@ -95,7 +101,9 @@ export default function AgentRunPage() {
   const act = async (fn: () => Promise<Run>) => {
     setBusy(true);
     try {
-      apply(await fn());
+      const next = await fn();
+      apply(next);
+      return next;
     } catch (e) {
       notify({ tone: "warning", title: e instanceof ApiError ? e.message : "Something went wrong" });
       throw e;
@@ -104,191 +112,261 @@ export default function AgentRunPage() {
     }
   };
 
-  const working = run.status === "running" || run.status === "browser";
-  const lastAsk = [...run.steps].reverse().find((s) => s.kind === "ask");
-  const lastDraft = [...run.steps].reverse().find((s) => s.kind === "draft");
+  const steps = run.steps;
+  const lastAsk = [...steps].reverse().find((s) => s.kind === "ask");
+  const lastDraft = [...steps].reverse().find((s) => s.kind === "draft");
+  const lastShot = [...steps].reverse().find((s) => isShot(s.data));
+  const lastApproval = [...steps].reverse().find((s) => s.kind === "approval");
+  const latest = steps.at(-1);
   // While the AI writes, the draft lives in the step (re-sent as it grows);
   // once final, the run's draft holds it, with any edits made on approval.
   const stepEmail = lastDraft && isEmail(lastDraft.data) ? lastDraft.data : undefined;
   const email = stepEmail?.streaming ? stepEmail : isEmail(run.draft) ? run.draft : stepEmail;
+  const shotUrl = lastShot ? api.agentShotUrl(run.id, lastShot.seq) : undefined;
+  const flagged = (lastApproval?.data as { flagged?: string[] } | undefined)?.flagged ?? [];
 
-  return (
-    <>
-      <PageHeader
-        eyebrow={
-          <span className="inline-flex items-center gap-1.5">
-            <Bot className="size-3.5" /> Application agent
-          </span>
-        }
-        title={job ? job.title : "Application agent"}
-        description={company ? `${company.name} · ${run.channel === "email" ? "applying by email" : "applying on the company's page"}` : undefined}
-        actions={
-          <ButtonLink to="/applications" variant="secondary">
-            My applications
-          </ButtonLink>
-        }
-      />
+  /** Approves the email and opens it in Gmail in one click. */
+  const approveAndOpen = async (d: { subject: string; body: string }) => {
+    // Open the tab now, while the click still counts, so it isn't blocked.
+    const tab = window.open("about:blank", "_blank");
+    try {
+      const next = await act(() => api.approveAgent(run.id, d));
+      const sent = isEmail(next.draft) ? next.draft : { ...email!, ...d };
+      if (tab) tab.location.href = gmailUrl(sent);
+    } catch {
+      tab?.close();
+    }
+  };
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <Card className="p-5 sm:p-6">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <h2 className="text-[15px] font-semibold text-ink-950">Live activity</h2>
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium",
-                working ? "bg-signal-50 text-signal-800" : "bg-ink-100 text-ink-700",
-              )}
-            >
-              {working ? (
-                <LoaderCircle className="size-3.5 animate-spin" />
+  let now: ReactNode;
+  switch (run.status) {
+    case "running":
+      now = (
+        <Panel tone="live" title={latest?.title ?? "Starting…"} subtitle={latest?.detail} spinner>
+          {email?.streaming && <EmailPreview draft={email} />}
+        </Panel>
+      );
+      break;
+    case "browser":
+      now = (
+        <Panel tone="live" title={latest?.title ?? "Opening the company's page…"} subtitle="MATRIX's browser is working on the company's page. Nothing is submitted without you." spinner>
+          {shotUrl && <Shot url={shotUrl} alt={lastShot!.title} />}
+        </Panel>
+      );
+      break;
+    case "needs_input":
+      now = lastAsk && (
+        <Panel tone="turn" title={lastAsk.title} subtitle={lastAsk.detail ?? "I'll save it to your profile, so I won't ask again."}>
+          <AskForm ask={lastAsk.data as AskData} busy={busy} onAnswer={(value) => act(() => api.answerAgent(run.id, (lastAsk.data as AskData).key, value)).then(() => {})} />
+        </Panel>
+      );
+      break;
+    case "awaiting_approval":
+      now =
+        run.channel === "email" && email ? (
+          <Panel tone="turn" title="Check your email" subtitle={`It goes to ${email.to}. Edit anything, then approve. Nothing has been sent.`}>
+            <EmailEditor key={email.body.length} draft={email} busy={busy} onOpen={approveAndOpen} onApprove={(d) => act(() => api.approveAgent(run.id, d)).then(() => {})} />
+          </Panel>
+        ) : isPage(run.draft) ? (
+          <Panel
+            tone="turn"
+            title={run.cloudBrowser ? "Ready to fill the company's form" : "Your answers are ready"}
+            subtitle={
+              run.cloudBrowser
+                ? "MATRIX's browser fills it with these answers and shows you a screenshot. It submits only when you say so."
+                : "Approve, then open the company's page and fill it with these answers."
+            }
+          >
+            <Answers draft={run.draft} />
+            <div className="mt-4 flex flex-wrap gap-2">
+              {run.cloudBrowser ? (
+                <>
+                  <Button size="lg" variant="signal" leftIcon={<Bot className="size-4" />} disabled={busy} onClick={() => act(() => api.browserFillAgent(run.id)).catch(() => {})}>
+                    Fill it for me
+                  </Button>
+                  <Button size="lg" variant="secondary" disabled={busy} onClick={() => act(() => api.approveAgent(run.id)).catch(() => {})}>
+                    I'll fill it myself
+                  </Button>
+                </>
               ) : (
-                <span className={cn("size-2 rounded-full", live ? "bg-signal-500" : "bg-ink-400")} />
+                <Button size="lg" variant="signal" leftIcon={<ShieldCheck className="size-4" />} disabled={busy} onClick={() => act(() => api.approveAgent(run.id)).catch(() => {})}>
+                  Approve answers
+                </Button>
               )}
-              {STATUS[run.status]}
-            </span>
-          </div>
-
-          <ol className="relative space-y-5 border-l border-ink-200 pl-6" aria-live="polite">
-            {run.steps.map((s) => (
-              <StepItem key={s.seq} step={s} shotUrl={isShot(s.data) ? api.agentShotUrl(run.id, s.seq) : undefined}>
-                {s === lastAsk && run.status === "needs_input" && (
-                  <AskForm
-                    ask={s.data as AskData}
-                    busy={busy}
-                    onAnswer={(value) => act(() => api.answerAgent(run.id, (s.data as AskData).key, value))}
-                  />
-                )}
-                {s === lastDraft && email && (
-                  <EmailDraftView
-                    key={`${run.status}-${email.streaming ? "w" : "f"}`}
-                    draft={email}
-                    editable={run.status === "awaiting_approval"}
-                    busy={busy}
-                    onApprove={(d) => act(() => api.approveAgent(run.id, d))}
-                  />
-                )}
-                {s === lastDraft && isPage(run.draft) && (
-                  <PageDraftView
-                    draft={run.draft}
-                    canApprove={run.status === "awaiting_approval"}
-                    cloud={run.cloudBrowser}
-                    busy={busy}
-                    onApprove={() => act(() => api.approveAgent(run.id))}
-                    onCloud={() => act(() => api.browserFillAgent(run.id))}
-                  />
-                )}
-              </StepItem>
-            ))}
-            {working && (
-              <li className="relative text-[13px] text-ink-500">
-                <span className="absolute top-0.5 -left-[33px] grid size-4 place-items-center rounded-full bg-white">
-                  <LoaderCircle className="size-4 animate-spin text-signal-600" />
-                </span>
-                {run.status === "browser" ? "MATRIX's browser is working on the company's page…" : "Working…"}
-              </li>
-            )}
-          </ol>
-
-          {run.status === "awaiting_submit" && (
-            <SubmitGate
-              busy={busy}
-              onSubmit={() => act(() => api.browserSubmitAgent(run.id))}
-              onSelf={() => act(() => api.browserSelfAgent(run.id))}
-            />
-          )}
-
-          {run.status === "handoff" && (
-            <Handoff run={run} busy={busy} onConfirm={() => act(() => api.confirmAgent(run.id))} />
-          )}
-          {run.status === "done" && (
-            <div className="mt-6 rounded-lg border border-signal-200 bg-signal-50 p-4 text-[13.5px] text-signal-900">
-              Your application is recorded as Submitted. Track replies in{" "}
-              <Link to="/applications" className="font-semibold underline">
-                My applications
-              </Link>
-              .
+            </div>
+          </Panel>
+        ) : null;
+      break;
+    case "awaiting_submit":
+      now = (
+        <Panel tone="turn" title="Check the filled form" subtitle="Nothing has been submitted. If it looks right, MATRIX presses the company's Submit button once.">
+          {flagged.length > 0 && (
+            <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900">
+              <p className="flex items-center gap-1.5 font-semibold">
+                <Sparkles className="size-3.5" /> The AI noticed
+              </p>
+              <ul className="mt-1 list-disc pl-5">
+                {flagged.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
             </div>
           )}
-          <div ref={bottom} />
-        </Card>
-
-        <aside className="space-y-4">
-          {job && company && (
-            <Card className="p-4">
-              <div className="flex items-start gap-3">
-                <CompanyLogo company={company} />
-                <div className="min-w-0">
-                  <Link to={`/jobs/${job.id}`} className="block text-[14px] leading-snug font-semibold text-ink-950 hover:underline">
-                    {job.title}
-                  </Link>
-                  <p className="text-[12.5px] text-ink-500">{company.name}</p>
-                </div>
-              </div>
-              <dl className="mt-4 space-y-2 text-[12.5px]">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-ink-500">Applying</dt>
-                  <dd className="text-right font-medium text-ink-900">
-                    {run.channel === "email" ? (isEmail(run.draft) ? `by email to ${run.draft.to}` : "by email") : "on the company's page"}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-ink-500">Started</dt>
-                  <dd className="font-medium text-ink-900">{formatDateTime(run.createdAt)}</dd>
-                </div>
-              </dl>
-            </Card>
-          )}
-          <Card className="p-4 text-[12.5px] leading-relaxed text-ink-600">
-            <p className="flex items-center gap-1.5 font-semibold text-ink-900">
-              <ShieldCheck className="size-4 text-signal-600" /> How the agent works
-            </p>
-            <ul className="mt-2 list-disc space-y-1 pl-4">
-              <li>It only uses facts from your profile, resume and saved answers. If something is missing, it asks.</li>
-              <li>Nothing is sent without your approval. You send the email from your own mailbox.</li>
-              <li>You can stop it at any time.</li>
-            </ul>
-          </Card>
-          {AGENT_ACTIVE.includes(run.status) && (
-            <Button variant="danger" className="w-full" disabled={busy} onClick={() => act(() => api.cancelAgent(run.id)).catch(() => {})}>
-              Stop the agent
+          {shotUrl && <Shot url={shotUrl} alt="The filled form" tall />}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button size="lg" variant="signal" leftIcon={<ShieldCheck className="size-4" />} disabled={busy} onClick={() => act(() => api.browserSubmitAgent(run.id)).catch(() => {})}>
+              Submit it
+            </Button>
+            <Button size="lg" variant="secondary" disabled={busy} onClick={() => act(() => api.browserSelfAgent(run.id)).catch(() => {})}>
+              I'll do it myself
+            </Button>
+          </div>
+        </Panel>
+      );
+      break;
+    case "handoff":
+      now = <Handoff run={run} why={[...steps].reverse().find((s) => s.title === "Over to you")?.detail} busy={busy} onConfirm={() => act(() => api.confirmAgent(run.id)).then(() => {})} />;
+      break;
+    case "done":
+      now = (
+        <Panel tone="done" title="Application sent" subtitle={latest?.kind === "done" ? latest.detail : "It's recorded as Submitted in My applications."}>
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink to="/jobs" variant="signal" size="lg">
+              Find the next job
+            </ButtonLink>
+            <ButtonLink to="/applications" variant="secondary" size="lg">
+              My applications
+            </ButtonLink>
+          </div>
+        </Panel>
+      );
+      break;
+    default:
+      now = (
+        <Panel tone="stopped" title={run.status === "cancelled" ? "Stopped. Nothing was sent." : (latest?.title ?? "The agent stopped")} subtitle={run.status === "failed" ? latest?.detail : undefined}>
+          {job && job.status !== "closed" && (
+            <Button variant="secondary" leftIcon={<RotateCcw className="size-4" />} disabled={agent.starting} onClick={() => agent.start(job.id)}>
+              Start again
             </Button>
           )}
-        </aside>
+        </Panel>
+      );
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <Link to="/applications" className="inline-flex items-center gap-1.5 text-[13px] text-ink-500 hover:text-ink-900">
+          <ArrowLeft className="size-3.5" /> My applications
+        </Link>
+        {AGENT_ACTIVE.includes(run.status) && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => act(() => api.cancelAgent(run.id)).catch(() => {})}
+            className="text-[13px] text-ink-500 hover:text-red-600 disabled:opacity-50"
+          >
+            Stop
+          </button>
+        )}
       </div>
-    </>
+
+      <div className="mb-5 flex items-center gap-3">
+        {company && <CompanyLogo company={company} />}
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-semibold tracking-[-0.02em] text-ink-950">
+            {job ? <Link to={`/jobs/${job.id}`} className="hover:underline">{job.title}</Link> : "Application agent"}
+          </h1>
+          <p className="text-[13px] text-ink-500">
+            {company?.name}
+            {company && " · "}
+            {run.channel === "email" ? "by email" : "on the company's page"}
+          </p>
+        </div>
+      </div>
+
+      <Progress status={run.status} />
+
+      <div className="mt-5">{now}</div>
+
+      <ActivityLog runId={run.id} steps={steps} working={run.status === "running" || run.status === "browser"} />
+
+      <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-[12px] text-ink-400">
+        <ShieldCheck className="size-3.5" /> Uses only your profile and saved answers. Nothing is sent without your approval.
+      </p>
+    </div>
   );
 }
 
-function StepItem({ step, shotUrl, children }: { step: AgentStep; shotUrl?: string; children?: ReactNode }) {
-  const k = KIND[step.kind];
-  const Icon = k.icon;
+/* --------------------------------------------------------------- pieces */
+
+function Progress({ status }: { status: AgentRunStatus }) {
+  const at = PHASE[status];
+  const turn = YOUR_TURN.includes(status);
   return (
-    <li className="relative animate-fade-up">
-      <span className={cn("absolute top-0 -left-[37px] grid size-6 place-items-center rounded-full ring-1", k.tone)}>
-        <Icon className="size-3.5" />
-      </span>
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[11px] font-semibold tracking-wide text-ink-400 uppercase">{k.label}</p>
-        <time className="shrink-0 text-[11px] text-ink-400 tabular-nums">
-          {new Date(step.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-        </time>
+    <ol className="grid grid-cols-4 gap-1.5" aria-label="Progress">
+      {PHASES.map((p, i) => {
+        const done = at > i || status === "done";
+        const current = at === i && status !== "done";
+        return (
+          <li key={p} aria-current={current ? "step" : undefined}>
+            <div
+              className={cn(
+                "h-1.5 rounded-full transition-colors duration-500",
+                done ? "bg-signal-500" : current ? (turn ? "bg-amber-400" : "animate-pulse bg-signal-300") : "bg-ink-200",
+              )}
+            />
+            <p className={cn("mt-1.5 text-[11.5px]", current ? "font-semibold text-ink-900" : "text-ink-400")}>
+              {p}
+              {current && turn && <span className="ml-1 text-amber-700">· your turn</span>}
+            </p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Panel({
+  tone,
+  title,
+  subtitle,
+  spinner,
+  children,
+}: {
+  tone: "live" | "turn" | "done" | "stopped";
+  title: string;
+  subtitle?: string;
+  spinner?: boolean;
+  children?: ReactNode;
+}) {
+  const ring = { live: "border-ink-200", turn: "border-amber-300 ring-4 ring-amber-100", done: "border-signal-300 ring-4 ring-signal-100", stopped: "border-ink-200" }[tone];
+  return (
+    <Card className={cn("animate-fade-up p-5 sm:p-6", ring)}>
+      <div className="flex items-start gap-3">
+        <span
+          className={cn(
+            "grid size-8 shrink-0 place-items-center rounded-full",
+            { live: "bg-signal-50 text-signal-700", turn: "bg-amber-100 text-amber-800", done: "bg-signal-500 text-ink-950", stopped: "bg-ink-100 text-ink-500" }[tone],
+          )}
+        >
+          {spinner ? <LoaderCircle className="size-4 animate-spin" /> : tone === "done" ? <Check className="size-4" /> : tone === "turn" ? <CircleHelp className="size-4" /> : <TriangleAlert className="size-4" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[16px] leading-snug font-semibold text-ink-950">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-[13.5px] leading-relaxed whitespace-pre-line text-ink-600">{subtitle}</p>}
+        </div>
       </div>
-      <p className="mt-0.5 text-[14px] font-medium text-ink-950">{step.title}</p>
-      {step.detail && (
-        <p className={cn("mt-0.5 text-[13px] leading-relaxed whitespace-pre-line", step.kind === "think" ? "text-violet-900/80 italic" : "text-ink-600")}>
-          {step.detail}
-        </p>
-      )}
-      {step.data && "shotPurged" in step.data && (
-        <p className="mt-1 text-[12px] text-ink-400 italic">Screenshot deleted 30 days after this run ended.</p>
-      )}
-      {shotUrl && (
-        <a href={shotUrl} target="_blank" rel="noreferrer" className="mt-2 block overflow-hidden rounded-lg border border-ink-200 bg-ink-50" title="Open the full screenshot">
-          <img src={shotUrl} alt={`Screenshot: ${step.title}`} loading="lazy" className="max-h-72 w-full object-cover object-top" />
-        </a>
-      )}
-      {children}
-    </li>
+      {children && <div className="mt-4">{children}</div>}
+    </Card>
+  );
+}
+
+function Shot({ url, alt, tall }: { url: string; alt: string; tall?: boolean }) {
+  return (
+    <a href={url} target="_blank" rel="noreferrer" title="Open the full screenshot" className="block overflow-hidden rounded-lg border border-ink-200 bg-ink-50">
+      <img src={url} alt={`Screenshot: ${alt}`} className={cn("w-full object-cover object-top", tall ? "max-h-[520px]" : "max-h-80")} />
+    </a>
   );
 }
 
@@ -305,11 +383,11 @@ function AskForm({ ask, busy, onAnswer }: { ask: AskData; busy: boolean; onAnswe
   };
   if (ask.input === "resume") {
     return (
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <ButtonLink to="/profile" size="sm" variant="secondary">
-          Upload resume on profile
+      <div className="flex flex-wrap items-center gap-2">
+        <ButtonLink to="/profile" variant="signal" size="lg">
+          Upload resume
         </ButtonLink>
-        <Button size="sm" disabled={busy} onClick={() => submit("")}>
+        <Button size="lg" variant="secondary" disabled={busy} onClick={() => submit("")}>
           I've uploaded it, continue
         </Button>
         {err && <p className="w-full text-xs text-red-600">{err}</p>}
@@ -318,203 +396,237 @@ function AskForm({ ask, busy, onAnswer }: { ask: AskData; busy: boolean; onAnswe
   }
   return (
     <form
-      className="mt-3 flex gap-2"
+      className="flex gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (value.trim()) void submit(value);
       }}
     >
       <div className="flex-1">
-        <Input autoFocus aria-label={ask.label} value={value} maxLength={1000} onChange={(e) => setValue(e.target.value)} placeholder={ask.label} />
+        <Input autoFocus aria-label={ask.label} value={value} maxLength={1000} onChange={(e) => setValue(e.target.value)} placeholder={ask.label} className="h-12" />
         {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
       </div>
-      <Button type="submit" disabled={busy || !value.trim()}>
+      <Button type="submit" size="lg" variant="signal" disabled={busy || !value.trim()}>
         Continue
       </Button>
     </form>
   );
 }
 
-function EmailDraftView({
+function EmailPreview({ draft }: { draft: EmailDraft }) {
+  return (
+    <div className="rounded-lg border border-ink-200 bg-white p-4">
+      <p className="mb-2 inline-flex items-center gap-1 rounded-full bg-signal-50 px-2 py-0.5 text-[11.5px] font-medium text-signal-800">
+        <Sparkles className="size-3" /> {draft.streaming ? "AI is writing…" : "AI-drafted"}
+      </p>
+      <p className="text-[13.5px] leading-relaxed whitespace-pre-line text-ink-800">
+        {draft.body}
+        {draft.streaming && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-signal-500 align-middle" aria-hidden />}
+      </p>
+    </div>
+  );
+}
+
+function EmailEditor({
   draft,
-  editable,
   busy,
+  onOpen,
   onApprove,
 }: {
   draft: EmailDraft;
-  editable: boolean;
   busy: boolean;
+  onOpen: (d: { subject: string; body: string }) => Promise<void>;
   onApprove: (d: { subject: string; body: string }) => Promise<void>;
 }) {
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
+  const ok = !busy && subject.trim() && body.trim();
   return (
-    <div className="mt-3 overflow-hidden rounded-lg border border-ink-200 bg-white">
-      <div className="flex flex-wrap items-center gap-x-2 border-b border-ink-100 bg-ink-50/60 px-3.5 py-2 text-[12.5px] text-ink-600">
-        <span>
-          To: <span className="font-medium text-ink-900">{draft.to}</span>
-        </span>
-        <span className="text-ink-400">· resume attached by you</span>
-        {draft.ai && (
-          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-signal-50 px-2 py-0.5 text-[11.5px] font-medium text-signal-800">
-            <Sparkles className="size-3" /> {draft.streaming ? "AI is writing…" : "AI-drafted · check before approving"}
-          </span>
-        )}
-      </div>
-      {editable && !draft.streaming ? (
-        <div className="space-y-3 p-3.5">
-          <Field label="Subject" htmlFor="draft-subject">
-            <Input id="draft-subject" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} />
-          </Field>
-          <Field label="Email" htmlFor="draft-body">
-            <Textarea id="draft-body" value={body} rows={14} maxLength={5000} onChange={(e) => setBody(e.target.value)} className="font-[inherit] text-[13px]" />
-          </Field>
-          <Button leftIcon={<ShieldCheck className="size-4" />} disabled={busy || !subject.trim() || !body.trim()} onClick={() => onApprove({ subject, body }).catch(() => {})}>
-            Approve this email
-          </Button>
-        </div>
-      ) : (
-        <div className="p-3.5">
-          <p className="text-[13px] font-semibold text-ink-900">{draft.subject}</p>
-          <p className="mt-2 text-[13px] leading-relaxed whitespace-pre-line text-ink-700">
-            {draft.body}
-            {draft.streaming && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-signal-500 align-middle" aria-hidden />}
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PageDraftView({
-  draft,
-  canApprove,
-  cloud,
-  busy,
-  onApprove,
-  onCloud,
-}: {
-  draft: PageDraft;
-  canApprove: boolean;
-  cloud: boolean;
-  busy: boolean;
-  onApprove: () => Promise<void>;
-  onCloud: () => Promise<void>;
-}) {
-  return (
-    <div className="mt-3 overflow-hidden rounded-lg border border-ink-200 bg-white">
-      <dl className="divide-y divide-ink-100 text-[12.5px]">
-        {draft.fields.map((f) => (
-          <div key={f.label} className="flex items-center justify-between gap-3 px-3.5 py-2">
-            <dt className="text-ink-500">{f.label}</dt>
-            <dd className="flex min-w-0 items-center gap-2 font-medium text-ink-900">
-              <span className="truncate">{f.value}</span>
-              <CopyButton text={f.value} label={f.label} />
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {canApprove && (
-        <div className="space-y-2 border-t border-ink-100 p-3.5">
-          {cloud ? (
-            <>
-              <div className="flex flex-wrap gap-2">
-                <Button leftIcon={<Bot className="size-4" />} disabled={busy} onClick={() => onCloud().catch(() => {})}>
-                  Fill it for me
-                </Button>
-                <Button variant="secondary" disabled={busy} onClick={() => onApprove().catch(() => {})}>
-                  I'll fill it myself
-                </Button>
-              </div>
-              <p className="text-[12px] text-ink-500">
-                MATRIX's browser fills the company's form with these answers and shows you a screenshot. It submits only after you approve it.
-              </p>
-            </>
-          ) : (
-            <Button leftIcon={<ShieldCheck className="size-4" />} disabled={busy} onClick={() => onApprove().catch(() => {})}>
-              Approve and continue
-            </Button>
+    <div>
+      <div className="overflow-hidden rounded-lg border border-ink-200 bg-white focus-within:border-ink-400">
+        <div className="flex items-center gap-2 border-b border-ink-100 px-3.5 py-2 text-[12.5px] text-ink-500">
+          <span className="shrink-0">Subject</span>
+          <input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" className="min-w-0 flex-1 bg-transparent font-medium text-ink-900 outline-none" />
+          {draft.ai && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-signal-50 px-2 py-0.5 text-[11px] font-medium text-signal-800">
+              <Sparkles className="size-3" /> AI-drafted
+            </span>
           )}
         </div>
-      )}
-    </div>
-  );
-}
-
-function SubmitGate({ busy, onSubmit, onSelf }: { busy: boolean; onSubmit: () => Promise<void>; onSelf: () => Promise<void> }) {
-  return (
-    <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
-      <p className="text-[14px] font-semibold text-ink-950">Check the filled form</p>
-      <p className="mt-1 text-[13px] text-ink-700">
-        Look at the screenshot above. Nothing has been submitted. If every field is right, MATRIX's browser fills the form the same way again and
-        presses the company's Submit button, once.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button leftIcon={<ShieldCheck className="size-4" />} disabled={busy} onClick={() => onSubmit().catch(() => {})}>
-          Submit it
+        <Textarea
+          aria-label="Email"
+          value={body}
+          rows={12}
+          maxLength={5000}
+          onChange={(e) => setBody(e.target.value)}
+          className="rounded-none border-0 font-[inherit] text-[13.5px] leading-relaxed shadow-none focus:ring-0"
+        />
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button size="lg" variant="signal" leftIcon={<Mail className="size-4" />} disabled={!ok} onClick={() => onOpen({ subject, body }).catch(() => {})}>
+          Approve &amp; open Gmail
         </Button>
-        <Button variant="secondary" disabled={busy} onClick={() => onSelf().catch(() => {})}>
-          I'll do it myself
+        <Button size="lg" variant="secondary" disabled={!ok} onClick={() => onApprove({ subject, body }).catch(() => {})}>
+          Approve, I'll use another mail app
         </Button>
       </div>
     </div>
   );
 }
 
-function Handoff({ run, busy, onConfirm }: { run: Run; busy: boolean; onConfirm: () => Promise<void> }) {
+function Answers({ draft }: { draft: PageDraft }) {
+  return (
+    <dl className="divide-y divide-ink-100 overflow-hidden rounded-lg border border-ink-200 bg-white text-[13px]">
+      {draft.fields.map((f) => (
+        <div key={f.label} className="flex items-center justify-between gap-3 px-3.5 py-2">
+          <dt className="text-ink-500">{f.label}</dt>
+          <dd className="flex min-w-0 items-center gap-2 font-medium text-ink-900">
+            <span className="truncate">{f.value}</span>
+            <CopyButton text={f.value} label={f.label} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Handoff({ run, why, busy, onConfirm }: { run: Run; why?: string; busy: boolean; onConfirm: () => Promise<void> }) {
   const d = run.draft;
+  const email = isEmail(d);
   return (
-    <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
-      <p className="text-[14px] font-semibold text-ink-950">Your turn</p>
-      {isEmail(d) ? (
-        <>
-          <p className="mt-1 text-[13px] text-ink-700">
-            Open the email in your mail app, attach your resume, and press Send. Your mail app can't receive the attachment from
-            MATRIX, so download it first.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <ButtonAnchor
-              href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(d.to)}&su=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`}
-              variant="primary"
-              size="sm"
-              leftIcon={<Mail className="size-4" />}
-            >
-              Open in Gmail
-            </ButtonAnchor>
-            <a
-              href={`mailto:${encodeURIComponent(d.to)}?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`}
-              className="inline-flex h-8 items-center gap-2 rounded-md border border-ink-200 bg-white px-3 text-[13px] font-medium text-ink-900 hover:bg-ink-50"
-            >
-              <Mail className="size-4" /> Other mail app
-            </a>
-            <ButtonAnchor href={api.resumeFileUrl} size="sm" leftIcon={<Download className="size-4" />}>
-              Download resume
-            </ButtonAnchor>
-            <CopyButton text={`${d.subject}\n\n${d.body}`} label="email" withText />
-          </div>
-        </>
-      ) : isPage(d) ? (
-        <>
-          <p className="mt-1 text-[13px] text-ink-700">
-            Open the apply page and click the MATRIX extension to fill the form with the answers above and attach your resume. Each
-            field it fills appears here. No extension? Copy the answers instead. Check the page and submit it yourself.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <ButtonAnchor href={d.applyUrl} variant="primary" size="sm" rightIcon={<ExternalLink className="size-3.5" />}>
-              Open apply page
-            </ButtonAnchor>
-            <ButtonAnchor href={api.resumeFileUrl} size="sm" leftIcon={<Download className="size-4" />}>
-              Download resume
-            </ButtonAnchor>
-          </div>
-        </>
-      ) : null}
-      <div className="mt-4 border-t border-amber-200 pt-3">
-        <Button disabled={busy} onClick={() => onConfirm().catch(() => {})}>
-          {run.channel === "email" ? "I've sent it" : "I've submitted it"}
-        </Button>
+    <Panel tone="turn" title={email ? "Send it from your mailbox" : "Finish it on the company's page"} subtitle={why}>
+      <ol className="space-y-3 text-[13.5px] text-ink-700">
+        {email ? (
+          <>
+            <Numbered n={1}>
+              Download your resume.{" "}
+              <ButtonAnchor href={api.resumeFileUrl} size="sm" variant="secondary" leftIcon={<Download className="size-3.5" />}>
+                Download resume
+              </ButtonAnchor>
+            </Numbered>
+            <Numbered n={2}>
+              Open the email, attach the resume and press Send.{" "}
+              <span className="inline-flex flex-wrap gap-2">
+                <ButtonAnchor href={gmailUrl(d)} size="sm" variant="secondary" leftIcon={<Mail className="size-3.5" />}>
+                  Gmail
+                </ButtonAnchor>
+                <ButtonAnchor href={`mailto:${encodeURIComponent(d.to)}?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`} size="sm" variant="secondary">
+                  Other mail app
+                </ButtonAnchor>
+                <CopyButton text={`${d.subject}\n\n${d.body}`} label="email" withText />
+              </span>
+            </Numbered>
+          </>
+        ) : isPage(d) ? (
+          <>
+            <Numbered n={1}>
+              Open the apply page.{" "}
+              <ButtonAnchor href={d.applyUrl} size="sm" variant="secondary" rightIcon={<ExternalLink className="size-3.5" />}>
+                Open apply page
+              </ButtonAnchor>
+            </Numbered>
+            <Numbered n={2}>Click the MATRIX extension to fill it, or copy the answers below. Attach your resume and submit.</Numbered>
+            <li>
+              <details className="rounded-lg border border-ink-200 bg-white">
+                <summary className="cursor-pointer px-3.5 py-2 text-[13px] font-medium text-ink-900">Your answers</summary>
+                <div className="p-2">
+                  <Answers draft={d} />
+                </div>
+              </details>
+            </li>
+          </>
+        ) : null}
+        <Numbered n={isPage(d) || email ? 3 : 1}>
+          Come back and tell me.{" "}
+          <Button size="sm" variant="signal" disabled={busy} onClick={() => onConfirm().catch(() => {})}>
+            {run.channel === "email" ? "I've sent it" : "I've submitted it"}
+          </Button>
+        </Numbered>
+      </ol>
+    </Panel>
+  );
+}
+
+function Numbered({ n, children }: { n: number; children: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink-100 text-[12px] font-semibold text-ink-700">{n}</span>
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">{children}</div>
+    </li>
+  );
+}
+
+/* ---------------------------------------------------------- activity log */
+
+type Entry = { key: number; step: AgentStep; title: string; detail?: string; shot?: string; filled?: string[] };
+
+/** One line per step; a run of "Filled …" steps becomes one line. */
+function entries(runId: string, steps: AgentStep[]): Entry[] {
+  const out: Entry[] = [];
+  for (const s of steps) {
+    const prev = out.at(-1);
+    const filled = s.kind === "act" && s.title.startsWith("Filled ");
+    if (filled && prev?.filled) {
+      prev.filled.push(s.title.slice(7));
+      prev.title = `Filled ${prev.filled.length} fields`;
+      prev.detail = prev.filled.join(", ");
+      continue;
+    }
+    out.push({
+      key: s.seq,
+      step: s,
+      title: s.title,
+      // the draft itself is in the panel above
+      detail: s.kind === "draft" ? undefined : s.detail,
+      shot: isShot(s.data) ? api.agentShotUrl(runId, s.seq) : undefined,
+      filled: filled ? [s.title.slice(7)] : undefined,
+    });
+  }
+  return out;
+}
+
+function ActivityLog({ runId, steps, working }: { runId: string; steps: AgentStep[]; working: boolean }) {
+  const [all, setAll] = useState(false);
+  const list = entries(runId, steps);
+  const LIMIT = 5;
+  const shown = all || working ? list : list.slice(-LIMIT);
+  return (
+    <section className="mt-6" aria-label="What the agent did">
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="text-[12px] font-semibold tracking-wide text-ink-400 uppercase">What the agent did</h3>
+        {!working && list.length > LIMIT && (
+          <button type="button" onClick={() => setAll((v) => !v)} className="text-[12.5px] text-ink-500 hover:text-ink-900">
+            {all ? "Show less" : `Show all ${list.length}`}
+          </button>
+        )}
       </div>
-    </div>
+      <ol className="space-y-1" aria-live="polite">
+        {shown.map((e) => {
+          const k = KIND[e.step.kind];
+          const Icon = k.icon;
+          return (
+            <li key={e.key} className="flex animate-fade-up gap-3 rounded-lg px-2 py-1.5 hover:bg-ink-50">
+              <span className={cn("mt-0.5 grid size-5 shrink-0 place-items-center rounded-full", k.tone)}>
+                <Icon className="size-3" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-medium text-ink-900">{e.title}</p>
+                {e.detail && <p className={cn("text-[12.5px] leading-relaxed text-ink-500", e.step.kind === "think" && "italic")}>{e.detail}</p>}
+                {e.step.data && "shotPurged" in e.step.data && <p className="text-[12px] text-ink-400 italic">Screenshot deleted 30 days after this run ended.</p>}
+              </div>
+              {e.shot && (
+                <a href={e.shot} target="_blank" rel="noreferrer" title="Open the screenshot" className="shrink-0 overflow-hidden rounded border border-ink-200">
+                  <img src={e.shot} alt={`Screenshot: ${e.title}`} loading="lazy" className="h-12 w-20 object-cover object-top" />
+                </a>
+              )}
+              <time className="shrink-0 pt-0.5 text-[11px] text-ink-400 tabular-nums">
+                {new Date(e.step.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              </time>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
