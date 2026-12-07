@@ -5,6 +5,10 @@ use std::{fmt, path::PathBuf};
 pub struct Secret(String);
 
 impl Secret {
+    pub fn new(value: String) -> Self {
+        Self(value)
+    }
+
     pub fn expose(&self) -> &str {
         &self.0
     }
@@ -49,6 +53,12 @@ pub struct Config {
     /// Bot API address; Telegram's own unless TELEGRAM_API_BASE is set
     /// (a self-hosted Bot API server, or a mock in end-to-end tests).
     pub telegram_api_base: String,
+    /// AI drafts (Phase E) are on when ANTHROPIC_API_KEY is set.
+    pub anthropic_api_key: Option<Secret>,
+    /// Claude API address (ANTHROPIC_BASE_URL; a mock in tests).
+    pub anthropic_base_url: String,
+    /// ANTHROPIC_MODEL, default claude-opus-5-5.
+    pub anthropic_model: String,
 }
 
 impl Config {
@@ -105,6 +115,21 @@ impl Config {
             admin_token: std::env::var("ADMIN_TOKEN").ok().filter(|t| t.len() >= 16),
             telegram_bot_token: telegram_bot_token.map(Secret),
             telegram_bot_username,
+            anthropic_api_key: std::env::var("ANTHROPIC_API_KEY")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+                .map(Secret),
+            anthropic_base_url: std::env::var("ANTHROPIC_BASE_URL")
+                .ok()
+                .map(|v| v.trim().trim_end_matches('/').to_string())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "https://api.anthropic.com".to_string()),
+            anthropic_model: std::env::var("ANTHROPIC_MODEL")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "claude-opus-5-5".to_string()),
             telegram_api_base: std::env::var("TELEGRAM_API_BASE")
                 .ok()
                 .map(|v| v.trim().trim_end_matches('/').to_string())

@@ -62,12 +62,12 @@ status updates after submission.
 | B ✅ | More live jobs (Keka sources); companies' apply emails | – |
 | C ✅ | Agent run engine + live screen + apply by email | Steps, asks, the email draft, approval |
 | D ✅ | Telegram apply loop on the same runs | Same run, followed from Telegram |
-| E | AI-drafted emails and answers (Claude API) | Drafts streaming in as they are written |
+| E ✅ | AI-drafted emails (Claude API), checked against the profile; template fallback | Drafts streaming in as they are written |
 | F | Browser extension fills forms (Keka first, then generic) | Each field filled, reported by the extension |
 | G | Cloud browser worker: one tap from Telegram or web | Live page screenshots after every action |
 | H | Limits, audit, metrics, DPDP review | – |
 
 Each phase ends with: smoke test passing against a real database
 (`scripts/api-smoke.mjs`; `scripts/telegram-e2e.mjs` for the bot, against a
-mock Bot API), typecheck and Rust tests passing, then a push to
+mock Bot API; `scripts/llm-e2e.mjs` for AI drafts, against a mock Claude API), typecheck and Rust tests passing, then a push to
 `main`.

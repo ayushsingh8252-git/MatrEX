@@ -14,6 +14,7 @@ import {
   Mail,
   MousePointerClick,
   ShieldCheck,
+  Sparkles,
   TriangleAlert,
 } from "lucide-react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -62,7 +63,7 @@ const STATUS: Record<AgentRunStatus, string> = {
   failed: "Stopped",
 };
 
-const isEmail = (d: Run["draft"]): d is EmailDraft => !!d && "subject" in d;
+const isEmail = (d: Run["draft"] | AgentStep["data"]): d is EmailDraft => !!d && "subject" in d;
 const isPage = (d: Run["draft"]): d is PageDraft => !!d && "fields" in d;
 
 export default function AgentRunPage() {
@@ -101,6 +102,10 @@ export default function AgentRunPage() {
 
   const lastAsk = [...run.steps].reverse().find((s) => s.kind === "ask");
   const lastDraft = [...run.steps].reverse().find((s) => s.kind === "draft");
+  // While Claude writes, the draft lives in the step (re-sent as it grows);
+  // once final, the run's draft holds it, with any edits made on approval.
+  const stepEmail = lastDraft && isEmail(lastDraft.data) ? lastDraft.data : undefined;
+  const email = stepEmail?.streaming ? stepEmail : isEmail(run.draft) ? run.draft : stepEmail;
 
   return (
     <>
@@ -148,10 +153,10 @@ export default function AgentRunPage() {
                     onAnswer={(value) => act(() => api.answerAgent(run.id, (s.data as AskData).key, value))}
                   />
                 )}
-                {s === lastDraft && isEmail(run.draft) && (
+                {s === lastDraft && email && (
                   <EmailDraftView
-                    key={run.status}
-                    draft={run.draft}
+                    key={`${run.status}-${email.streaming ? "w" : "f"}`}
+                    draft={email}
                     editable={run.status === "awaiting_approval"}
                     busy={busy}
                     onApprove={(d) => act(() => api.approveAgent(run.id, d))}
@@ -322,11 +327,18 @@ function EmailDraftView({
   const [body, setBody] = useState(draft.body);
   return (
     <div className="mt-3 overflow-hidden rounded-lg border border-ink-200 bg-white">
-      <div className="border-b border-ink-100 bg-ink-50/60 px-3.5 py-2 text-[12.5px] text-ink-600">
-        To: <span className="font-medium text-ink-900">{draft.to}</span>
-        <span className="ml-2 text-ink-400">· resume attached by you</span>
+      <div className="flex flex-wrap items-center gap-x-2 border-b border-ink-100 bg-ink-50/60 px-3.5 py-2 text-[12.5px] text-ink-600">
+        <span>
+          To: <span className="font-medium text-ink-900">{draft.to}</span>
+        </span>
+        <span className="text-ink-400">· resume attached by you</span>
+        {draft.ai && (
+          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-signal-50 px-2 py-0.5 text-[11.5px] font-medium text-signal-800">
+            <Sparkles className="size-3" /> {draft.streaming ? "Claude is writing…" : "AI-drafted · check before approving"}
+          </span>
+        )}
       </div>
-      {editable ? (
+      {editable && !draft.streaming ? (
         <div className="space-y-3 p-3.5">
           <Field label="Subject" htmlFor="draft-subject">
             <Input id="draft-subject" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} />
@@ -341,7 +353,10 @@ function EmailDraftView({
       ) : (
         <div className="p-3.5">
           <p className="text-[13px] font-semibold text-ink-900">{draft.subject}</p>
-          <p className="mt-2 text-[13px] leading-relaxed whitespace-pre-line text-ink-700">{draft.body}</p>
+          <p className="mt-2 text-[13px] leading-relaxed whitespace-pre-line text-ink-700">
+            {draft.body}
+            {draft.streaming && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-signal-500 align-middle" aria-hidden />}
+          </p>
         </div>
       )}
     </div>

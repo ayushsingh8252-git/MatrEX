@@ -39,6 +39,11 @@ services:
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
       # Only for tests against a mock Bot API; leave unset in real use.
       TELEGRAM_API_BASE: ${TELEGRAM_API_BASE:-}
+      # AI-drafted application emails (Claude API). Leave empty to use the
+      # fixed template. ANTHROPIC_BASE_URL is only for tests against a mock.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
       # Frontend address used in links the bot sends.
       APP_URL: ${APP_URL:-http://localhost:5173}
     ports:

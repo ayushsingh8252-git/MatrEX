@@ -196,6 +196,10 @@ async fn feed_once(state: &AppState, bot: &Bot) -> anyhow::Result<()> {
         if stalled == Some(run_id) {
             continue; // keep this run's steps in order; retry next tick
         }
+        if data.as_ref().is_some_and(|d| d["streaming"] == true) {
+            stalled = Some(run_id); // the draft is still being written; send it once final
+            continue;
+        }
         let step = FeedStep { kind, title, detail, data };
         let edit_url = super::public_url(state, &format!("/agent/{run_id}"));
         if let Some((html, keyboard)) = step_message(run_id, &channel, &step, draft.as_ref(), edit_url.as_deref()) {

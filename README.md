@@ -50,6 +50,8 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `ADMIN_TOKEN` | API | unset. When set (16+ chars), enables `POST /api/admin/crawl` with header `x-admin-token` |
 | `TELEGRAM_BOT_TOKEN` | API | unset. The token from @BotFather; turns Telegram alerts on. Put it in `.env` (git-ignored) |
 | `TELEGRAM_BOT_USERNAME` | API | unset. The bot's username, without `@`. Required with the token |
+| `ANTHROPIC_API_KEY` | API | unset. Turns on AI-drafted application emails (Claude API); without it the agent uses its template. Put it in `.env` |
+| `ANTHROPIC_MODEL` | API | `claude-opus-5-5` |
 | `APP_URL` | API | `CORS_ORIGIN`. Public frontend address, used in links the bot sends. "View in MATRIX" buttons appear only when it isn't localhost |
 | `VITE_API_PROXY` | Vite | `http://localhost:8080` |
 | `VITE_API_BASE_URL` | frontend | empty (same origin). Set it only when the API is on another origin |
@@ -85,6 +87,12 @@ People can also start in Telegram with no MATRIX account. Messaging the bot show
 The bot long-polls Telegram, so it needs no public URL and works on localhost. Run only one API instance with the token set: two pollers on one bot conflict. New `job_match` alerts are delivered within about 15 seconds of the crawl creating them. Bot commands: `/profile`, `/resume`, `/locations`, `/matches`, `/stop`, `/start`, `/delete`, `/help`.
 
 **Applying from Telegram.** An alert's **Apply** button starts the application agent. The bot follows the run in the chat: it asks for anything missing (the candidate types the answer), shows the email draft or form answers, and waits for **Approve**. Then it sends a Gmail link and the candidate's resume file. The candidate sends the email themselves and taps **I've sent it**, which marks the application Submitted. A week after submitting, and at most three times, the bot asks whether the company replied (**Interview / Rejected / No reply yet**). The same run can be opened on the website at `/agent/<id>`.
+
+### AI-drafted emails
+
+With `ANTHROPIC_API_KEY` set, the agent asks Claude to write the opening of each application email, and the live screen shows it as it is written. Only the opening comes from Claude; the greeting, the candidate's details (notice period, CTC and so on) and the signature are filled in from the profile and answer bank. The prompt holds the profile facts and the job's description, marked as data so text copied from a careers page can't steer it. The phone number, email address and resume file are not sent. Before a draft is shown for approval, MATRIX checks that it isn't empty, too long or full of placeholders, and that it names no skill the candidate hasn't listed (skills in the role's title are allowed). If any check fails, if Claude can't be reached, or if Claude declines, the agent uses the fixed template and says why. Server-side refusal fallbacks are on (`fallbacks: "default"`): if the main model's safety checks decline a request, the API retries it on a fallback model within the same call.
+
+Testing without a real key: `scripts/llm-e2e.mjs` runs a mock Claude API on port 8098. Start the API with `ANTHROPIC_API_KEY=test-key-not-real ANTHROPIC_BASE_URL=http://host.docker.internal:8098 docker compose up -d`, then run `node scripts/llm-e2e.mjs`. Run `scripts/api-smoke.mjs` without the key: it checks the template wording.
 
 Testing the bot without Telegram: `scripts/telegram-e2e.mjs` runs a mock Bot API on port 8099. Start the API with `TELEGRAM_BOT_TOKEN=123456:e2e-test-token-not-a-real-bot-token-000 TELEGRAM_BOT_USERNAME=matrix_test_bot TELEGRAM_API_BASE=http://host.docker.internal:8099 docker compose up -d`, then run `node scripts/telegram-e2e.mjs`. Leave `TELEGRAM_API_BASE` unset in real use.
 

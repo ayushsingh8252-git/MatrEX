@@ -10,6 +10,7 @@ mod auth;
 mod config;
 mod crawler;
 mod error;
+mod llm;
 mod matching;
 mod models;
 mod resume_parse;
@@ -36,6 +37,8 @@ pub struct AppState {
     pub crawl_lock: Arc<tokio::sync::Mutex<()>>,
     /// The Telegram bot, when TELEGRAM_BOT_TOKEN is set.
     pub telegram: Option<Arc<telegram::api::Bot>>,
+    /// The Claude API client for AI drafts, when ANTHROPIC_API_KEY is set.
+    pub claude: Option<Arc<llm::Claude>>,
 }
 
 #[tokio::main]
@@ -76,12 +79,22 @@ async fn main() -> anyhow::Result<()> {
         .as_ref()
         .map(|t| telegram::api::Bot::new(&config.telegram_api_base, t.expose()).map(Arc::new))
         .transpose()?;
+    let claude = config
+        .anthropic_api_key
+        .clone()
+        .map(|k| llm::Claude::new(k, &config.anthropic_base_url, &config.anthropic_model).map(Arc::new))
+        .transpose()?;
+    match &claude {
+        Some(c) => tracing::info!("AI drafts on ({})", c.model),
+        None => tracing::info!("AI drafts off (ANTHROPIC_API_KEY not set); the agent uses its template"),
+    }
     let state = AppState {
         db,
         config: Arc::new(config),
         limiter: Arc::new(LoginLimiter::default()),
         crawl_lock: Arc::new(tokio::sync::Mutex::new(())),
         telegram,
+        claude,
     };
     crawler::spawn_scheduler(state.clone());
     telegram::spawn(state.clone());

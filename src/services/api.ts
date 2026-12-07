@@ -84,6 +84,10 @@ export interface EmailDraft {
   subject: string;
   body: string;
   edited?: boolean;
+  /** Written by Claude (Phase E). */
+  ai?: boolean;
+  /** Still being written: the text grows as the step is re-sent. */
+  streaming?: boolean;
 }
 
 export interface PageDraft {
