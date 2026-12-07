@@ -155,7 +155,7 @@ pub fn step_message(
             Some(json!([stop()])),
         )),
         ("act", "You approved the filled form") => Some(("🚀 Submitting the form…".to_string(), None)),
-        ("observe", t) if t.contains("browser") || t.contains("confirm") => {
+        ("observe", t) if t.contains("browser") || t.contains("confirm") || t.contains("didn't accept") => {
             Some((format!("⚠️ <b>{}</b>\n{detail}", escape(t)), None))
         }
         ("act", "Over to you") => {
@@ -473,6 +473,9 @@ mod tests {
         // the browser's own approvals don't look like the email/answers hand-off
         let (html, _) = step_message(id, "page", &step("act", "You approved the filled form", None, None), Some(&draft), None, true).unwrap();
         assert!(html.contains("Submitting"));
+        // the AI read an error on the page after Submit
+        let (html, _) = step_message(id, "page", &step("observe", "The company's page didn't accept the form", Some("The page shows: Upload failed."), None), Some(&draft), None, true).unwrap();
+        assert!(html.contains("Upload failed"));
     }
 
     #[test]

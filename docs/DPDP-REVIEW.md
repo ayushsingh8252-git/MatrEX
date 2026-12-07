@@ -16,7 +16,11 @@ with counsel. Everything below is planned as if it applies now.
   how the data is processed.
 - **Data Processors** act for MATRIX:
   - the hosting provider (database and file storage);
-  - Anthropic, for AI writing help, only when the candidate opts in;
+  - Groq, for AI text help (email openings, form-label matching), only when
+    the candidate opts in (Anthropic instead, if a deployment uses the Claude
+    API);
+  - Google (Gemini API), for reading the cloud browser's screenshots, only
+    when the candidate opts in;
   - MATRIX's own cloud browser worker.
 - **Telegram** carries messages the candidate chose to receive there. Treat it
   as a channel the candidate picked, and name it in the notice.
@@ -34,7 +38,8 @@ with counsel. Everything below is planned as if it applies now.
 | Answer bank: notice period, current CTC, work authorisation, relocation, links, custom answers | Filling applications | The employer, per approved application | Until deleted |
 | Applications, agent runs, drafts | Tracking; the live agent screen | No one | Until deleted |
 | Cloud browser screenshots (they show the filled form) | Proof of what was filled and submitted | No one; Telegram if the run came from there | **30 days after the run ends** (hourly job) |
-| AI prompts: name, role, experience, location, skills, job description | AI writing help | Anthropic, **only with opt-in** | Not stored by MATRIX; see Anthropic's API retention terms |
+| AI prompts: name, role, experience, location, skills, job description; form labels | AI help | Groq, **only with opt-in** | Not stored by MATRIX; see Groq's API retention terms |
+| Cloud browser screenshots and page text sent for reading (the filled form shows the candidate's answers and contact details) | Finding the form, checking it before approval, reading the result | Google (Gemini API), **only with opt-in** | Not stored by MATRIX beyond the screenshot itself; see Google's Gemini API terms (paid tier: not used for training) |
 | Telegram chat id and username; phone if shared at Telegram sign-up | Alerts and the apply loop | Telegram | Until disconnected or deleted |
 | Extension connection code (SHA-256 only) | Signing in the extension | No one | Until replaced or disconnected |
 | Audit log | Record of what was sent where; limits | No one | Kept. On deletion the user id and details are removed, leaving "what happened when" |
@@ -43,11 +48,13 @@ with counsel. Everything below is planned as if it applies now.
 
 What the code does now:
 - **AI writing help is opt-in** (Settings → Approvals → AI writing help). It
-  is off by default. The switch says what goes to Anthropic, what doesn't
+  is off by default. The switch says what goes to Groq, what doesn't
   (phone number, email address, resume file), and that it can be turned off.
   Giving and withdrawing consent are both audit-logged. With it off, nothing
-  is sent to Claude: drafts use the template and the extension doesn't match
-  labels with Claude.
+  is sent to any AI provider: drafts use the template, the extension doesn't
+  match labels with AI, and the cloud browser doesn't send screenshots to
+  Gemini. The switch also says that Gemini sees the filled form's screenshot,
+  contact details included.
 - **Approval for each application.** Nothing reaches an employer unless the
   candidate approves that application. When the cloud browser submits, the
   candidate has first approved a screenshot of that filled form, and the
@@ -105,7 +112,7 @@ Open:
   and TLS everywhere outside localhost.
 - [ ] Access logging for production systems, kept for at least a year as the
   Rules expect. Confirm the period with counsel.
-- [ ] Rotation of `WORKER_TOKEN`, `ADMIN_TOKEN` and the Anthropic key. Store
+- [ ] Rotation of `WORKER_TOKEN`, `ADMIN_TOKEN` and the Groq and Gemini keys. Store
   them in a secret manager, not `.env`, in production.
 - [ ] Backups with the same protections, and a tested restore.
 - [ ] DNS rebinding: the worker checks each request's host against private
@@ -133,13 +140,15 @@ Open:
 
 ## Cross-border transfer (section 16)
 
-AI writing help sends the opted-in facts to Anthropic, which processes them in
-the US. Transfers are allowed unless the Government restricts the destination
+AI help sends the opted-in facts to Groq and screenshots to Google, which
+process them outside India (mainly the US). Transfers are allowed unless the Government restricts the destination
 country.
 - [ ] Name this in the notice.
-- [ ] Have a data processing agreement with Anthropic.
-- [ ] Confirm Anthropic's API data retention terms, and decide whether to ask
-  for zero data retention.
+- [ ] Have data processing agreements with Groq and Google.
+- [ ] Use a paid Gemini API tier in production: on the free tier Google may
+  use inputs to improve its products, which the consent doesn't cover.
+- [ ] Confirm both providers' API data retention terms, and decide whether to
+  ask for zero data retention.
 
 ## Limits that protect candidates and employers
 
@@ -148,7 +157,7 @@ candidates' applications welcome:
 - 20 agent runs a day per candidate.
 - 3 applications to one company in 30 days.
 - 10 cloud-browser form fills a day.
-- 30 form-label matches with Claude a day.
+- 30 AI form-label matches a day.
 
 Each time a limit holds something back, it is audit-logged and counted in
 `GET /api/admin/metrics`.

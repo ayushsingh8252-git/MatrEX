@@ -10,6 +10,12 @@
  *   API we're about to submit (it refuses if the candidate cancelled), press
  *   Submit once, and report what the page said.
  *
+ * With the candidate's consent to AI help, the API has Gemini read some of
+ * the screenshots (POST /look): to find the Apply button when the usual
+ * words don't match, to check the filled form before the candidate approves
+ * it, and to read the page after Submit. The API checks each answer against
+ * the page's own text; without AI the worker works as before.
+ *
  * It never logs in, solves captchas or opens private addresses.
  */
 import { chromium } from "playwright";
@@ -86,8 +92,19 @@ function outcome() {
 /* ------------------------------------------------------------------ work */
 async function work(browser, job) {
   const { runId, task } = job;
-  const step = async (kind, title, detail, page) =>
-    api("POST", `/api/worker/runs/${runId}/step`, { kind, title, detail, screenshot: page ? await screenshot(page) : undefined });
+  /** Posts a step; returns its seq when it carries a screenshot. */
+  const step = async (kind, title, detail, page) => {
+    const shot = page ? await screenshot(page) : undefined;
+    const r = await api("POST", `/api/worker/runs/${runId}/step`, { kind, title, detail, screenshot: shot });
+    return shot && r.status === 200 ? r.data.seq : null;
+  };
+  /** Asks the API to have the AI read the screenshot of step `seq`; null without AI. */
+  const look = async (purpose, seq, page) => {
+    if (seq == null) return null;
+    const pageText = await page.evaluate(() => document.body?.innerText ?? "").catch(() => "");
+    const r = await api("POST", `/api/worker/runs/${runId}/look`, { purpose, seq, pageText: pageText.slice(0, 6000) }).catch(() => null);
+    return r?.status === 200 && !r.data?.skipped ? r.data : null;
+  };
   const result = (body) => api("POST", `/api/worker/runs/${runId}/result`, body);
   let pressed = false;
 
@@ -102,15 +119,27 @@ async function work(browser, job) {
     await page.goto(job.applyUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
     await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
     const host = new URL(page.url()).hostname;
-    await step("act", `Opened ${host}`, (await page.title()).slice(0, 200) || undefined, page);
+    const openedSeq = await step("act", `Opened ${host}`, (await page.title()).slice(0, 200) || undefined, page);
 
     let blocker = await page.evaluate(pageBlockers);
     if (!blocker && (await page.evaluate(fieldCount)) < 2) {
       // a job page: the form is behind an Apply button or link
-      const apply = page
+      let apply = page
         .getByRole("button", { name: /^\s*apply( now| for this (job|position|role))?\s*$/i })
         .or(page.getByRole("link", { name: /^\s*apply( now| for this (job|position|role))?\s*$/i }))
         .first();
+      let found = "Clicked Apply";
+      let how;
+      if (!(await apply.count())) {
+        // Not the usual words: the AI reads the page for the button that opens the form.
+        const seen = await look("find_form", openedSeq, page);
+        if (seen?.button) {
+          const name = seen.button;
+          apply = page.getByRole("button", { name, exact: true }).or(page.getByRole("link", { name, exact: true })).first();
+          found = `Clicked “${name}”`.slice(0, 200);
+          how = "Gemini found this button on the screenshot.";
+        }
+      }
       if (await apply.count()) {
         const popup = ctx.waitForEvent("page", { timeout: 4_000 }).catch(() => null);
         await apply.click();
@@ -118,7 +147,7 @@ async function work(browser, job) {
         if (opened) page = opened;
         await page.waitForLoadState("domcontentloaded").catch(() => {});
         await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
-        await step("act", "Clicked Apply", undefined, page);
+        await step("act", found, how, page);
       }
       blocker = await page.evaluate(pageBlockers);
     }
@@ -140,7 +169,8 @@ async function work(browser, job) {
       return await result({ outcome: "blocked", reason, ...report });
     }
     if (task === "fill") {
-      await step("observe", "Here's the filled form", `${r.filled.length} fields filled${r.resume ? ", resume attached" : ""}. Nothing submitted.`, page);
+      const seq = await step("observe", "Here's the filled form", `${r.filled.length} fields filled${r.resume ? ", resume attached" : ""}. Nothing submitted.`, page);
+      await look("filled", seq, page); // the API adds the AI's check to the live screen
       return await result({ outcome: "filled", ...report });
     }
 
@@ -168,8 +198,21 @@ async function work(browser, job) {
     await nav;
     await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
     const o = await page.evaluate(outcome);
-    await step("observe", "The page after Submit", o.text, page);
-    return await result({ outcome: o.submitted ? "submitted" : "unconfirmed", reason: o.text, ...report });
+    const afterSeq = await step("observe", "The page after Submit", o.text, page);
+    if (!o.submitted) {
+      // The usual wording isn't there: the AI reads the page. Its answer only
+      // counts with a sentence the page really shows (checked by the API).
+      const seen = await look("after_submit", afterSeq, page);
+      if (seen?.outcome === "submitted" && seen.quote) {
+        o.submitted = true;
+        o.text = seen.quote;
+        await step("think", "AI read the confirmation", `Gemini read the page: “${seen.quote}”`.slice(0, 2000));
+      } else if (seen?.outcome === "error" && seen.quote) {
+        o.text = `The page shows: ${seen.quote}`;
+        o.rejected = true;
+      }
+    }
+    return await result({ outcome: o.submitted ? "submitted" : o.rejected ? "rejected" : "unconfirmed", reason: o.text, ...report });
   } catch (e) {
     log(`run ${runId}: ${e.message}`);
     const reason = `The page didn't load or respond as expected (${String(e.message).split("\n")[0].slice(0, 160)}).`;

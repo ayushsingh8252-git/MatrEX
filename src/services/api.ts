@@ -27,7 +27,7 @@ export interface Settings {
   emailAlerts: boolean;
   weeklyDigest: boolean;
   minMatchForAlerts: number;
-  /** Consent to AI writing help (sends profile facts to Anthropic). */
+  /** Consent to AI help (profile facts to Groq, form screenshots to Google Gemini). */
   aiDrafts: boolean;
   /** Always true: agents can prepare, only the candidate approves. */
   requireApproval: boolean;
@@ -95,7 +95,7 @@ export interface EmailDraft {
   subject: string;
   body: string;
   edited?: boolean;
-  /** Written by Claude (Phase E). */
+  /** Written by AI (Phase E). */
   ai?: boolean;
   /** Still being written: the text grows as the step is re-sent. */
   streaming?: boolean;

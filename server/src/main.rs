@@ -38,8 +38,11 @@ pub struct AppState {
     pub crawl_lock: Arc<tokio::sync::Mutex<()>>,
     /// The Telegram bot, when TELEGRAM_BOT_TOKEN is set.
     pub telegram: Option<Arc<telegram::api::Bot>>,
-    /// The Claude API client for AI drafts, when ANTHROPIC_API_KEY is set.
-    pub claude: Option<Arc<llm::Claude>>,
+    /// Text AI for drafts and label matching: Groq when GROQ_API_KEY is set,
+    /// else Claude when ANTHROPIC_API_KEY is.
+    pub llm: Option<Arc<llm::Llm>>,
+    /// Gemini, for reading the cloud browser's screenshots.
+    pub vision: Option<Arc<llm::Vision>>,
     /// When the cloud browser worker last asked for work (unix seconds).
     pub worker_seen: Arc<std::sync::atomic::AtomicI64>,
 }
@@ -91,14 +94,24 @@ async fn main() -> anyhow::Result<()> {
         .as_ref()
         .map(|t| telegram::api::Bot::new(&config.telegram_api_base, t.expose()).map(Arc::new))
         .transpose()?;
-    let claude = config
-        .anthropic_api_key
+    let llm = match (&config.groq_api_key, &config.anthropic_api_key) {
+        (Some(k), _) => Some(llm::Llm::groq(k.clone(), &config.groq_base_url, &config.groq_model)?),
+        (None, Some(k)) => Some(llm::Llm::anthropic(k.clone(), &config.anthropic_base_url, &config.anthropic_model)?),
+        (None, None) => None,
+    }
+    .map(Arc::new);
+    match &llm {
+        Some(c) => tracing::info!("AI text on ({}, {})", c.vendor(), c.model),
+        None => tracing::info!("AI text off (no GROQ_API_KEY or ANTHROPIC_API_KEY); the agent uses its template"),
+    }
+    let vision = config
+        .gemini_api_key
         .clone()
-        .map(|k| llm::Claude::new(k, &config.anthropic_base_url, &config.anthropic_model).map(Arc::new))
+        .map(|k| llm::Vision::gemini(k, &config.gemini_base_url, config.gemini_models.clone()).map(Arc::new))
         .transpose()?;
-    match &claude {
-        Some(c) => tracing::info!("AI drafts on ({})", c.model),
-        None => tracing::info!("AI drafts off (ANTHROPIC_API_KEY not set); the agent uses its template"),
+    match &vision {
+        Some(v) => tracing::info!("AI vision on (Gemini: {})", v.models.join(", ")),
+        None => tracing::info!("AI vision off (GEMINI_API_KEY not set)"),
     }
     let state = AppState {
         db,
@@ -106,7 +119,8 @@ async fn main() -> anyhow::Result<()> {
         limiter: Arc::new(LoginLimiter::default()),
         crawl_lock: Arc::new(tokio::sync::Mutex::new(())),
         telegram,
-        claude,
+        llm,
+        vision,
         worker_seen: Arc::new(std::sync::atomic::AtomicI64::new(0)),
     };
     if state.config.worker_token.is_some() {

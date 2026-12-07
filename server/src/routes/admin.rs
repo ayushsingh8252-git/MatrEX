@@ -81,10 +81,13 @@ pub async fn metrics(State(state): State<AppState>, headers: HeaderMap, Query(q)
         },
         "sentBy": by(format!("SELECT detail->>'by', count(*) FROM audit_log WHERE at > {since} AND action = 'application_sent' GROUP BY 1")).await?,
         "ai": {
-            "configured": state.claude.is_some(),
+            "configured": state.llm.is_some(),
+            "text": state.llm.as_ref().map(|l| format!("{} {}", l.vendor(), l.model)),
+            "vision": state.vision.as_ref().map(|v| v.models.join(", ")),
             "consentedUsers": count("SELECT count(*) FROM user_settings WHERE ai_drafts".into()).await?,
-            "drafts": by(format!("SELECT CASE WHEN (detail->>'used')::boolean THEN 'claude' ELSE 'template' END, count(*) FROM audit_log WHERE at > {since} AND action = 'ai_draft' GROUP BY 1")).await?,
+            "drafts": by(format!("SELECT CASE WHEN (detail->>'used')::boolean THEN 'ai' ELSE 'template' END, count(*) FROM audit_log WHERE at > {since} AND action = 'ai_draft' GROUP BY 1")).await?,
             "labelMatches": count(format!("SELECT count(*) FROM audit_log WHERE at > {since} AND action = 'ai_label_match'")).await?,
+            "screenshotChecks": by(format!("SELECT detail->>'purpose', count(*) FROM audit_log WHERE at > {since} AND action = 'ai_vision' GROUP BY 1")).await?,
         },
         "browser": {
             "workerOnline": state.cloud_browser(),

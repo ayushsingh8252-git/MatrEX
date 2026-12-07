@@ -107,7 +107,7 @@ export default function AgentRunPage() {
   const working = run.status === "running" || run.status === "browser";
   const lastAsk = [...run.steps].reverse().find((s) => s.kind === "ask");
   const lastDraft = [...run.steps].reverse().find((s) => s.kind === "draft");
-  // While Claude writes, the draft lives in the step (re-sent as it grows);
+  // While the AI writes, the draft lives in the step (re-sent as it grows);
   // once final, the run's draft holds it, with any edits made on approval.
   const stepEmail = lastDraft && isEmail(lastDraft.data) ? lastDraft.data : undefined;
   const email = stepEmail?.streaming ? stepEmail : isEmail(run.draft) ? run.draft : stepEmail;
@@ -357,7 +357,7 @@ function EmailDraftView({
         <span className="text-ink-400">· resume attached by you</span>
         {draft.ai && (
           <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-signal-50 px-2 py-0.5 text-[11.5px] font-medium text-signal-800">
-            <Sparkles className="size-3" /> {draft.streaming ? "Claude is writing…" : "AI-drafted · check before approving"}
+            <Sparkles className="size-3" /> {draft.streaming ? "AI is writing…" : "AI-drafted · check before approving"}
           </span>
         )}
       </div>

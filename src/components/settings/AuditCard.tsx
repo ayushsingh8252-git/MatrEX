@@ -36,13 +36,19 @@ function describe(e: AuditEntry): string | null {
     case "extension_filled":
       return `The extension filled ${d.fields} fields on ${where(d) || "a company's page"}.`;
     case "ai_draft":
-      return d.used ? "Claude wrote the opening of an application email from your profile facts." : "The agent used its template for an email.";
+      return d.used ? `AI${d.to ? ` (${str(d.to)})` : ""} wrote the opening of an application email from your profile facts.` : "The agent used its template for an email.";
     case "ai_label_match":
-      return `Claude matched ${d.labels} form labels to your saved answers.`;
+      return `AI${d.to ? ` (${str(d.to)})` : ""} matched ${d.labels} form labels to your saved answers.`;
+    case "ai_vision":
+      return d.purpose === "filled"
+        ? "AI (Google Gemini) checked a screenshot of a form MATRIX's browser filled."
+        : d.purpose === "find_form"
+          ? "AI (Google Gemini) looked for the Apply button on a careers page."
+          : "AI (Google Gemini) read the page shown after Submit.";
     case "ai_consent_given":
-      return "You turned on AI writing help.";
+      return "You turned on AI help.";
     case "ai_consent_withdrawn":
-      return "You turned off AI writing help.";
+      return "You turned off AI help.";
     case "agent_started":
       return `You started the agent${d.source === "telegram" ? " from Telegram" : ""}.`;
     case "agent_cancelled":

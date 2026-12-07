@@ -50,7 +50,11 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `ADMIN_TOKEN` | API | unset. When set (16+ chars), enables `POST /api/admin/crawl` with header `x-admin-token` |
 | `TELEGRAM_BOT_TOKEN` | API | unset. The token from @BotFather; turns Telegram alerts on. Put it in `.env` (git-ignored) |
 | `TELEGRAM_BOT_USERNAME` | API | unset. The bot's username, without `@`. Required with the token |
-| `ANTHROPIC_API_KEY` | API | unset. Turns on AI-drafted application emails (Claude API); without it the agent uses its template. Put it in `.env` |
+| `GROQ_API_KEY` | API | unset. Text AI: application email openings and form-label matching. Without a text key the agent uses its template. Put keys in `.env` |
+| `GROQ_MODEL` | API | `openai/gpt-oss-120b` |
+| `GEMINI_API_KEY` | API | unset. Vision AI: the cloud browser's screenshots (find the Apply button, check the filled form, read the page after Submit) |
+| `GEMINI_MODELS` | API | `gemini-2.5-flash,gemini-flash-lite-latest,gemini-flash-latest`, tried in order when one is busy |
+| `ANTHROPIC_API_KEY` | API | unset. Text AI on the Claude API instead, used only when `GROQ_API_KEY` isn't set |
 | `ANTHROPIC_MODEL` | API | `claude-opus-5-5` |
 | `WORKER_TOKEN` | API, worker | unset. Shared secret (32+ characters) of the cloud browser worker; turns on "Fill it for me" |
 | `WORKER_ALLOW_HOSTS` | worker | unset. Tests only: private hosts the browser may open, comma-separated |
@@ -98,9 +102,13 @@ The bot long-polls Telegram, so it needs no public URL and works on localhost. R
 
 ### AI-drafted emails
 
-With `ANTHROPIC_API_KEY` set, and only for candidates who turn on **AI writing help** in Settings (off by default, because it sends profile facts to Anthropic), the agent asks Claude to write the opening of each application email, and the live screen shows it as it is written. Only the opening comes from Claude; the greeting, the candidate's details (notice period, CTC and so on) and the signature are filled in from the profile and answer bank. The prompt holds the profile facts and the job's description, marked as data so text copied from a careers page can't steer it. The phone number, email address and resume file are not sent. Before a draft is shown for approval, MATRIX checks that it isn't empty, too long or full of placeholders, and that it names no skill the candidate hasn't listed (skills in the role's title are allowed). If any check fails, if Claude can't be reached, or if Claude declines, the agent uses the fixed template and says why. Server-side refusal fallbacks are on (`fallbacks: "default"`): if the main model's safety checks decline a request, the API retries it on a fallback model within the same call.
+With a text AI key set (`GROQ_API_KEY`, or `ANTHROPIC_API_KEY`), and only for candidates who turn on **AI help** in Settings (off by default, because it sends profile facts to the AI provider), the agent asks the AI to write the opening of each application email, and the live screen shows it as it is written. Only the opening comes from the AI; the greeting, the candidate's details (notice period, CTC and so on) and the signature are filled in from the profile and answer bank. The prompt holds the profile facts and the job's description, marked as data so text copied from a careers page can't steer it. The phone number, email address and resume file are not sent. Before a draft is shown for approval, MATRIX checks that it isn't empty, too long or full of placeholders, and that it names no skill the candidate hasn't listed (skills in the role's title are allowed). A draft that names such a skill is rewritten once, with those words named as off-limits. If a check still fails, if the AI can't be reached, or if it declines, the agent uses the fixed template and says why. Groq is retried once when it is rate-limited. On the Claude API, server-side refusal fallbacks are on (`fallbacks: "default"`).
 
-Testing without a real key: `scripts/llm-e2e.mjs` runs a mock Claude API on port 8098. Start the API with `ANTHROPIC_API_KEY=test-key-not-real ANTHROPIC_BASE_URL=http://host.docker.internal:8098 docker compose up -d`, then run `node scripts/llm-e2e.mjs`. Run `scripts/api-smoke.mjs` without the key: it checks the template wording.
+**Vision.** With `GEMINI_API_KEY` set and the same consent, the API has Gemini read some of the cloud browser's screenshots: to find the button that opens the form when it isn't called "Apply", to check the filled form for errors or empty required fields before the candidate approves it (anything flagged is repeated in the approval message), and to read the page after Submit when it doesn't use the usual "thank you for applying" wording. Gemini's answers are only used when they quote text that is really on the page, and it never presses Submit or sign-in buttons. Busy models (503) are retried and then skipped for the next one in `GEMINI_MODELS`; with none available the browser carries on without AI.
+
+**Live test with the real providers:** `scripts/ai-live-e2e.mjs` (needs the keys in `.env`, the worker profile and internet; it makes a few dozen small API calls).
+
+Testing without a real key: `scripts/llm-e2e.mjs` runs a mock Claude API on port 8098. Start the API with `GROQ_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY=test-key-not-real ANTHROPIC_BASE_URL=http://host.docker.internal:8098 docker compose up -d` (the empty values keep the real keys in `.env` out of the mock test), then run `node scripts/llm-e2e.mjs`. Run `scripts/api-smoke.mjs` without the key: it checks the template wording.
 
 ### Browser extension
 
@@ -112,7 +120,7 @@ On a company's apply page, click the extension and **Fill this form**. The exten
 - never overwrites what you typed and never fills passwords, captchas or referral fields;
 - never presses Submit.
 
-If AI drafts are on, the labels no rule recognised are sent to Claude, which only picks which saved answer each label means. The values always come from your answers, and "expected salary" labels are never sent. Every field the extension fills appears on the live agent screen. You check the page, submit it yourself, and click **I've submitted it**. The extension reads only the open tab, and only when you click it (`activeTab`). Its only other access is to your MATRIX address, which it asks for when you connect.
+If AI help is on, the labels no rule recognised are sent to the text AI, which only picks which saved answer each label means. The values always come from your answers, and "expected salary" labels are never sent. Every field the extension fills appears on the live agent screen. You check the page, submit it yourself, and click **I've submitted it**. The extension reads only the open tab, and only when you click it (`activeTab`). Its only other access is to your MATRIX address, which it asks for when you connect.
 
 ### Cloud browser (one tap)
 
@@ -130,7 +138,7 @@ Testing: `node scripts/extension-e2e.mjs` runs the filler against fixture forms 
 
 ### Limits, audit and retention
 
-- **Limits:** 20 agent runs a day per candidate; 3 applications to one company in 30 days; 10 cloud-browser form fills a day; 30 Claude label matches a day.
+- **Limits:** 20 agent runs a day per candidate; 3 applications to one company in 30 days; 10 cloud-browser form fills a day; 30 AI label matches a day.
 - **Audit:** every start, approval, application sent (with where it went), AI use, consent change and limit hit is audit-logged. Candidates see theirs in Settings and in their data download. Deleting an account keeps only anonymous "what happened when" rows.
 - **Retention:** cloud-browser screenshots are deleted 30 days after the run ends, by an hourly job.
 - **Metrics:** `GET /api/admin/metrics` shows the agent funnel and where runs stop.

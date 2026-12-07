@@ -59,6 +59,18 @@ pub struct Config {
     pub anthropic_base_url: String,
     /// ANTHROPIC_MODEL, default claude-opus-5-5.
     pub anthropic_model: String,
+    /// Text AI on Groq (preferred over Claude when both are set).
+    pub groq_api_key: Option<Secret>,
+    /// GROQ_BASE_URL, default https://api.groq.com (a mock in tests).
+    pub groq_base_url: String,
+    /// GROQ_MODEL, default openai/gpt-oss-120b.
+    pub groq_model: String,
+    /// Screenshot reading (vision) on Google Gemini.
+    pub gemini_api_key: Option<Secret>,
+    /// GEMINI_BASE_URL, default https://generativelanguage.googleapis.com.
+    pub gemini_base_url: String,
+    /// GEMINI_MODELS, comma-separated, tried in order.
+    pub gemini_models: Vec<String>,
     /// Shared secret of the cloud browser worker (Phase G), WORKER_TOKEN,
     /// at least 32 characters. Unset: the worker API is off.
     pub worker_token: Option<Secret>,
@@ -71,6 +83,20 @@ impl Config {
             std::env::var(k)
                 .map(|v| matches!(v.as_str(), "1" | "true" | "yes"))
                 .unwrap_or(d)
+        };
+        // Trimmed, and unset when empty.
+        let text = |k: &str| {
+            std::env::var(k)
+                .ok()
+                .map(|v| v.trim().trim_end_matches('/').to_string())
+                .filter(|v| !v.is_empty())
+        };
+        let secret = |k: &str| {
+            std::env::var(k)
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+                .map(Secret)
         };
         let cors_origin = var("CORS_ORIGIN", "http://localhost:5173");
         let telegram_bot_token = std::env::var("TELEGRAM_BOT_TOKEN")
@@ -133,6 +159,18 @@ impl Config {
                 .map(|v| v.trim().to_string())
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| "claude-opus-5-5".to_string()),
+            groq_api_key: secret("GROQ_API_KEY"),
+            groq_base_url: text("GROQ_BASE_URL").unwrap_or_else(|| "https://api.groq.com".to_string()),
+            groq_model: text("GROQ_MODEL").unwrap_or_else(|| "openai/gpt-oss-120b".to_string()),
+            gemini_api_key: secret("GEMINI_API_KEY"),
+            gemini_base_url: text("GEMINI_BASE_URL")
+                .unwrap_or_else(|| "https://generativelanguage.googleapis.com".to_string()),
+            gemini_models: text("GEMINI_MODELS")
+                .unwrap_or_else(|| "gemini-2.5-flash,gemini-flash-lite-latest,gemini-flash-latest".to_string())
+                .split(',')
+                .map(|m| m.trim().to_string())
+                .filter(|m| !m.is_empty())
+                .collect(),
             worker_token: std::env::var("WORKER_TOKEN")
                 .ok()
                 .map(|v| v.trim().to_string())

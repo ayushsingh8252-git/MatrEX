@@ -112,6 +112,7 @@ pub fn router(state: AppState) -> Router {
             "/worker/runs/{id}/step",
             post(worker::step).layer(DefaultBodyLimit::max(5 * 1024 * 1024)),
         )
+        .route("/worker/runs/{id}/look", post(worker::look))
         .route("/worker/runs/{id}/submitting", post(worker::submitting))
         .route("/worker/runs/{id}/result", post(worker::result))
         .route(

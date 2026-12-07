@@ -197,11 +197,17 @@ try {
     run.draft.ai === true && run.draft.body.includes("building interfaces in React and TypeScript") && run.draft.body.includes("30 days") && /^Dear Hiring Team at /.test(run.draft.body) && /Regards,\nAsha Patel/.test(run.draft.body),
     run.draft.body,
   );
-  check("draft step says Claude wrote it", /Written by Claude/.test(run.steps.findLast((s) => s.kind === "draft").detail ?? ""));
+  check("draft step says AI wrote it", /Written by AI/.test(run.steps.findLast((s) => s.kind === "draft").detail ?? ""));
 
   /* 2. a draft claiming a skill the candidate doesn't have falls back */
   script = INVENTED;
+  const before = requests.length;
   ({ drafts, run } = await runWithStream(apps[1].id));
+  check(
+    "one rewrite asked for, naming the invented skill",
+    requests.length - before === 2 && JSON.stringify(requests.at(-1).body.messages).includes("previous draft mentioned Kubernetes"),
+    `${requests.length - before} requests`,
+  );
   const step = run.steps.findLast((s) => s.kind === "draft");
   check(
     "invented skill → template instead",

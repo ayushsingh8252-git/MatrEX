@@ -41,8 +41,17 @@ services:
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
       # Only for tests against a mock Bot API; leave unset in real use.
       TELEGRAM_API_BASE: ${TELEGRAM_API_BASE:-}
-      # AI-drafted application emails (Claude API). Leave empty to use the
-      # fixed template. ANTHROPIC_BASE_URL is only for tests against a mock.
+      # AI help, only for candidates who turn it on. Text (email openings,
+      # form-label matching): Groq, or Claude when only ANTHROPIC_API_KEY is
+      # set. Vision (reading the cloud browser's screenshots): Gemini.
+      # Leave them empty to use the fixed template and no vision. The
+      # *_BASE_URL variables are only for tests against mocks.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODELS: ${GEMINI_MODELS:-}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
       ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
