@@ -111,6 +111,65 @@ salary. There are no embeddings yet; with 210 jobs the role and skill
 dictionaries do better and stay explainable. Embeddings become worth it when
 the catalog grows past what dictionaries can cover.
 
-### Phase 4: lasting
-Nightly fill-only canary per ATS, with an alert when a form changes; more
-career pages covered.
+### Phase 4: lasting ✅
+**Nightly form check (canary).** Once a day, when it has no candidate work,
+the cloud browser opens one live apply form per applicant-tracking system
+and per company site (up to 12). It runs the filler in a new dry-run mode
+with a made-up profile: it works out what it would fill, but types, ticks,
+attaches and submits nothing, so a check leaves no trace on the company's
+site. Each result is stored (`form_canaries`) and compared with the last
+one for that form. These raise an alert (log warning, `canary` in admin
+metrics, and Telegram when `CANARY_ALERT_CHAT_ID` is set):
+- the form stopped opening;
+- half its fields are gone;
+- two fewer fields to fill;
+- a new required question the filler can't answer;
+- a new "I'm not a robot" check.
+
+A form that stays broken is reported once, and one that recovers is quiet.
+Settings: `CANARY_HOURS` (24; 0 turns the check off).
+
+Checks:
+- `fill-fixtures.mjs` now proves that a dry run changes nothing on every
+  fixture and still finds every field a real fill fills.
+- Unit tests cover the regression rules.
+- On a local stack the worker checked a fixture form (8 of 13 fields, nothing
+  posted to the site). It raised the alert when the form was taken away and
+  stayed quiet when it came back.
+
+**Career-page coverage.**
+- Ashby job boards are a supported source (Sophos moved from manual).
+- Admin metrics gain `sources`: automated and manual counts, companies with
+  open jobs, and lists of sources that fail, haven't succeeded in two crawl
+  intervals, or find nothing. A source that breaks is visible the same day.
+- Live today: 37 automated sources, none failing; 4 find nothing (Cybage, MRI
+  Software, Narola Infotech, Zealous System). Each is either truly without
+  Gujarat openings or a pattern to recheck.
+
+What remains manual (67), and what it would take:
+
+| Reason | Companies | What it needs |
+|---|---|---|
+| No listings in the page HTML | 50 | Most post jobs on LinkedIn or Naukri only. Each needs its careers page checked by hand, then a `links` pattern where one exists. |
+| Site refuses automated requests | 4 | Nothing: robots.txt and refusals are respected. |
+| Listings drawn by a script | 4 | Find the JSON the script loads; a `links` or new adapter. |
+| Other job boards (Zoho Recruit, FosterClub, others) | 4 | One adapter per board. Zoho Recruit is the most common. |
+| General application form only | 2 | Nothing to list. |
+| Other | 3 | Recheck by hand. |
+
+Scope decision for you: Sophos's 17 Indian openings are all remote, and the
+crawler keeps only Gujarat cities. Counting "remote, India" jobs as in scope
+would add them (and similar ones elsewhere), but widens what MATRIX shows.
+
+## Where things stand
+
+| | Baseline | Now | Realistic ceiling |
+|---|---|---|---|
+| Match quality (gold set, top 10) | 49.8% | 70.5%; 85.5% with feedback (simulated) | ~75% cold, higher with real feedback |
+| Form filler known gaps | 5 | 0 (24 checks, plus dry-run checks on 5 fixtures) | the next gaps come from the canary |
+| Form changes noticed | when a candidate's run fails | within a day (canary) | |
+| Automated career sources | 37 | 38 | ~45–50 without LinkedIn/Naukri |
+
+Auto-apply success can't be measured honestly yet: production has sent one
+application. The admin metrics (`browser.outcomesByAts`, `canary`) are what
+to watch as use grows.

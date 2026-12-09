@@ -39,7 +39,7 @@
   { "companyId": "webmyne", "kind": "manual", "note": "No machine-readable openings found on the official careers page" },
   { "companyId": "arth-technology", "kind": "manual", "note": "Career page not verified" },
   { "companyId": "crest-data", "kind": "manual", "note": "No machine-readable openings found on the official careers page" },
-  { "companyId": "sophos", "kind": "manual", "note": "Openings are on an Ashby job board; Ashby is not supported yet" },
+  { "companyId": "sophos", "kind": "ashby", "config": { "board": "sophos" }, "note": "Ashby job board linked from sophos.com careers; most Indian openings are remote, outside the Gujarat scope" },
   { "companyId": "cybage", "kind": "links",
     "config": { "url": "https://www.cybage.com/careers/open-positions", "pattern": "^https://www\\.cybage\\.com/careers/open-positions/current-openings/[a-z0-9-]+$", "follow": true, "location": "Location (.+?) Work Experience" },
     "note": "Job pages linked from cybage.com open positions; each page states its city" },

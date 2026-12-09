@@ -34,6 +34,9 @@ const MAX_SHOT = 2_500_000;
 const VIEW = { width: 1280, height: 900 };
 /** How long the candidate has to finish an "I'm not a robot" check. */
 const HUMAN_MS = Number(process.env.HUMAN_CHECK_SECONDS ?? 240) * 1000;
+/** How often an idle worker asks whether the nightly form check is due (the API decides). */
+const CANARY_POLL_MS = Number(process.env.CANARY_POLL_MINUTES ?? 10) * 60_000;
+const CANARY_FIRST_MS = Number(process.env.CANARY_FIRST_SECONDS ?? 120) * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -132,6 +135,79 @@ async function formFrame(page) {
   return { frame, fields };
 }
 
+const APPLY = /^\s*apply( now| for this (job|position|role))?\s*$/i;
+
+/**
+ * Clicks a job page's Apply button or link (the usual words, or exactly
+ * `name`). Returns the page the form opened on (a popup, or the same page),
+ * or null when there is no such button.
+ */
+async function clickApply(ctx, page, name) {
+  const by = name ? { name, exact: true } : { name: APPLY };
+  const apply = page.getByRole("button", by).or(page.getByRole("link", by)).first();
+  if (!(await apply.count())) return null;
+  const popup = ctx.waitForEvent("page", { timeout: 4_000 }).catch(() => null);
+  await apply.click();
+  const opened = (await popup) ?? page;
+  await opened.waitForLoadState("domcontentloaded").catch(() => {});
+  await opened.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+  return opened;
+}
+
+/** A browser context that only reaches addresses the guard allows. */
+async function guardedContext(browser) {
+  const ctx = await browser.newContext({ viewport: VIEW, acceptDownloads: false, serviceWorkers: "block" });
+  await ctx.route("**/*", async (route) => ((await allowed(route.request().url())) ? route.continue() : route.abort("blockedbyclient")));
+  return ctx;
+}
+
+/* ---------------------------------------------------------------- canary */
+/**
+ * The nightly form check: opens one real apply form per ATS and company
+ * site and runs the filler dry. Nothing is typed, ticked, attached or
+ * submitted. The API compares each result with the last one and raises an
+ * alert when a form stopped opening or lost fields.
+ */
+async function canary(browser, { targets, fields }) {
+  const results = [];
+  for (const t of targets) {
+    const r = await Promise.race([checkForm(browser, t, fields), sleep(60_000).then(() => ({ problem: "timed out" }))]);
+    results.push({ target: t.target, ats: t.ats, jobId: t.jobId, url: t.url, opened: false, fields: 0, filled: 0, requiredLeft: [], captcha: false, ...r });
+    log(`canary ${t.target}: ${r.opened ? `${r.filled}/${r.fields} fields` : r.problem}`);
+  }
+  const res = await api("POST", "/api/worker/canary", { results });
+  for (const a of res.data?.alerts ?? []) log(`canary alert: ${a}`);
+}
+
+async function checkForm(browser, t, fields) {
+  const ctx = await guardedContext(browser);
+  try {
+    if (!(await allowed(t.url))) return { problem: "address refused" };
+    let page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto(t.url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+    let blocker = await page.evaluate(pageBlockers);
+    let { frame, fields: n } = await formFrame(page);
+    if (!blocker && n < 2) {
+      const opened = await clickApply(ctx, page);
+      if (opened) page = opened;
+      blocker = await page.evaluate(pageBlockers);
+      ({ frame, fields: n } = await formFrame(page));
+    }
+    if (!blocker && frame !== page.mainFrame()) blocker = await frame.evaluate(pageBlockers).catch(() => null);
+    if (!blocker && n < 2) blocker = "no application form found";
+    if (blocker) return { fields: n, problem: blocker.slice(0, 300) };
+    const r = await frame.evaluate(matrixFill, { fields, dryRun: true });
+    const captcha = !!((await page.evaluate(captchaOn)) || (frame !== page.mainFrame() && (await frame.evaluate(captchaOn).catch(() => null))));
+    return { opened: true, fields: n, filled: r.filled.length, requiredLeft: r.requiredLeft, captcha };
+  } catch (e) {
+    return { problem: `page error: ${String(e.message).split("\n")[0].slice(0, 200)}` };
+  } finally {
+    await ctx.close().catch(() => {});
+  }
+}
+
 /* ------------------------------------------------------------------ work */
 async function work(browser, job) {
   const { runId, task } = job;
@@ -182,8 +258,7 @@ async function work(browser, job) {
   };
   let pressed = false;
 
-  const ctx = await browser.newContext({ viewport: VIEW, acceptDownloads: false, serviceWorkers: "block" });
-  await ctx.route("**/*", async (route) => ((await allowed(route.request().url())) ? route.continue() : route.abort("blockedbyclient")));
+  const ctx = await guardedContext(browser);
   try {
     if (!(await allowed(job.applyUrl))) {
       return await result({ outcome: "blocked", reason: "MATRIX's browser doesn't open this address." });
@@ -199,29 +274,20 @@ async function work(browser, job) {
     let { frame, fields } = await formFrame(page);
     if (!blocker && fields < 2) {
       // a job page: the form is behind an Apply button or link
-      let apply = page
-        .getByRole("button", { name: /^\s*apply( now| for this (job|position|role))?\s*$/i })
-        .or(page.getByRole("link", { name: /^\s*apply( now| for this (job|position|role))?\s*$/i }))
-        .first();
+      let opened = await clickApply(ctx, page);
       let found = "Clicked Apply";
       let how;
-      if (!(await apply.count())) {
+      if (!opened) {
         // Not the usual words: the AI reads the page for the button that opens the form.
         const seen = await look("find_form", openedSeq, page);
         if (seen?.button) {
-          const name = seen.button;
-          apply = page.getByRole("button", { name, exact: true }).or(page.getByRole("link", { name, exact: true })).first();
-          found = `Clicked “${name}”`.slice(0, 200);
+          opened = await clickApply(ctx, page, seen.button);
+          found = `Clicked “${seen.button}”`.slice(0, 200);
           how = "Gemini found this button on the screenshot.";
         }
       }
-      if (await apply.count()) {
-        const popup = ctx.waitForEvent("page", { timeout: 4_000 }).catch(() => null);
-        await apply.click();
-        const opened = await popup;
-        if (opened) page = opened;
-        await page.waitForLoadState("domcontentloaded").catch(() => {});
-        await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+      if (opened) {
+        page = opened;
         await step("act", found, how, page);
       }
       blocker = await page.evaluate(pageBlockers);
@@ -343,6 +409,7 @@ async function work(browser, job) {
 async function main() {
   const browser = await chromium.launch({ args: ["--disable-dev-shm-usage"] });
   log(`worker ready, asking ${API} for work`);
+  let canaryAt = Date.now() + CANARY_FIRST_MS;
   for (;;) {
     try {
       const { status, data } = await api("POST", "/api/worker/claim");
@@ -352,6 +419,15 @@ async function main() {
         continue;
       }
       if (status !== 204) log(`claim answered ${status}`);
+      // Idle: is the nightly form check due? (Candidates' work comes first.)
+      if (Date.now() >= canaryAt) {
+        canaryAt = Date.now() + CANARY_POLL_MS;
+        const c = await api("GET", "/api/worker/canary");
+        if (c.status === 200 && c.data?.due) {
+          log(`canary: checking ${c.data.targets.length} apply forms (dry run, nothing typed or submitted)`);
+          await canary(browser, c.data);
+        }
+      }
     } catch (e) {
       log(`API unreachable: ${e.message}`);
     }

@@ -37,6 +37,10 @@ pub enum Source {
     Workable {
         account: String,
     },
+    /// Ashby's public job board (jobs.ashbyhq.com/{board}).
+    Ashby {
+        board: String,
+    },
     Workday {
         host: String,
         tenant: String,
@@ -82,6 +86,7 @@ impl Source {
         match self {
             Source::Lever { site } => lever(f, site).await,
             Source::Workable { account } => workable(f, account).await,
+            Source::Ashby { board } => ashby(f, board).await,
             Source::Workday {
                 host,
                 tenant,
@@ -247,6 +252,81 @@ async fn workable(f: &Fetcher, account: &str) -> anyhow::Result<Vec<RawJob>> {
         })
         .filter(in_scope)
         .collect())
+}
+
+/* ----------------------------------------------------------------- Ashby */
+
+#[derive(Deserialize)]
+struct AshbyBoard {
+    jobs: Vec<AshbyJob>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AshbyJob {
+    id: String,
+    title: String,
+    department: Option<String>,
+    employment_type: Option<String>,
+    location: Option<String>,
+    #[serde(default)]
+    secondary_locations: Vec<AshbyPlace>,
+    address: Option<AshbyAddress>,
+    published_at: Option<String>,
+    #[serde(default = "listed")]
+    is_listed: bool,
+    workplace_type: Option<String>,
+    job_url: String,
+    #[serde(default)]
+    description_plain: String,
+}
+
+fn listed() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
+struct AshbyPlace {
+    location: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AshbyAddress {
+    postal_address: Option<AshbyPostal>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AshbyPostal {
+    address_locality: Option<String>,
+    address_region: Option<String>,
+}
+
+async fn ashby(f: &Fetcher, board: &str) -> anyhow::Result<Vec<RawJob>> {
+    let url = format!("https://api.ashbyhq.com/posting-api/job-board/{board}");
+    let b: AshbyBoard = f.get_json(&url).await?;
+    Ok(b.jobs.into_iter().filter(|j| j.is_listed).map(ashby_job).filter(in_scope).collect())
+}
+
+fn ashby_job(j: AshbyJob) -> RawJob {
+    let mut places: Vec<String> = j.location.into_iter().collect();
+    places.extend(j.secondary_locations.into_iter().filter_map(|p| p.location));
+    if let Some(p) = j.address.and_then(|a| a.postal_address) {
+        places.extend(p.address_locality.into_iter().chain(p.address_region));
+    }
+    RawJob {
+        external_id: j.id,
+        title: n::clean_title(&j.title),
+        places,
+        text: n::tidy_lines(&j.description_plain),
+        source_url: j.job_url,
+        posted_at: j.published_at.as_deref().and_then(n::parse_date),
+        job_type: j.employment_type,
+        work_mode: j.workplace_type.map(|w| w.to_lowercase()),
+        department: j.department,
+        ..Default::default()
+    }
 }
 
 /* --------------------------------------------------------------- Workday */
@@ -741,6 +821,28 @@ fn stated_location(re: &Regex, text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_ashby_boards() {
+        let board: AshbyBoard = serde_json::from_value(json!({ "jobs": [
+            { "id": "a1", "title": "Software Engineer 1 (Java Developer)", "department": "Engineering",
+              "employmentType": "FullTime", "location": "Ahmedabad, Gujarat", "secondaryLocations": [{ "location": "India" }],
+              "publishedAt": "2026-12-03T07:04:08.622+00:00", "isListed": true, "workplaceType": "Hybrid",
+              "jobUrl": "https://jobs.ashbyhq.com/acme/a1", "descriptionPlain": "Build services in Java." },
+            { "id": "a2", "title": "Account Executive", "location": "Canada", "jobUrl": "https://jobs.ashbyhq.com/acme/a2" },
+            { "id": "a3", "title": "Hidden", "location": "Ahmedabad", "isListed": false, "jobUrl": "https://jobs.ashbyhq.com/acme/a3" }
+        ]}))
+        .unwrap();
+        let jobs: Vec<RawJob> = board.jobs.into_iter().filter(|j| j.is_listed).map(ashby_job).filter(in_scope).collect();
+        assert_eq!(jobs.len(), 1, "Canada is out of scope, unlisted jobs are skipped");
+        let j = &jobs[0];
+        assert_eq!(j.external_id, "a1");
+        assert_eq!(j.source_url, "https://jobs.ashbyhq.com/acme/a1");
+        assert_eq!(j.work_mode.as_deref(), Some("hybrid"));
+        assert!(j.posted_at.is_some());
+        assert!(j.places.iter().any(|p| p.contains("Ahmedabad")));
+        assert!(Source::from_row("ashby", &json!({ "board": "acme" })).is_ok());
+    }
 
     #[test]
     fn reads_head_titles() {

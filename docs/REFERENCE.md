@@ -47,6 +47,8 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `ANTHROPIC_API_KEY` | API | unset. Text AI on the Claude API instead, used only when `GROQ_API_KEY` isn't set |
 | `ANTHROPIC_MODEL` | API | `claude-opus-5-5` |
 | `WORKER_TOKEN` | API, worker | unset. Shared secret (32+ characters) of the cloud browser worker; turns on "Fill it for me" |
+| `CANARY_HOURS` | API | 24. Hours between the nightly dry-run checks of real apply forms; 0 turns them off |
+| `CANARY_ALERT_CHAT_ID` | API | unset. Telegram chat told when a checked form stopped opening or lost fields (needs `TELEGRAM_BOT_TOKEN`) |
 | `WORKER_ALLOW_HOSTS` | worker | unset. Tests only: private hosts the browser may open, comma-separated |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | unset. Turn on **Continue with Google** (set both). The Google client's redirect URI must be `${APP_URL}/api/auth/google/callback`. Setup: `deploy/EC2.md` |
 | `APP_URL` | API | `CORS_ORIGIN`. Public frontend address, used in links the bot sends. "View in MATRIX" buttons appear only when it isn't localhost |
@@ -79,7 +81,7 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `GET /me/audit` | what MATRIX did for the candidate and what was sent where (the full log is in `/me/export`) |
 | `GET /admin/metrics?days=30`, `POST /admin/retention` | agent funnel, channels, AI, browser, extension and limits; run the screenshot retention job now (need `ADMIN_TOKEN`) |
 | `GET /me/agent/runs/{id}/live`, `POST /me/agent/runs/{id}/live/click`; `POST /me/agent/runs/{id}/answers` | live view of the browser during an "I'm not a robot" check, and the candidate's clicks on it; several missing answers at once |
-| `POST /worker/claim`, `/worker/runs/{id}/step`, `/look`, `/live`, `/submitting`, `/result` | for the cloud browser worker only (`WORKER_TOKEN`) |
+| `POST /worker/claim`, `GET/POST /worker/canary`, `/worker/runs/{id}/step`, `/look`, `/live`, `/submitting`, `/result` | for the cloud browser worker only (`WORKER_TOKEN`) |
 | `GET /ext/me`, `/ext/runs?url=`, `/ext/runs/{id}/fill`, `/ext/resume`; `POST /ext/runs/{id}/map`, `/report`, `/confirm` | for the browser extension only (`Authorization: Bearer mxe_…`); acts only on runs the candidate approved |
 | `GET /me/export`, `DELETE /me` | download all my data; delete the account (password required) |
 
@@ -131,6 +133,8 @@ If AI help is on, the labels no rule recognised are sent to the text AI, which o
 
 The worker hands back to the candidate, with nothing submitted, on a sign-in page, a required question MATRIX has no answer for, or a form that changed. It never opens private or internal addresses, and it runs on its own Docker network with no route to the database.
 
+**Nightly form check.** Once a day (`CANARY_HOURS`), when it has no candidate work, the worker opens one live apply form per applicant-tracking system and per company site, up to 12, and runs the filler dry with a made-up profile. It types, ticks, attaches and submits nothing. The API compares each result with the last one for that form. When a form stops opening, shows half the fields, finds two fewer fields to fill, adds a required question the filler can't answer, or adds an "I'm not a robot" check, it logs a warning and marks the form in `GET /api/admin/metrics` (`canary`). With `CANARY_ALERT_CHAT_ID` set, it also tells that Telegram chat.
+
 Run it with `WORKER_TOKEN` (32+ characters) in `.env` and `docker compose --profile worker up --build -d`. "Fill it for me" appears once the worker is polling. Test: `scripts/browser-e2e.mjs` runs a fixture careers site and a mock Bot API (the command is in the file's header).
 
 **Watch it apply without sending anything real.** Add `WORKER_ALLOW_HOSTS=host.docker.internal` to `.env`, restart the stack, and run `node scripts/demo-site.mjs`. It adds three practice jobs (search "Practice"), and the applications they receive are printed in that terminal. "Practice: Support Engineer" has an "I'm not a robot" box to tick in the live view. Stop it with Ctrl+C, which removes the practice jobs.
@@ -175,7 +179,7 @@ Each company has one source in `server/seed/job-sources.json`, checked by hand a
 
 | Kind | Read from | Companies |
 |---|---|---|
-| `keka`, `lever`, `workable`, `workday` | the public job feed of the hiring platform the company's careers page links to | Matrix Comsec, Prakash, Allata, Civica, Mastercard, MRI |
+| `ashby`, `keka`, `lever`, `workable`, `workday` | the public job feed of the hiring platform the company's careers page links to | Matrix Comsec, Prakash, Allata, Civica, Mastercard, MRI, Sophos |
 | `jsonld` | schema.org `JobPosting` data on the careers page | Atyantik |
 | `links` | job pages linked from the careers page | WOVV, Spaculus, Svaapta, Pavans |
 | `manual` | not read automatically; the UI says so and links to the career page | the other 9 |

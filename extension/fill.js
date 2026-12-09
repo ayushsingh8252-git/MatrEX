@@ -17,6 +17,7 @@
  *   fields: [{ key, label, value }],   // approved answers from MATRIX
  *   mapping?: { [pageLabel]: key },     // extra matches suggested by Claude
  *   resume?: { name, type, base64 },    // the resume to attach, if any
+ *   dryRun?: boolean,                   // match fields but change nothing (the nightly canary)
  * }
  * returns: {
  *   filled: [{ label, key, how: "rule" | "ai" }],   // key "consent" for a ticked consent box
@@ -29,6 +30,9 @@
 export function matrixFill(input) {
   const values = new Map(input.fields.map((f) => [f.key, f.value]));
   const mapping = input.mapping || {};
+  // Dry run: work out what would be filled without typing, ticking or
+  // attaching anything, so a check of a real company form leaves no trace.
+  const dry = !!input.dryRun;
   const doc = document;
 
   /* ---------------------------------------------------------- labels */
@@ -148,6 +152,7 @@ export function matrixFill(input) {
     return true;
   }
   function setNative(el, value) {
+    if (dry) return;
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, "value").set;
     el.focus && el.focus();
@@ -259,7 +264,7 @@ export function matrixFill(input) {
       return t === norm(value) || (yn && t.startsWith(yn));
     });
     if (pick) {
-      pick.click();
+      if (!dry) pick.click();
       filled.push({ label, key, how });
     } else {
       if (!key) unmatched.push(label);
@@ -272,8 +277,8 @@ export function matrixFill(input) {
     const label = labelOf(el) || clean(el.value);
     const n = norm(label);
     if (isRequired(el) && CONSENT.test(n) && !CLAIM.test(n) && !SIGNUP.test(n)) {
-      el.click();
-      if (el.checked) {
+      if (!dry) el.click();
+      if (dry || el.checked) {
         filled.push({ label, key: "consent", how: "rule" });
         continue;
       }
@@ -288,6 +293,10 @@ export function matrixFill(input) {
       if (el.files && el.files.length) continue;
       const files = controls.filter((c) => c.type === "file");
       const isResume = /resume|cv|curriculum/i.test(label + " " + (el.name || "") + " " + (el.id || "")) || files.length === 1;
+      if (dry && isResume && !resumeAttached) {
+        resumeAttached = true; // a resume would go here
+        continue;
+      }
       if (!input.resume || resumeAttached || !isResume) {
         if (isRequired(el)) leave(label || "File upload", el);
         continue;
@@ -333,6 +342,10 @@ export function matrixFill(input) {
     if (!label || !unset(text(box))) continue;
     const [key, how] = keyFor(label);
     const value = key && valueFor(key);
+    if (value && dry) {
+      filled.push({ label, key, how }); // its options show only once opened
+      continue;
+    }
     if (value) {
       box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       box.click();

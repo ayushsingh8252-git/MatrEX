@@ -59,6 +59,10 @@ services:
       APP_URL: ${APP_URL:-http://localhost:5173}
       # Shared secret of the cloud browser worker; empty turns it off.
       WORKER_TOKEN: ${WORKER_TOKEN:-}
+      # Nightly dry-run check of real apply forms (hours between runs; 0 = off),
+      # and the Telegram chat told when a form changed (optional).
+      CANARY_HOURS: ${CANARY_HOURS:-24}
+      CANARY_ALERT_CHAT_ID: ${CANARY_ALERT_CHAT_ID:-}
       # Sign in with Google: an OAuth "Web application" client whose
       # authorised redirect URI is ${APP_URL}/api/auth/google/callback.
       # Leave both empty to offer email and password only.
@@ -89,6 +93,8 @@ services:
       WORKER_TOKEN: ${WORKER_TOKEN:-}
       # Only for tests: private hosts the browser may open (comma-separated).
       WORKER_ALLOW_HOSTS: ${WORKER_ALLOW_HOSTS:-}
+      # Only for tests: when an idle worker first asks about the form check.
+      CANARY_FIRST_SECONDS: ${CANARY_FIRST_SECONDS:-120}
     shm_size: 1gb
     networks: [browser]
 

@@ -51,6 +51,7 @@ pub async fn metrics(State(state): State<AppState>, headers: HeaderMap, Query(q)
         let rows: Vec<(Option<String>, i64)> = sqlx::query_as(&sql).fetch_all(db).await?;
         Ok::<_, AppError>(Value::Object(rows.into_iter().map(|(k, n)| (k.unwrap_or_else(|| "none".into()), json!(n))).collect()))
     };
+    let names = |sql: String| async move { Ok::<Vec<String>, AppError>(sqlx::query_scalar(&sql).fetch_all(db).await?) };
     let count = |sql: String| async move { Ok::<i64, AppError>(sqlx::query_scalar(&sql).fetch_one(db).await?) };
 
     let started = count(format!("SELECT count(*) FROM agent_runs WHERE created_at > {since}")).await?;
@@ -126,6 +127,31 @@ pub async fn metrics(State(state): State<AppState>, headers: HeaderMap, Query(q)
             "connectedUsers": count("SELECT count(*) FROM extension_tokens".into()).await?,
             "fills": count(format!("SELECT count(*) FROM audit_log WHERE at > {since} AND action = 'extension_filled'")).await?,
         },
+        // Career-page coverage: automated sources that fail, haven't
+        // succeeded in two crawl intervals, or find nothing.
+        "sources": {
+            "automated": count("SELECT count(*) FROM job_sources WHERE kind <> 'manual'".into()).await?,
+            "manual": count("SELECT count(*) FROM job_sources WHERE kind = 'manual'".into()).await?,
+            "byKind": by("SELECT kind, count(*) FROM job_sources GROUP BY 1 ORDER BY 2 DESC".into()).await?,
+            "companiesWithOpenJobs": count("SELECT count(DISTINCT company_id) FROM jobs WHERE status = 'open' AND verification = 'live'".into()).await?,
+            "failing": names(
+                "SELECT company_id || ': ' || left(last_error, 160) FROM job_sources WHERE kind <> 'manual' AND last_error IS NOT NULL ORDER BY 1"
+                    .into(),
+            )
+            .await?,
+            "stale": names(format!(
+                "SELECT company_id FROM job_sources WHERE kind <> 'manual' AND (last_success_at IS NULL OR last_success_at < now() - interval '{} hours') ORDER BY 1",
+                state.config.crawl_interval_hours * 2
+            )).await?,
+            "findingNothing": names(
+                "SELECT s.company_id FROM job_sources s WHERE s.kind <> 'manual' AND COALESCE(s.last_found, 0) = 0 \
+                   AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.company_id = s.company_id AND j.status = 'open') ORDER BY 1"
+                    .into(),
+            )
+            .await?,
+        },
+        // nightly dry-run checks of real apply forms, latest per target
+        "canary": super::canary::latest(&state).await?,
         "limitsHit": by(format!("SELECT detail->>'limit', count(*) FROM audit_log WHERE at > {since} AND action = 'limit_hit' GROUP BY 1")).await?,
     })))
 }

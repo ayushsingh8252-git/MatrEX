@@ -74,6 +74,12 @@ pub struct Config {
     /// Shared secret of the cloud browser worker (Phase G), WORKER_TOKEN,
     /// at least 32 characters. Unset: the worker API is off.
     pub worker_token: Option<Secret>,
+    /// How often the cloud browser checks real apply forms (CANARY_HOURS,
+    /// default 24; 0 turns the check off).
+    pub canary_hours: u64,
+    /// Telegram chat that hears when a checked form changed
+    /// (CANARY_ALERT_CHAT_ID). Unset: alerts go to the logs and metrics only.
+    pub canary_alert_chat: Option<i64>,
     /// Sign in with Google: on when GOOGLE_CLIENT_ID and
     /// GOOGLE_CLIENT_SECRET are both set (a "Web application" OAuth client
     /// whose redirect URI is `{APP_URL}/api/auth/google/callback`).
@@ -205,6 +211,8 @@ impl Config {
                 .map(|v| v.trim().to_string())
                 .filter(|v| v.len() >= 32)
                 .map(Secret),
+            canary_hours: var("CANARY_HOURS", "24").parse().unwrap_or(24),
+            canary_alert_chat: text("CANARY_ALERT_CHAT_ID").and_then(|v| v.parse().ok()),
             telegram_api_base: std::env::var("TELEGRAM_API_BASE")
                 .ok()
                 .map(|v| v.trim().trim_end_matches('/').to_string())

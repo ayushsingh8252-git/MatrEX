@@ -75,7 +75,7 @@ const FIXTURES = {
   ],
 };
 
-function run(file) {
+function run(file, dryRun = false) {
   const html = readFileSync(join(root, "scripts/fixtures/forms", file), "utf8");
   const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { runScripts: "dangerously", pretendToBeVisual: true }); // our own fixtures
   const w = dom.window;
@@ -99,10 +99,11 @@ function run(file) {
       this._files = v;
     },
   });
+  if (dryRun === "skip") return { result: null, doc: w.document }; // the page as loaded
   const fill = w.eval(`(${fillSrc.slice(fillSrc.indexOf("function"))})`);
   let result;
   try {
-    result = fill({ fields: FIELDS, resume: RESUME });
+    result = fill({ fields: FIELDS, resume: dryRun ? undefined : RESUME, dryRun: !!dryRun });
   } catch (e) {
     result = { error: e.message, filled: [], left: [], requiredLeft: [], unmatched: [], resume: false };
   }
@@ -136,5 +137,23 @@ for (const [file, checks] of Object.entries(FIXTURES)) {
     }
   }
 }
+// The nightly canary runs the filler dry on real company forms: it must
+// change nothing, and still find what a real fill would fill.
+const formState = (doc) =>
+  JSON.stringify([...doc.querySelectorAll("input, textarea, select, [role=combobox]")].map((el) => [el.value, el.checked, el.textContent]));
+console.log("\ndry run (canary)");
+for (const file of Object.keys(FIXTURES)) {
+  const { result: real } = run(file);
+  const dry = run(file, true);
+  const untouched = formState(dry.doc) === formState(run(file, "skip").doc);
+  const found = [...filledKeys(real)].every((k) => filledKeys(dry.result).has(k));
+  const ok = untouched && found && !dry.result.error;
+  if (!ok) failed++;
+  console.log(
+    `  ${ok ? "ok    " : "FAIL  "} ${file}: ${untouched ? "nothing changed" : "CHANGED the form"}, ` +
+      `${dry.result.filled.length} would be filled (a real fill: ${real.filled.length})${dry.result.error ? ` (threw: ${dry.result.error})` : ""}`,
+  );
+}
+
 console.log(`\n${failed} failed, ${gaps} known gaps, ${fixedGaps} gaps now passing`);
 process.exit(failed ? 1 : 0);

@@ -13,6 +13,7 @@ pub(crate) mod discovery;
 pub(crate) mod resume;
 mod telegram;
 pub(crate) mod worker;
+pub(crate) mod canary;
 
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -123,6 +124,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me/agent/runs/{id}/shots/{seq}", get(agent::shot))
         // the cloud browser worker (WORKER_TOKEN)
         .route("/worker/claim", post(worker::claim))
+        .route("/worker/canary", get(canary::targets).post(canary::report))
         .route(
             "/worker/runs/{id}/step",
             post(worker::step).layer(DefaultBodyLimit::max(5 * 1024 * 1024)),
