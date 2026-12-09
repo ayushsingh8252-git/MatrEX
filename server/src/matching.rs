@@ -1,9 +1,23 @@
 //! Transparent, deterministic match score (server side).
 //!
-//! Weights: skills 60 · experience 20 · location 10 · role 10. Skills are
-//! compared through the shared skill dictionary, so "ReactJS" on a resume
-//! matches "React" on a job. The future Job Matching Agent will return the
-//! same `MatchBreakdown` shape.
+//! The score (0–98) answers "is this a job I'd want, and could get?":
+//!
+//! - **Relevance, 65.** Skills the job asks for that the candidate has, and
+//!   whether the job's title is the candidate's kind of role. Common skills
+//!   (Git, Agile, Excel…) weigh less than specific ones, and a short skill
+//!   list can't give full marks on its own. A job without listed skills is
+//!   judged on its title.
+//! - **Experience, 20.** The years the listing asks for.
+//! - **Location, 15.** A preferred or current city, or a remote job.
+//!
+//! Two checks then scale the total down: an on-site job in a city the
+//! candidate didn't choose (×0.55), and a title two or more seniority levels
+//! away from the candidate's years (×0.6), such as "Team Lead" for 1 year.
+//!
+//! Skills are compared through the shared skill dictionary, so "ReactJS" on a
+//! resume matches "React" on a job. Quality is checked against a hand-tagged
+//! gold set by `cargo test match_quality` (see docs/IMPROVEMENT-PLAN.md).
+//! `src/lib/matching.ts` is the browser copy and must follow any change here.
 
 use std::collections::HashSet;
 
@@ -35,21 +49,38 @@ pub struct CandidateFacts {
     skills: HashSet<String>,
     years: f64,
     locations: Vec<String>,
-    roles: Vec<String>,
+    /// Role concepts from preferred roles and the current role.
+    roles: HashSet<String>,
+    /// The role phrases themselves, lowercased.
+    role_phrases: Vec<String>,
 }
 
 impl CandidateFacts {
-    pub fn from_profile(p: &ProfileRow) -> Self {
+    pub fn new<S: AsRef<str>>(skill_list: &[S], years: f64, locations: &[S], roles: &[S]) -> Self {
+        let role_phrases: Vec<String> = roles
+            .iter()
+            .map(|r| r.as_ref().trim().to_lowercase())
+            .filter(|r| !r.is_empty())
+            .collect();
         Self {
-            skills: p.skills.iter().map(|s| skills::key(s)).collect(),
-            years: p.total_experience_years,
-            locations: p
-                .preferred_locations
+            skills: skill_list.iter().map(|s| skills::key(s.as_ref())).collect(),
+            years,
+            locations: locations
                 .iter()
-                .map(|l| l.to_lowercase())
+                .map(|l| l.as_ref().trim().to_lowercase())
+                .filter(|l| !l.is_empty())
                 .collect(),
-            roles: p.preferred_roles.iter().map(|r| r.to_lowercase()).collect(),
+            roles: role_phrases.iter().flat_map(|r| concepts(r)).collect(),
+            role_phrases,
         }
+    }
+
+    pub fn from_profile(p: &ProfileRow) -> Self {
+        let mut locations = p.preferred_locations.clone();
+        locations.push(p.current_location.clone());
+        let mut roles = p.preferred_roles.clone();
+        roles.push(p.role_title.clone());
+        Self::new(&p.skills, p.total_experience_years, &locations, &roles)
     }
 
     /// Adds skills found on the resume. The agent's drafts may name any skill
@@ -69,50 +100,230 @@ pub async fn resume_skills(db: &sqlx::PgPool, user_id: uuid::Uuid) -> sqlx::Resu
         .unwrap_or_default())
 }
 
+/* ----------------------------------------------------------------- skills */
+
+/// How much a skill says about fit. Skills most jobs list say little.
+fn weight(key: &str) -> f64 {
+    match key {
+        "agile" | "git" | "jira" | "excel" | "networking" | "stakeholder management" | "project management"
+        | "requirements" => 0.35,
+        "html" | "css" | "sql" | "rest apis" | "linux" => 0.6,
+        _ => 1.0,
+    }
+}
+
+/// Weight added to the job's side, so a short list can't give full marks:
+/// matching the one skill a job lists gives half of the skill share.
+const SKILL_SMOOTHING: f64 = 1.0;
+
+/* ------------------------------------------------------------------ roles */
+
+/// Words and phrases that name the same kind of role, mapped to one concept.
+const ROLE_CONCEPTS: &[(&str, &[&str])] = &[
+    ("frontend", &["frontend", "front end", "front-end", "react", "reactjs", "angular", "vue", "ui developer"]),
+    ("backend", &["backend", "back end", "back-end"]),
+    ("fullstack", &["fullstack", "full stack", "full-stack", "mern", "mean"]),
+    ("node", &["node", "nodejs", "node.js"]),
+    ("java", &["java", "spring"]),
+    ("python", &["python", "django"]),
+    ("php", &["php", "laravel", "wordpress"]),
+    ("dotnet", &[".net", "dotnet", "c#"]),
+    ("golang", &["golang", "go developer"]),
+    ("mobile", &["mobile", "android", "ios", "flutter", "react native"]),
+    ("qa", &["qa", "quality assurance", "quality analyst", "tester", "testing", "test", "sdet", "verification"]),
+    ("devops", &["devops", "cloud", "sre", "site reliability", "infrastructure", "infra"]),
+    ("ai", &["ai", "ml", "machine learning", "data scientist", "llm", "genai", "deep learning", "nlp"]),
+    ("data", &["data engineer", "data engineering", "etl"]),
+    ("embedded", &["embedded", "firmware"]),
+    ("hardware", &["hardware", "pcb", "schematic"]),
+    ("mechanical", &["mechanical", "mcad", "draftsman"]),
+    ("design", &["designer", "ui/ux", "ux", "graphic", "design"]),
+    ("analyst", &["business analyst", "analyst"]),
+    ("product", &["product manager", "product management", "product owner"]),
+    ("project", &["project manager", "project coordinator", "delivery manager", "scrum master"]),
+    ("sales", &["sales", "business development", "bde", "bdm", "account executive", "account manager", "sdr", "inside sales"]),
+    ("marketing", &["marketing", "seo", "social media", "ppc", "performance marketer", "demand generation", "growth"]),
+    ("content", &["content", "writer", "copywriter"]),
+    ("recruiting", &["recruiter", "recruitment", "talent acquisition", "hiring"]),
+    ("hr", &["hr", "human resources", "people operations"]),
+    ("finance", &["accountant", "accounts", "finance", "billing", "revenue"]),
+    ("support", &["support", "helpdesk", "system administrator", "system admin", "sysadmin"]),
+    ("security", &["security", "soc"]),
+    ("erp", &["d365", "dynamics", "odoo", "netsuite", "sap", "salesforce", "sharepoint", "power platform"]),
+];
+
+/// Kinds of role close enough that one is a fair fit for the other
+/// (half the credit of the same kind).
+const RELATED_ROLES: &[(&str, &str)] = &[
+    ("frontend", "fullstack"),
+    ("backend", "fullstack"),
+    ("node", "fullstack"),
+    ("node", "backend"),
+    ("java", "backend"),
+    ("python", "backend"),
+    ("php", "backend"),
+    ("dotnet", "backend"),
+    ("golang", "backend"),
+    ("frontend", "design"),
+    ("ai", "data"),
+    ("ai", "python"),
+    ("devops", "support"),
+    ("devops", "security"),
+    ("recruiting", "hr"),
+    ("sales", "marketing"),
+    ("marketing", "content"),
+    ("analyst", "product"),
+    ("product", "project"),
+    ("embedded", "hardware"),
+];
+
+fn related(a: &HashSet<String>, b: &HashSet<String>) -> bool {
+    RELATED_ROLES.iter().any(|(x, y)| {
+        (a.contains(*x) && b.contains(*y)) || (a.contains(*y) && b.contains(*x))
+    })
+}
+
+/// Words that say nothing about the kind of role.
+const ROLE_STOP: &[&str] = &[
+    "developer", "engineer", "executive", "specialist", "senior", "sr", "junior", "jr", "lead", "manager",
+    "intern", "trainee", "fresher", "the", "and", "of", "for", "with", "in", "i", "ii", "iii", "team", "principal",
+    "head", "officer", "associate", "consultant", "expert", "job", "opening", "software", "it", "level", "l1",
+    "l2", "l3", "staff", "assistant", "deputy", "group", "global", "india", "international", "domestic", "us",
+    "shift", "remote", "hybrid", "onsite", "candidate", "position", "role",
+];
+
+/// The role concepts a title or role phrase names.
+pub(crate) fn concepts(text: &str) -> HashSet<String> {
+    let lower = format!(" {} ", text.to_lowercase().replace(['(', ')', ',', '|', '–', '—', '&'], " "));
+    let mut out = HashSet::new();
+    let mut used: HashSet<&str> = HashSet::new();
+    for (concept, words) in ROLE_CONCEPTS {
+        for w in *words {
+            let found = lower.match_indices(w).any(|(i, _)| {
+                let before = lower[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
+                let after = lower[i + w.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric());
+                before && after
+            });
+            if found {
+                out.insert(concept.to_string());
+                used.extend(w.split(|c: char| !c.is_alphanumeric()));
+            }
+        }
+    }
+    // Other telling words count as themselves ("procurement", "compliance").
+    for w in lower.split(|c: char| !c.is_alphanumeric()) {
+        if w.len() > 3 && !ROLE_STOP.contains(&w) && !used.contains(w) {
+            out.insert(w.to_string());
+        }
+    }
+    out
+}
+
+/* -------------------------------------------------------------- seniority */
+
+/// Seniority a title states: 0 intern/fresher, 1 junior, 2 senior or
+/// manager, 3 lead, principal, head or director. None when it doesn't say.
+pub(crate) fn title_level(title: &str) -> Option<i32> {
+    let t = format!(" {} ", title.to_lowercase().replace(|c: char| !c.is_alphanumeric(), " "));
+    let any = |ws: &[&str]| ws.iter().any(|w| t.contains(&format!(" {w} ")));
+    if any(&["intern", "internship", "trainee", "fresher", "freshers", "apprentice", "graduate"]) {
+        Some(0)
+    } else if any(&["head", "director", "principal", "vp", "chief", "architect"]) || t.contains(" team lead") || t.contains(" tech lead") || t.contains(" lead ") && !t.contains("lead generation") {
+        Some(3)
+    } else if any(&["senior", "sr", "manager", "sme"]) {
+        Some(2)
+    } else if any(&["junior", "jr", "associate"]) {
+        Some(1)
+    } else {
+        None
+    }
+}
+
+/// The candidate's level on the same scale, from total years.
+fn years_level(years: f64) -> i32 {
+    match years {
+        y if y < 1.0 => 0,
+        y if y < 4.0 => 1,
+        y if y < 8.0 => 2,
+        _ => 3,
+    }
+}
+
+/* ------------------------------------------------------------------ score */
+
 pub fn score(c: &CandidateFacts, job: &JobFacts) -> MatchBreakdown {
+    // Skills: weighted share of what the job asks for.
     let (matched, missing): (Vec<String>, Vec<String>) = job
         .skills
         .iter()
         .cloned()
         .partition(|s| c.skills.contains(&skills::key(s)));
-    let skill_pts = if job.skills.is_empty() {
-        0.0
-    } else {
-        matched.len() as f64 / job.skills.len() as f64 * 60.0
-    };
+    let total_w: f64 = job.skills.iter().map(|s| weight(&skills::key(s))).sum();
+    let matched_w: f64 = matched.iter().map(|s| weight(&skills::key(s))).sum();
+    let skill_fit = (!job.skills.is_empty()).then(|| matched_w / (total_w + SKILL_SMOOTHING));
 
-    let (experience_fit, exp_pts) = match job.experience {
-        None => ("unknown", 14.0),
-        Some((min, _)) if c.years < min => ("under", if min - c.years <= 1.0 { 12.0 } else { 4.0 }),
-        Some((_, max)) if c.years > max + 0.5 => {
-            ("over", if c.years - max <= 3.0 { 14.0 } else { 6.0 })
-        }
-        Some(_) => ("within", 20.0),
-    };
-
-    let loc = job.location.to_lowercase();
-    let location_fit = c.locations.iter().any(|p| loc.contains(p.as_str()))
-        || (job.work_mode == "Remote" && c.locations.iter().any(|p| p == "remote"));
-    let loc_pts = if location_fit { 10.0 } else { 3.0 };
-
+    // Role: is the title the candidate's kind of role?
     let title = job.title.to_lowercase();
-    let role_hit = c.roles.iter().any(|r| title.contains(r.as_str()));
-    let role_partial = c.roles.iter().any(|r| {
-        r.split(|ch: char| ch.is_whitespace() || ch == '/' || ch == '-')
-            .filter(|w| w.len() > 3 && *w != "developer" && *w != "engineer")
-            .any(|w| title.contains(w))
-    });
-    let role_pts = if role_hit {
-        10.0
-    } else if role_partial {
-        7.0
+    let role_fit = if c.roles.is_empty() {
+        None
+    } else if c.role_phrases.iter().any(|r| title.contains(r.as_str())) {
+        Some(1.0)
     } else {
-        2.0
+        let job_roles = concepts(job.title);
+        Some(if job_roles.intersection(&c.roles).next().is_some() {
+            0.85
+        } else if related(&job_roles, &c.roles) {
+            0.45
+        } else {
+            0.0
+        })
+    };
+    let relevance = match (skill_fit, role_fit) {
+        (Some(s), Some(r)) => 0.6 * s + 0.4 * r,
+        (Some(s), None) => s,
+        (None, Some(r)) => 0.8 * r,
+        (None, None) => 0.3,
+    };
+    // Not the candidate's field: location and experience alone don't make a match.
+    let field_factor = if relevance < 0.1 { 0.6 } else { 1.0 };
+
+    // Experience. A title that says intern/fresher outranks a range read off
+    // the page ("Sales Intern", "5+ years" from the company's blurb).
+    let level = title_level(job.title);
+    let experience = match (level, job.experience) {
+        (Some(0), Some((min, _))) if min > 1.0 => Some((0.0, 1.0)),
+        (_, e) => e,
+    };
+    let cand_level = years_level(c.years);
+    let (mut experience_fit, exp_pts) = match experience {
+        None => ("unknown", 0.7),
+        Some((min, _)) if c.years < min => ("under", if min - c.years <= 1.0 { 0.6 } else { 0.15 }),
+        Some((_, max)) if c.years > max + 0.5 => ("over", if c.years - max <= 3.0 { 0.7 } else { 0.3 }),
+        Some(_) => ("within", 1.0),
+    };
+    let level_gap = level.map(|l| l - cand_level).unwrap_or(0);
+    if experience_fit == "unknown" && level_gap != 0 {
+        experience_fit = if level_gap > 0 { "under" } else { "over" };
+    }
+    let exp_pts = if experience.is_none() && level_gap.abs() == 1 { 0.5 } else { exp_pts };
+
+    // Location.
+    let loc = job.location.to_lowercase();
+    let remote = job.work_mode == "Remote";
+    let location_fit = remote || c.locations.iter().any(|p| loc.contains(p.as_str()));
+    let unknown_place = loc.trim().is_empty() || loc.contains("not stated");
+    let (loc_pts, loc_factor) = if location_fit {
+        (1.0, 1.0)
+    } else if c.locations.is_empty() || unknown_place {
+        (0.6, 1.0)
+    } else {
+        (0.0, 0.55)
     };
 
-    let total = (skill_pts + exp_pts + loc_pts + role_pts).round().min(98.0) as i32;
+    let seniority_factor = if level_gap.abs() >= 2 { 0.6 } else { 1.0 };
+    let raw = (65.0 * relevance + 20.0 * exp_pts + 15.0 * loc_pts) * loc_factor * seniority_factor * field_factor;
     MatchBreakdown {
-        score: total,
+        score: raw.round().clamp(0.0, 98.0) as i32,
         matched_skills: matched,
         missing_skills: missing,
         location_fit,
@@ -129,49 +340,75 @@ mod tests {
     use super::*;
 
     fn cand() -> CandidateFacts {
-        CandidateFacts {
-            skills: ["reactjs", "TypeScript", "node"]
-                .iter()
-                .map(|s| skills::key(s))
-                .collect(),
-            years: 3.0,
-            locations: vec!["vadodara".into()],
-            roles: vec!["frontend engineer".into()],
-        }
+        CandidateFacts::new(&["reactjs", "TypeScript", "node"], 3.0, &["vadodara"], &["frontend engineer"])
+    }
+
+    fn job<'a>(title: &'a str, location: &'a str, skills: &'a [String], experience: Option<(f64, f64)>) -> JobFacts<'a> {
+        JobFacts { title, location, work_mode: "On-site", skills, experience }
     }
 
     #[test]
     fn full_fit_scores_high() {
         let skills = vec!["React".to_string(), "TypeScript".to_string()];
-        let m = score(
-            &cand(),
-            &JobFacts {
-                title: "Senior Frontend Engineer",
-                location: "Vadodara",
-                work_mode: "On-site",
-                skills: &skills,
-                experience: Some((2.0, 5.0)),
-            },
-        );
+        let m = score(&cand(), &job("Frontend Engineer", "Vadodara", &skills, Some((2.0, 5.0))));
         assert_eq!(m.matched_skills.len(), 2);
         assert_eq!(m.experience_fit, "within");
         assert!(m.location_fit);
-        assert_eq!(m.score, 98); // 60 + 20 + 10 + 10, capped at 98
+        assert!(m.score >= 85, "{}", m.score);
     }
 
     #[test]
-    fn unknown_experience_is_neutral() {
-        let m = score(
-            &cand(),
-            &JobFacts {
-                title: "Procurement Executive",
-                location: "Pune",
-                work_mode: "On-site",
-                skills: &[],
-                experience: None,
-            },
-        );
+    fn unrelated_job_elsewhere_scores_low() {
+        let m = score(&cand(), &job("Procurement Executive", "Pune", &[], None));
         assert_eq!(m.experience_fit, "unknown");
-        assert_eq!(m.score, 19);
+        assert!(m.score < 20, "{}", m.score);
+    }
+
+    #[test]
+    fn one_common_skill_is_not_a_match() {
+        // "Group Accountant" listing only Excel, for someone who lists Excel.
+        let c = CandidateFacts::new(&["Recruitment", "Excel"], 1.5, &["Vadodara"], &["Recruiter"]);
+        let skills = vec!["Excel".to_string()];
+        let m = score(&c, &job("Group Accountant", "Vadodara", &skills, None));
+        assert!(m.score < 50, "{}", m.score);
+    }
+
+    #[test]
+    fn wrong_city_and_seniority_scale_down() {
+        let skills = vec!["React".to_string(), "TypeScript".to_string()];
+        let here = score(&cand(), &job("Frontend Engineer", "Vadodara", &skills, Some((2.0, 5.0)))).score;
+        let away = score(&cand(), &job("Frontend Engineer", "Pune", &skills, Some((2.0, 5.0)))).score;
+        let lead = score(&cand(), &job("Head of Frontend Engineering", "Vadodara", &skills, None)).score;
+        assert!(away < here * 2 / 3, "{away} vs {here}");
+        assert!(lead < here * 2 / 3, "{lead} vs {here}");
+        let remote = JobFacts { work_mode: "Remote", ..job("Frontend Engineer", "Pune", &skills, Some((2.0, 5.0))) };
+        assert!(score(&cand(), &remote).location_fit);
+    }
+
+    #[test]
+    fn related_titles_share_a_concept() {
+        let c = CandidateFacts::new(&["Selenium"], 3.0, &["Vadodara"], &["QA Engineer"]);
+        let m = score(&c, &job("Software Verification Engineer - (System Testing Engineer)", "Vadodara", &[], None));
+        assert!(m.score >= 60, "{}", m.score);
+        assert!(concepts("Talent Acquisition Specialist").contains("recruiting"));
+        assert!(!concepts("Lead Generation Executive").contains("recruiting"));
+    }
+
+    #[test]
+    fn title_levels() {
+        assert_eq!(title_level("Sales Intern"), Some(0));
+        assert_eq!(title_level("Sr. QA Engineer"), Some(2));
+        assert_eq!(title_level("Team Lead - Talent Acquisition"), Some(3));
+        assert_eq!(title_level("Lead Generation Executive"), None);
+        assert_eq!(title_level("Business Development Manager"), Some(2));
+        assert_eq!(title_level("React Js Developer"), None);
+    }
+
+    #[test]
+    fn intern_title_overrides_page_experience() {
+        let c = CandidateFacts::new(&["Lead Generation"], 0.0, &["Ahmedabad"], &["Sales"]);
+        let skills = vec!["Lead Generation".to_string()];
+        let m = score(&c, &job("Sales Intern", "Ahmedabad", &skills, Some((5.0, 30.0))));
+        assert_eq!(m.experience_fit, "within");
     }
 }

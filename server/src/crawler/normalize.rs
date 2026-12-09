@@ -455,6 +455,73 @@ pub fn skills_for(title: &str, text: &str, hints: &[String]) -> Vec<String> {
     out
 }
 
+/// What one listing says, before it is stored.
+pub struct Listing {
+    pub title: String,
+    pub category: &'static str,
+    pub skills: Vec<String>,
+    pub experience: Option<(f64, f64)>,
+}
+
+/// Removes what a company's page says about itself rather than the role.
+/// When one company's listings (4 or more, for different kinds of job)
+/// nearly all carry the same skill or the same experience range, it came
+/// from text every page shares (a footer, a "we work with…" blurb): a sales
+/// job doesn't need PHP, and a fresher role doesn't need 6+ years.
+///
+/// - 2+ kinds of job: shared skills leave sales, operations and design
+///   listings, and a shared experience range is dropped.
+/// - 3+ kinds of job: shared skills leave every listing.
+///
+/// A skill named in the job's own title always stays.
+pub fn strip_shared(listings: &mut [Listing]) {
+    use std::collections::{HashMap, HashSet};
+    // Counted per distinct title: the same role posted for several cities
+    // is one role.
+    let mut roles: HashMap<String, (&str, HashSet<String>, Option<(f64, f64)>)> = HashMap::new();
+    for l in listings.iter() {
+        let r = roles.entry(l.title.trim().to_lowercase()).or_insert((l.category, HashSet::new(), l.experience));
+        r.1.extend(l.skills.iter().map(|s| skills::key(s)));
+    }
+    let n = roles.len();
+    let kinds: HashSet<&str> = roles.values().map(|r| r.0).collect();
+    if n < 4 || kinds.len() < 2 {
+        return;
+    }
+    let everywhere = kinds.len() >= 3;
+    let non_engineering = |c: &str| matches!(c, "Sales & Growth" | "Business & Operations" | "Design");
+    let most = |count: usize| count * 5 >= n * 4; // 80% or more
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for r in roles.values() {
+        for k in &r.1 {
+            *counts.entry(k.as_str()).or_default() += 1;
+        }
+    }
+    let shared: Vec<String> = counts.into_iter().filter(|(_, c)| most(*c)).map(|(k, _)| k.to_string()).collect();
+    let mut ranges: Vec<((f64, f64), usize)> = Vec::new();
+    for e in roles.values().filter_map(|r| r.2) {
+        match ranges.iter_mut().find(|(r, _)| *r == e) {
+            Some((_, c)) => *c += 1,
+            None => ranges.push((e, 1)),
+        }
+    }
+    let shared_range = ranges.into_iter().find(|(_, c)| most(*c)).map(|(r, _)| r);
+    if !shared.is_empty() {
+        for l in listings.iter_mut().filter(|l| everywhere || non_engineering(l.category)) {
+            let in_title: Vec<String> = skills::extract(&l.title).iter().map(|s| skills::key(s)).collect();
+            l.skills.retain(|s| {
+                let k = skills::key(s);
+                !shared.contains(&k) || in_title.contains(&k)
+            });
+        }
+    }
+    if let Some(range) = shared_range {
+        for l in listings.iter_mut().filter(|l| l.experience == Some(range)) {
+            l.experience = None;
+        }
+    }
+}
+
 /// A short summary: the first sentences of the description, up to ~300 chars.
 pub fn summary(text: &str) -> String {
     let flat: String = text
@@ -531,6 +598,49 @@ pub fn parse_relative_posted(s: &str, now: DateTime<Utc>) -> Option<DateTime<Utc
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn listing(title: &str, category: &'static str, skills: &[&str], experience: Option<(f64, f64)>) -> Listing {
+        Listing { title: title.into(), category, skills: skills.iter().map(|s| s.to_string()).collect(), experience }
+    }
+
+    #[test]
+    fn strips_what_every_page_shares() {
+        let mut l = vec![
+            listing("Business Development Executive", "Sales & Growth", &["PHP", "MySQL", "CRM"], Some((6.0, 30.0))),
+            listing("SEO Executive", "Sales & Growth", &["PHP", "MySQL", "SEO"], Some((6.0, 30.0))),
+            listing("Technical Project Manager", "Product & Analysis", &["PHP", "MySQL", "Agile"], Some((6.0, 30.0))),
+            listing("PHP Developer", "Engineering", &["PHP", "MySQL", "Laravel"], Some((6.0, 30.0))),
+            listing("Content Writer", "Sales & Growth", &["PHP", "SEO"], Some((6.0, 30.0))),
+        ];
+        strip_shared(&mut l);
+        assert_eq!(l[0].skills, vec!["CRM"]);
+        assert_eq!(l[3].skills, vec!["PHP", "Laravel"]); // named in its title
+        assert!(l.iter().all(|x| x.experience.is_none()));
+    }
+
+    #[test]
+    fn two_kinds_strip_only_non_engineering() {
+        let mut l = vec![
+            listing("Business Development Executive – Fresher", "Sales & Growth", &["PHP", "MySQL", "CRM"], Some((6.0, 30.0))),
+            listing("SEO Executive", "Sales & Growth", &["PHP", "MySQL", "SEO"], Some((6.0, 30.0))),
+            listing("Technical Project Manager", "Product & Analysis", &["PHP", "MySQL", "Agile"], Some((6.0, 30.0))),
+            listing("Content Writer", "Sales & Growth", &["PHP", "MySQL"], Some((6.0, 30.0))),
+        ];
+        strip_shared(&mut l);
+        assert_eq!(l[0].skills, vec!["CRM"]);
+        assert_eq!(l[2].skills, vec!["PHP", "MySQL", "Agile"]);
+        assert!(l.iter().all(|x| x.experience.is_none()));
+    }
+
+    #[test]
+    fn keeps_skills_of_a_focused_company() {
+        // Four React jobs at one company: the skill is real, not boilerplate.
+        let mut l: Vec<Listing> = (0..4)
+            .map(|i| listing(&format!("Frontend Developer {i}"), "Engineering", &["React"], Some((2.0, 5.0))))
+            .collect();
+        strip_shared(&mut l);
+        assert!(l.iter().all(|x| x.skills == vec!["React"] && x.experience.is_some()));
+    }
 
     #[test]
     fn experience_forms() {

@@ -242,20 +242,36 @@ async fn store(
         );
     }
 
+    // Read every listing first, so text all of the company's pages share can
+    // be told apart from what one role asks for.
+    let mut found: Vec<(String, RawJob)> = Vec::new();
+    let mut listings: Vec<n::Listing> = Vec::new();
     for r in raw {
         if r.title.is_empty() || r.valid_through.is_some_and(|v| v < now) {
             continue;
         }
         let id = job_id(company_id, &r.external_id);
-        if seen.contains(&id) {
+        if found.iter().any(|(p, _)| *p == id) {
             continue;
         }
-        let exp = r
+        let experience = r
             .experience_text
             .as_deref()
             .and_then(n::experience)
             .or_else(|| n::experience(&r.text));
-        let skills = n::skills_for(&r.title, &r.text, &r.skills);
+        listings.push(n::Listing {
+            title: r.title.clone(),
+            category: n::category(&r.title, r.department.as_deref()),
+            skills: n::skills_for(&r.title, &r.text, &r.skills),
+            experience,
+        });
+        found.push((id, r));
+    }
+    n::strip_shared(&mut listings);
+
+    for ((id, r), listing) in found.into_iter().zip(listings) {
+        let exp = listing.experience;
+        let skills = listing.skills;
         let posted: DateTime<Utc> = r.posted_at.filter(|p| *p <= now).unwrap_or(now);
         let inserted: bool = sqlx::query_scalar(
             "INSERT INTO jobs (id, company_id, title, category, job_type, work_mode, location, experience_min, \
@@ -275,7 +291,7 @@ async fn store(
         .bind(&id)
         .bind(company_id)
         .bind(&r.title)
-        .bind(n::category(&r.title, r.department.as_deref()))
+        .bind(listing.category)
         .bind(n::job_type(r.job_type.as_deref(), &r.title))
         .bind(n::work_mode(r.work_mode.as_deref(), &r.text))
         .bind(n::location_label(&r.places))

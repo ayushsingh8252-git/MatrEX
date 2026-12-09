@@ -1,6 +1,6 @@
 {
   "about": "Gold set for the match score. jobs.json is a snapshot of the live catalog (2026-12-09); each job's `gold` tag (role family : seniority 0 fresher, 1 junior/mid, 2 senior, 3 lead) was assigned by reading the listing, independently of the score. A job is good (2), ok (1) or bad (0) for a profile: the lowest of its family, seniority and city grades. Replace with real feedback (saved, applied, interviewed) once there is enough of it.",
-  "floor": 0.49,
+  "floor": 0.68,
   "profiles": [
     {
       "name": "Frontend React developer, 3 years, Ahmedabad",

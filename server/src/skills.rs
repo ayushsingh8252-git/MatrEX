@@ -163,7 +163,11 @@ const SKILLS: &[(&str, &[&str])] = &[
     ("Nginx", &["nginx"]),
     ("Git", &["git", "github", "gitlab", "bitbucket"]),
     ("Monitoring", &["prometheus", "grafana", "observability"]),
-    ("Networking", &["networking", "tcp/ip", "network protocols"]),
+    // Not bare "networking": in sales and HR listings it means meeting people.
+    (
+        "Networking",
+        &["computer networking", "network engineering", "tcp/ip", "network protocols", "networking protocols", "lan/wan", "ccna", "routing and switching"],
+    ),
     ("ITSM", &["itsm", "servicenow", "itil"]),
     // testing
     ("Selenium", &["selenium"]),
@@ -305,12 +309,33 @@ fn contains_term(hay: &str, needle: &str) -> bool {
     false
 }
 
+/// Spellings that are also plain English, and the next words that show the
+/// plain meaning ("react to feedback", "spark creativity").
+const PLAIN_ENGLISH: &[(&str, &[&str])] = &[
+    ("react", &["to", "quickly", "promptly", "swiftly", "fast", "calmly", "positively"]),
+    ("spark", &["creativity", "innovation", "ideas", "curiosity", "conversations", "interest", "joy", "change", "growth"]),
+];
+
+/// True when every occurrence of `needle` in `hay` is followed by a word
+/// that shows its plain-English meaning.
+fn only_plain_english(hay: &str, needle: &str) -> bool {
+    let Some((_, next_words)) = PLAIN_ENGLISH.iter().find(|(s, _)| *s == needle) else {
+        return false;
+    };
+    hay.match_indices(needle).all(|(i, _)| {
+        let rest = &hay[i + needle.len()..];
+        let next = rest.split(|c: char| !c.is_alphanumeric()).find(|w| !w.is_empty()).unwrap_or("");
+        let attached = rest.chars().next().is_some_and(is_word);
+        attached || next_words.contains(&next)
+    })
+}
+
 /// Canonical skill names mentioned in `text`, in dictionary order.
 pub fn extract(text: &str) -> Vec<String> {
     let hay = text.to_lowercase();
     entries()
         .iter()
-        .filter(|e| e.spellings.iter().any(|s| contains_term(&hay, s)))
+        .filter(|e| e.spellings.iter().any(|s| contains_term(&hay, s) && !only_plain_english(&hay, s)))
         .map(|e| e.name.to_string())
         .collect()
 }
@@ -371,6 +396,16 @@ mod tests {
         assert!(s.contains(&"Microcontrollers".to_string()));
         assert_eq!(canonical("reactjs"), "React");
         assert_eq!(key("Postgres"), "postgresql");
+    }
+
+    #[test]
+    fn plain_english_is_not_a_skill() {
+        let s = extract("You react to customer feedback, spark creativity and build your networking skills.");
+        assert!(s.is_empty(), "{s:?}");
+        let s = extract("Build UIs in React; tune Spark jobs; CCNA preferred.");
+        assert!(s.contains(&"React".to_string()) && s.contains(&"Spark".to_string()) && s.contains(&"Networking".to_string()), "{s:?}");
+        // One plain use doesn't hide a real one.
+        assert!(extract("We react to change. Stack: react, node.js").contains(&"React".to_string()));
     }
 
     #[test]

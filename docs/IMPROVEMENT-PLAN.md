@@ -41,10 +41,28 @@ replace it.
 - The agent's "skills you have" compares by canonical key, as the score
   does.
 
-### Phase 1: deterministic matching fixes (target 65%+)
-Location fit for on-site jobs, seniority from the title, rare skills weigh
-more, skill terms that match ordinary words need context, and the job
-crawler stops taking skills and experience from company-page boilerplate.
+### Phase 1: deterministic matching fixes ✅ (49.8% → 69.5%)
+- New score: relevance 65 (weighted skills plus the kind of role in the
+  title), experience 20, location 15. Common skills (Git, Agile, Excel…)
+  weigh less, and one listed skill can't give full marks.
+- Role concepts: "Talent Acquisition", "Recruiter" and "Recruitment" are one
+  kind of role; related kinds (frontend and fullstack) get partial credit.
+- Scaled down: on-site job in a city not chosen (×0.55), a title two or more
+  seniority levels away (×0.6), a job outside the candidate's field (×0.6).
+- A title saying intern/fresher outranks a range read off the page.
+- The current city and current role count alongside the preferred ones.
+- Crawler: skills and experience shared by nearly all of a company's
+  listings for different kinds of job are dropped (they came from the
+  company's page, not the role). Listings are updated on the next crawl.
+- Skill terms: bare "networking" no longer counts (it means meeting people
+  in sales listings); "react to…" and "spark creativity" don't count.
+- Floor raised to 68%. Alerts (score ≥ 70) on the gold set: 20 good, 22 ok,
+  1 bad job.
+- `src/lib/matching.ts` (signed-out demo) follows the same score.
+
+What is still weak: the gold set is small (8 profiles), and some profiles are
+limited by the catalog itself (few QA jobs in Vadodara, few fresher Java
+roles), not by the score.
 
 ### Phase 2: form filling (target: all current gaps closed)
 Consent checkboxes, date fields, custom dropdowns, no total experience in

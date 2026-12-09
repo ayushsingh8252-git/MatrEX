@@ -1,6 +1,8 @@
 [
  {
   "id": "live-zignuts-d53ee29ee31f",
+  "company": "zignuts",
+  "category": "Design",
   "title": "UI/UX Designer",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -24,6 +26,8 @@
  },
  {
   "id": "live-zignuts-fa15d4e48b7d",
+  "company": "zignuts",
+  "category": "Product & Analysis",
   "title": "IT Business Analyst",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -42,6 +46,8 @@
  },
  {
   "id": "live-zignuts-1ac59fd11fbf",
+  "company": "zignuts",
+  "category": "Data & AI",
   "title": "AI-Powered Mobile Developers",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -70,6 +76,8 @@
  },
  {
   "id": "live-zignuts-1269a656e747",
+  "company": "zignuts",
+  "category": "Sales & Growth",
   "title": "Business Development Manager",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -86,6 +94,8 @@
  },
  {
   "id": "live-zignuts-eef94e40f8ce",
+  "company": "zignuts",
+  "category": "DevOps & Cloud",
   "title": "Devops Engineer",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -111,6 +121,8 @@
  },
  {
   "id": "live-zignuts-099c9b010559",
+  "company": "zignuts",
+  "category": "Sales & Growth",
   "title": "Business Development Executive",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -126,6 +138,8 @@
  },
  {
   "id": "live-zignuts-515a9fed4461",
+  "company": "zignuts",
+  "category": "DevOps & Cloud",
   "title": "DevOps Lead",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -154,6 +168,8 @@
  },
  {
   "id": "live-zignuts-51926ee7bed2",
+  "company": "zignuts",
+  "category": "Product & Analysis",
   "title": "Quality Analyst Automation",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -181,6 +197,8 @@
  },
  {
   "id": "live-zignuts-b1890c59e87e",
+  "company": "zignuts",
+  "category": "Data & AI",
   "title": "AI-Powered Software Development Engineer",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -209,6 +227,8 @@
  },
  {
   "id": "live-yudiz-5d01bbf9159d",
+  "company": "yudiz",
+  "category": "Sales & Growth",
   "title": "Business Development Lead",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -223,6 +243,8 @@
  },
  {
   "id": "live-yudiz-d01879a3b691",
+  "company": "yudiz",
+  "category": "Sales & Growth",
   "title": "Sales Intern",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -237,6 +259,8 @@
  },
  {
   "id": "live-yudiz-81c3dd95b283",
+  "company": "yudiz",
+  "category": "Sales & Growth",
   "title": "Business Development Executive",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -253,6 +277,8 @@
  },
  {
   "id": "live-wovv-6b60e95e9645",
+  "company": "wovv",
+  "category": "Business & Operations",
   "title": "Projects Co-ordinator – Healthcare Research and Insights",
   "location": "Location not stated",
   "workMode": "Remote",
@@ -269,6 +295,8 @@
  },
  {
   "id": "live-wovv-df594f778dad",
+  "company": "wovv",
+  "category": "Product & Analysis",
   "title": "Senior Business Analyst (Mobile App, Loyalty, Malls, Retail industry)",
   "location": "Vadodara / Chennai / Mumbai",
   "workMode": "Remote",
@@ -285,6 +313,8 @@
  },
  {
   "id": "live-wovv-67e1263899a6",
+  "company": "wovv",
+  "category": "Business & Operations",
   "title": "Research Executive – Quantitative",
   "location": "Location not stated",
   "workMode": "Remote",
@@ -297,6 +327,8 @@
  },
  {
   "id": "live-wovv-7c9f9f58568a",
+  "company": "wovv",
+  "category": "Product & Analysis",
   "title": "Senior Business Analyst (Retail, Mobile App, Loyalty, Shopping Malls industry)",
   "location": "Vadodara",
   "workMode": "Remote",
@@ -313,6 +345,8 @@
  },
  {
   "id": "live-wovv-3961efba6072",
+  "company": "wovv",
+  "category": "Sales & Growth",
   "title": "Sales Intern (India)",
   "location": "Location not stated",
   "workMode": "Remote",
@@ -329,6 +363,8 @@
  },
  {
   "id": "live-wovv-aa91712f1a63",
+  "company": "wovv",
+  "category": "Design",
   "title": "PowerPoint Designer",
   "location": "Vadodara / Chennai / Mumbai",
   "workMode": "Remote",
@@ -347,6 +383,8 @@
  },
  {
   "id": "live-websmith-b816b68d3783",
+  "company": "websmith",
+  "category": "Engineering",
   "title": "Dot Net Developer Job Opening",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -356,6 +394,8 @@
  },
  {
   "id": "live-websmith-85d4df0b416f",
+  "company": "websmith",
+  "category": "Data & AI",
   "title": "AI Engineer – LLM-Powered Document Intelligence System",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -367,6 +407,8 @@
  },
  {
   "id": "live-webosmotic-7c935c2c9112",
+  "company": "webosmotic",
+  "category": "Sales & Growth",
   "title": "Business Development Executive (BDE)",
   "location": "Surat",
   "workMode": "On-site",
@@ -382,6 +424,8 @@
  },
  {
   "id": "live-tatvasoft-df243f4a18e9",
+  "company": "tatvasoft",
+  "category": "Engineering",
   "title": "Java Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -409,6 +453,8 @@
  },
  {
   "id": "live-tatvasoft-679ae186a5bf",
+  "company": "tatvasoft",
+  "category": "Sales & Growth",
   "title": "Business Development Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -421,6 +467,8 @@
  },
  {
   "id": "live-synoverge-8f57f57c067e",
+  "company": "synoverge",
+  "category": "Business & Operations",
   "title": "D365 Functional Consultant (Finance Fresher)",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -436,6 +484,8 @@
  },
  {
   "id": "live-synoverge-6602f9bb7ed2",
+  "company": "synoverge",
+  "category": "Business & Operations",
   "title": "Functional Consultant D365 F&O - Finance",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -452,6 +502,8 @@
  },
  {
   "id": "live-synoverge-c6ef462bc50d",
+  "company": "synoverge",
+  "category": "Sales & Growth",
   "title": "Microsoft Sales Consultant",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -469,6 +521,8 @@
  },
  {
   "id": "live-synoverge-6a1b89d602c3",
+  "company": "synoverge",
+  "category": "Business & Operations",
   "title": "Sr. Functional Consultant D365 F&O- Finance",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -484,6 +538,8 @@
  },
  {
   "id": "live-svaapta-8c755fb09c4a",
+  "company": "svaapta",
+  "category": "Business & Operations",
   "title": "Sr. HR Executive",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -495,6 +551,8 @@
  },
  {
   "id": "live-svaapta-171ba083c0ea",
+  "company": "svaapta",
+  "category": "Business & Operations",
   "title": "Customer Support Executive",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -511,6 +569,8 @@
  },
  {
   "id": "live-svaapta-9f0ea4df1bdf",
+  "company": "svaapta",
+  "category": "Engineering",
   "title": "Sr. Laravel + WordPress Developer",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -532,6 +592,8 @@
  },
  {
   "id": "live-svaapta-89013cf49950",
+  "company": "svaapta",
+  "category": "Engineering",
   "title": "Sr. Technical Lead (Laravel)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -550,6 +612,8 @@
  },
  {
   "id": "live-svaapta-a58837a16534",
+  "company": "svaapta",
+  "category": "Sales & Growth",
   "title": "Digital Marketing Excutive",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -564,6 +628,8 @@
  },
  {
   "id": "live-svaapta-960b508438d6",
+  "company": "svaapta",
+  "category": "DevOps & Cloud",
   "title": "IT Support Engineer- Linux",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -576,6 +642,8 @@
  },
  {
   "id": "live-svaapta-932b2de91ff8",
+  "company": "svaapta",
+  "category": "Sales & Growth",
   "title": "BBA Intern-Marketing",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -588,6 +656,8 @@
  },
  {
   "id": "live-svaapta-de75a9820fe7",
+  "company": "svaapta",
+  "category": "Business & Operations",
   "title": "Job Description – Interns Batch - 2027",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -597,6 +667,8 @@
  },
  {
   "id": "live-sufalam-cf1a172b358e",
+  "company": "sufalam",
+  "category": "Engineering",
   "title": "Senior MERN Stack Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -625,6 +697,8 @@
  },
  {
   "id": "live-sufalam-1b893e99c93c",
+  "company": "sufalam",
+  "category": "Engineering",
   "title": "React Js Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -646,6 +720,8 @@
  },
  {
   "id": "live-sufalam-1b0ffb6f08bc",
+  "company": "sufalam",
+  "category": "Sales & Growth",
   "title": "Odoo Sales Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -661,6 +737,8 @@
  },
  {
   "id": "live-sufalam-fbf0a7b3cd0e",
+  "company": "sufalam",
+  "category": "Business & Operations",
   "title": "Odoo Functional Consultant",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -676,6 +754,8 @@
  },
  {
   "id": "live-sufalam-30073a64d7d7",
+  "company": "sufalam",
+  "category": "Sales & Growth",
   "title": "Business Development Executive - Cold Calling",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -692,6 +772,8 @@
  },
  {
   "id": "live-sufalam-831a84c67517",
+  "company": "sufalam",
+  "category": "Engineering",
   "title": "Senior Python Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -717,6 +799,8 @@
  },
  {
   "id": "live-sufalam-df48d7d27ccd",
+  "company": "sufalam",
+  "category": "Engineering",
   "title": "Node Js Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -734,6 +818,8 @@
  },
  {
   "id": "live-sufalam-3c1bc3cfe3e9",
+  "company": "sufalam",
+  "category": "Business & Operations",
   "title": "Lead Generation Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -745,6 +831,8 @@
  },
  {
   "id": "live-sufalam-0b7f79f04eb5",
+  "company": "sufalam",
+  "category": "Sales & Growth",
   "title": "International Business Development Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -757,6 +845,8 @@
  },
  {
   "id": "live-spaculus-cdc38bb09712",
+  "company": "spaculus",
+  "category": "Sales & Growth",
   "title": "Sr. Business Development Manager (Sr. BDM), Assistant General Manager – Sales (AGM), Minimum 4 years of experience (in International I.T. services sales only)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -772,6 +862,8 @@
  },
  {
   "id": "live-spaculus-b5b5628baa16",
+  "company": "spaculus",
+  "category": "Sales & Growth",
   "title": "Business development executive",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -784,6 +876,8 @@
  },
  {
   "id": "live-seaflux-b97725138a52",
+  "company": "seaflux",
+  "category": "Quality",
   "title": "Quality Assurance",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -799,6 +893,8 @@
  },
  {
   "id": "live-seaflux-0749362b8a89",
+  "company": "seaflux",
+  "category": "Engineering",
   "title": "Software Engineer (MERN Stack)",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -824,6 +920,8 @@
  },
  {
   "id": "live-seaflux-bdaa58320980",
+  "company": "seaflux",
+  "category": "Sales & Growth",
   "title": "Marketing Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -841,6 +939,8 @@
  },
  {
   "id": "live-seaflux-585548ac3ef1",
+  "company": "seaflux",
+  "category": "Sales & Growth",
   "title": "Business Development Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -857,6 +957,8 @@
  },
  {
   "id": "live-rlogical-5c326407070b",
+  "company": "rlogical",
+  "category": "Sales & Growth",
   "title": "Business Development Manager",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -875,6 +977,8 @@
  },
  {
   "id": "live-rlogical-08295c961654",
+  "company": "rlogical",
+  "category": "Sales & Growth",
   "title": "Technical Content writer",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -892,6 +996,8 @@
  },
  {
   "id": "live-rlogical-eee8d36aedd9",
+  "company": "rlogical",
+  "category": "Product & Analysis",
   "title": "Technical Project Manager",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -909,6 +1015,8 @@
  },
  {
   "id": "live-rlogical-6f23368e4519",
+  "company": "rlogical",
+  "category": "Sales & Growth",
   "title": "Business Development Executive – Fresher",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -926,6 +1034,8 @@
  },
  {
   "id": "live-rlogical-74285fc18377",
+  "company": "rlogical",
+  "category": "Sales & Growth",
   "title": "SEO Executive",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -946,6 +1056,8 @@
  },
  {
   "id": "live-pavans-group-3b87b2b5f69c",
+  "company": "pavans-group",
+  "category": "Sales & Growth",
   "title": "SEO Specialist",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -960,6 +1072,8 @@
  },
  {
   "id": "live-pavans-group-d4695264822c",
+  "company": "pavans-group",
+  "category": "Sales & Growth",
   "title": "Digital Marketing Intern",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -972,6 +1086,8 @@
  },
  {
   "id": "live-pavans-group-4c53ea096a08",
+  "company": "pavans-group",
+  "category": "Quality",
   "title": "QA Analyst",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -984,6 +1100,8 @@
  },
  {
   "id": "live-pavans-group-cbdf309b751e",
+  "company": "pavans-group",
+  "category": "Sales & Growth",
   "title": "Business Development Executive",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -996,6 +1114,8 @@
  },
  {
   "id": "live-openxcell-de46fc61e05d",
+  "company": "openxcell",
+  "category": "Business & Operations",
   "title": "Director of Product Management",
   "location": "Location not stated",
   "workMode": "Remote",
@@ -1005,6 +1125,8 @@
  },
  {
   "id": "live-inferenz-b83e4546a263",
+  "company": "inferenz",
+  "category": "Sales & Growth",
   "title": "Business Development Manager",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -1014,6 +1136,8 @@
  },
  {
   "id": "live-inferenz-7db95ca7f433",
+  "company": "inferenz",
+  "category": "Sales & Growth",
   "title": "Marketing Lead",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -1023,6 +1147,8 @@
  },
  {
   "id": "live-inferenz-2dc9a56b9ad0",
+  "company": "inferenz",
+  "category": "Data & AI",
   "title": "Lead Data Engineer (Snowflake / Databricks)",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -1035,6 +1161,8 @@
  },
  {
   "id": "live-inferenz-f1a560aa8ea9",
+  "company": "inferenz",
+  "category": "Data & AI",
   "title": "Senior Data Engineer (Snowflake / Databricks)",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -1047,6 +1175,8 @@
  },
  {
   "id": "live-drc-systems-a01fa854079b",
+  "company": "drc-systems",
+  "category": "Sales & Growth",
   "title": "Business Development Executive",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -1064,6 +1194,8 @@
  },
  {
   "id": "live-drc-systems-ac0a9991131c",
+  "company": "drc-systems",
+  "category": "Sales & Growth",
   "title": "Business Development Executive - US Shift",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -1076,6 +1208,8 @@
  },
  {
   "id": "live-drc-systems-8116f673afe1",
+  "company": "drc-systems",
+  "category": "Sales & Growth",
   "title": "Sr. Executive - Sales",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -1090,6 +1224,8 @@
  },
  {
   "id": "live-drc-systems-b17d7daefeae",
+  "company": "drc-systems",
+  "category": "Product & Analysis",
   "title": "Business Analyst",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -1110,6 +1246,8 @@
  },
  {
   "id": "live-drc-systems-0bc5f345f9e7",
+  "company": "drc-systems",
+  "category": "Sales & Growth",
   "title": "Executive – Sales (SaaS Solutions)",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -1126,6 +1264,8 @@
  },
  {
   "id": "live-drc-systems-7f51286a41bd",
+  "company": "drc-systems",
+  "category": "Product & Analysis",
   "title": "Product Manager – HRMS & HR Technology",
   "location": "Gandhinagar",
   "workMode": "On-site",
@@ -1148,6 +1288,8 @@
  },
  {
   "id": "live-drc-systems-e845ff46c937",
+  "company": "drc-systems",
+  "category": "Engineering",
   "title": "Product Implementation & Support Engineer",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -1160,6 +1302,8 @@
  },
  {
   "id": "live-codezeros-b3f2017c28df",
+  "company": "codezeros",
+  "category": "Sales & Growth",
   "title": "Junior Content Writer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1174,6 +1318,8 @@
  },
  {
   "id": "live-codezeros-9abefacb97c2",
+  "company": "codezeros",
+  "category": "Sales & Growth",
   "title": "Junior Business Development Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1188,6 +1334,8 @@
  },
  {
   "id": "live-codezeros-9c8483466184",
+  "company": "codezeros",
+  "category": "Sales & Growth",
   "title": "Business Development Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1205,6 +1353,8 @@
  },
  {
   "id": "live-codezeros-1a07f38799f0",
+  "company": "codezeros",
+  "category": "Business & Operations",
   "title": "Talent Acquisition Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1222,6 +1372,8 @@
  },
  {
   "id": "live-codezeros-4dcc69a12ca9",
+  "company": "codezeros",
+  "category": "Sales & Growth",
   "title": "Social Media Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1234,6 +1386,8 @@
  },
  {
   "id": "live-codezeros-502b9cb576ae",
+  "company": "codezeros",
+  "category": "Data & AI",
   "title": "Senior Data Scientist",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1262,6 +1416,8 @@
  },
  {
   "id": "live-codezeros-9b6916a06d61",
+  "company": "codezeros",
+  "category": "Product & Analysis",
   "title": "Senior Business Analyst",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1282,6 +1438,8 @@
  },
  {
   "id": "live-codezeros-6537c104997e",
+  "company": "codezeros",
+  "category": "DevOps & Cloud",
   "title": "Senior DevOps Engineer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1310,6 +1468,8 @@
  },
  {
   "id": "live-bytes-technolab-9d5204ad8916",
+  "company": "bytes-technolab",
+  "category": "Sales & Growth",
   "title": "Content Writer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1326,6 +1486,8 @@
  },
  {
   "id": "live-bytes-technolab-05013fba8330",
+  "company": "bytes-technolab",
+  "category": "Data & AI",
   "title": "Senior AI/ML Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1351,6 +1513,8 @@
  },
  {
   "id": "live-bytes-technolab-c5c23e5d7874",
+  "company": "bytes-technolab",
+  "category": "Engineering",
   "title": "HubSpot Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1374,6 +1538,8 @@
  },
  {
   "id": "live-bytes-technolab-d01f9c580902",
+  "company": "bytes-technolab",
+  "category": "Business & Operations",
   "title": "Talent Acquisition Specialist",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1390,6 +1556,8 @@
  },
  {
   "id": "live-bytes-technolab-bf2730d749de",
+  "company": "bytes-technolab",
+  "category": "Sales & Growth",
   "title": "Sales Head | North America",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1408,6 +1576,8 @@
  },
  {
   "id": "live-bytes-technolab-ea8605447154",
+  "company": "bytes-technolab",
+  "category": "Design",
   "title": "Graphic Designer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1426,6 +1596,8 @@
  },
  {
   "id": "live-apexon-cec7b9f2a967",
+  "company": "apexon",
+  "category": "Business & Operations",
   "title": "HR Operations Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1444,6 +1616,8 @@
  },
  {
   "id": "live-apexon-17e1bd25366f",
+  "company": "apexon",
+  "category": "Business & Operations",
   "title": "Sr. Executive- Compliance",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1458,6 +1632,8 @@
  },
  {
   "id": "live-albiorix-575ee52ef54a",
+  "company": "albiorix",
+  "category": "Sales & Growth",
   "title": "Content Writer - Software Development Company | Albiorix Technology",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1476,6 +1652,8 @@
  },
  {
   "id": "live-matrix-comsec-7ebafed9c072",
+  "company": "matrix-comsec",
+  "category": "Engineering",
   "title": "Engineer/Sr. Engineer - Process",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1491,6 +1669,8 @@
  },
  {
   "id": "live-mastercard-fd91d8f20f96",
+  "company": "mastercard",
+  "category": "Engineering",
   "title": "Senior Software Engineer-1",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1513,6 +1693,8 @@
  },
  {
   "id": "live-biztech-2480a27200b0",
+  "company": "biztech",
+  "category": "Sales & Growth",
   "title": "Business Development Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1528,6 +1710,8 @@
  },
  {
   "id": "live-matrix-comsec-90e2c8461e55",
+  "company": "matrix-comsec",
+  "category": "Sales & Growth",
   "title": "Officer/Engineer - Domestic Sales (Vertical Sales)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1539,6 +1723,8 @@
  },
  {
   "id": "live-brilworks-d183c3c3b9ef",
+  "company": "brilworks",
+  "category": "Sales & Growth",
   "title": "Business Development Executive (Field Sales)",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1556,6 +1742,8 @@
  },
  {
   "id": "live-matrix-comsec-fff18e828203",
+  "company": "matrix-comsec",
+  "category": "Business & Operations",
   "title": "Procurement",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1571,6 +1759,8 @@
  },
  {
   "id": "live-civica-e8b7d0cbe7c5",
+  "company": "civica",
+  "category": "Business & Operations",
   "title": "COGS Requisition & Controls Assistant",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1580,6 +1770,8 @@
  },
  {
   "id": "live-matrix-comsec-1039f540943e",
+  "company": "matrix-comsec",
+  "category": "Business & Operations",
   "title": "Team Leader – Quality",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1595,6 +1787,8 @@
  },
  {
   "id": "live-mastercard-4ca4dd63f5e6",
+  "company": "mastercard",
+  "category": "Data & AI",
   "title": "Principal AI Engineer",
   "location": "Vadodara / Gurgaon",
   "workMode": "On-site",
@@ -1611,6 +1805,8 @@
  },
  {
   "id": "live-civica-b55eb01e3a29",
+  "company": "civica",
+  "category": "Business & Operations",
   "title": "Senior Functional Consultant Netsuite",
   "location": "Vadodara",
   "workMode": "Remote",
@@ -1626,6 +1822,8 @@
  },
  {
   "id": "live-civica-b0432e646725",
+  "company": "civica",
+  "category": "Business & Operations",
   "title": "Senior Group Accountant",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1635,6 +1833,8 @@
  },
  {
   "id": "live-civica-fa4db109560b",
+  "company": "civica",
+  "category": "Engineering",
   "title": "Salesforce Lead Engineer",
   "location": "Vadodara",
   "workMode": "Remote",
@@ -1652,6 +1852,8 @@
  },
  {
   "id": "live-civica-9f776256e417",
+  "company": "civica",
+  "category": "Business & Operations",
   "title": "Group Accountant",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1663,6 +1865,8 @@
  },
  {
   "id": "live-civica-6211b5ad28e4",
+  "company": "civica",
+  "category": "Business & Operations",
   "title": "Revenue Lifecycle Finance Assistant",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1672,6 +1876,8 @@
  },
  {
   "id": "live-civica-83712cea0739",
+  "company": "civica",
+  "category": "Business & Operations",
   "title": "Revenue Assurance Manager",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1686,6 +1892,8 @@
  },
  {
   "id": "live-matrix-comsec-6b1122b060ba",
+  "company": "matrix-comsec",
+  "category": "Embedded",
   "title": "Engineer/Senior Software Engineer - Embedded (Platform)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1704,6 +1912,8 @@
  },
  {
   "id": "live-ecosmob-14909c5af9af",
+  "company": "ecosmob",
+  "category": "Engineering",
   "title": "L2 Support Engineer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1721,6 +1931,8 @@
  },
  {
   "id": "live-technource-9ad9fd305e4e",
+  "company": "technource",
+  "category": "Business & Operations",
   "title": "Project Coordinator",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1733,6 +1945,8 @@
  },
  {
   "id": "live-technource-acee5fb72efd",
+  "company": "technource",
+  "category": "Data & AI",
   "title": "AI/ML Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1751,6 +1965,8 @@
  },
  {
   "id": "live-atyantik-31f1b918e045",
+  "company": "atyantik",
+  "category": "Product & Analysis",
   "title": "Senior Technical Project Manager",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1760,6 +1976,8 @@
  },
  {
   "id": "live-ecosmob-0f12102d36ec",
+  "company": "ecosmob",
+  "category": "Engineering",
   "title": "Customer Support Engineer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1775,6 +1993,8 @@
  },
  {
   "id": "live-atyantik-dd6fd33b2d17",
+  "company": "atyantik",
+  "category": "Business & Operations",
   "title": "Talent Acquisition Specialist",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1786,6 +2006,8 @@
  },
  {
   "id": "live-atyantik-7ffccb9d8b49",
+  "company": "atyantik",
+  "category": "Product & Analysis",
   "title": "Senior Business Analyst - L3",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1797,6 +2019,8 @@
  },
  {
   "id": "live-civica-46f56f36bafc",
+  "company": "civica",
+  "category": "Product & Analysis",
   "title": "Finance Systems Analyst",
   "location": "Vadodara",
   "workMode": "Remote",
@@ -1808,6 +2032,8 @@
  },
  {
   "id": "live-matrix-comsec-99938d5a9a55",
+  "company": "matrix-comsec",
+  "category": "Sales & Growth",
   "title": "Country Sales Associate",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1823,6 +2049,8 @@
  },
  {
   "id": "live-matrix-comsec-7427ac6d4760",
+  "company": "matrix-comsec",
+  "category": "Product & Analysis",
   "title": "Product Manager",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1837,6 +2065,8 @@
  },
  {
   "id": "live-aecor-digital-1f1a887ebdbf",
+  "company": "aecor-digital",
+  "category": "DevOps & Cloud",
   "title": "Devops Engineer",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1862,6 +2092,8 @@
  },
  {
   "id": "live-ais-technolabs-7caf663d5622",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Senior Business Development Manger",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1875,6 +2107,8 @@
  },
  {
   "id": "live-ecosmob-5869172d1a85",
+  "company": "ecosmob",
+  "category": "Sales & Growth",
   "title": "Customer Success Manager",
   "location": "Ahmedabad",
   "workMode": "Hybrid",
@@ -1890,6 +2124,8 @@
  },
  {
   "id": "live-ais-technolabs-c5394fa1c310",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Business Development Executive (BDE) – IT Services",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -1903,6 +2139,8 @@
  },
  {
   "id": "live-matrix-comsec-53ad4abfaa92",
+  "company": "matrix-comsec",
+  "category": "Sales & Growth",
   "title": "Officer/Engineer - International Sales",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -1917,6 +2155,8 @@
  },
  {
   "id": "live-matrix-comsec-92de5658a3e0",
+  "company": "matrix-comsec",
+  "category": "Sales & Growth",
   "title": "Sales Officer",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1926,6 +2166,8 @@
  },
  {
   "id": "live-matrix-comsec-736bc1422aca",
+  "company": "matrix-comsec",
+  "category": "Sales & Growth",
   "title": "Social Media Marketing Specialist",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -1941,6 +2183,8 @@
  },
  {
   "id": "live-matrix-comsec-b521934ff518",
+  "company": "matrix-comsec",
+  "category": "Engineering",
   "title": "Vendor Development Engineer (SCM)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1953,6 +2197,8 @@
  },
  {
   "id": "live-matrix-comsec-a11452e3859d",
+  "company": "matrix-comsec",
+  "category": "Quality",
   "title": "Software Verification Engineer - (System Testing Engineer)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1970,6 +2216,8 @@
  },
  {
   "id": "live-matrix-comsec-eb011ac0b853",
+  "company": "matrix-comsec",
+  "category": "Engineering",
   "title": "Draftsman - Mechanical (MCAD)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1982,6 +2230,8 @@
  },
  {
   "id": "live-matrix-comsec-9223f2e335d5",
+  "company": "matrix-comsec",
+  "category": "Sales & Growth",
   "title": "Sales Officer (International)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -1991,6 +2241,8 @@
  },
  {
   "id": "live-matrix-comsec-a9f80b4eaba3",
+  "company": "matrix-comsec",
+  "category": "Embedded",
   "title": "Hardware Design Engineer - PCB/ CAD",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2005,6 +2257,8 @@
  },
  {
   "id": "live-ais-technolabs-07ebd704cc35",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Account Manager – Domestic Sales (India)",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2018,6 +2272,8 @@
  },
  {
   "id": "live-civica-b4c619ecaec3",
+  "company": "civica",
+  "category": "Product & Analysis",
   "title": "Sales Operations Analyst",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2034,6 +2290,8 @@
  },
  {
   "id": "live-ais-technolabs-86257c0119ba",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Account Manager – Global Sales",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2047,6 +2305,8 @@
  },
  {
   "id": "live-civica-dfa87dd557a0",
+  "company": "civica",
+  "category": "Business & Operations",
   "title": "Billing Assurance Assistant",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2059,6 +2319,8 @@
  },
  {
   "id": "live-ais-technolabs-7c6abaae987c",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Account Executive – Global Sales",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2072,6 +2334,8 @@
  },
  {
   "id": "live-aubergine-432a6a453584",
+  "company": "aubergine",
+  "category": "Sales & Growth",
   "title": "Marketing Manager - B2B Demand Generation (SEO, Paid Ads, HubSpot)",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2093,6 +2357,8 @@
  },
  {
   "id": "live-matrix-comsec-8d22daf45d94",
+  "company": "matrix-comsec",
+  "category": "DevOps & Cloud",
   "title": "Cloud Engineer",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2117,6 +2383,8 @@
  },
  {
   "id": "live-matrix-comsec-9d09e7c1a0dd",
+  "company": "matrix-comsec",
+  "category": "DevOps & Cloud",
   "title": "Lead / Principal – Digital Workplace & IT Service Management",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2137,6 +2405,8 @@
  },
  {
   "id": "live-technource-936ff58e8e1f",
+  "company": "technource",
+  "category": "Design",
   "title": "Senior UI/UX & Web Designer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2154,6 +2424,8 @@
  },
  {
   "id": "live-matrix-comsec-4c6c1a2aef0d",
+  "company": "matrix-comsec",
+  "category": "DevOps & Cloud",
   "title": "Principal Cloud Engineer",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2179,6 +2451,8 @@
  },
  {
   "id": "live-prakash-software-6373947f83d0",
+  "company": "prakash-software",
+  "category": "DevOps & Cloud",
   "title": "Azure DevOps / Azure Cloud Engineer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2204,6 +2478,8 @@
  },
  {
   "id": "live-civica-7c5be27b4628",
+  "company": "civica",
+  "category": "DevOps & Cloud",
   "title": "Security Operations Centre Team Leader",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2219,6 +2495,8 @@
  },
  {
   "id": "live-ecosmob-196c0d82f7e2",
+  "company": "ecosmob",
+  "category": "Product & Analysis",
   "title": "Team Lead - Solution Analyst",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2246,6 +2524,8 @@
  },
  {
   "id": "live-technource-9e5803680150",
+  "company": "technource",
+  "category": "Quality",
   "title": "QA Engineer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2258,6 +2538,8 @@
  },
  {
   "id": "live-technource-97d624d6120e",
+  "company": "technource",
+  "category": "Sales & Growth",
   "title": "Fresher/Intern Business Development Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2272,6 +2554,8 @@
  },
  {
   "id": "live-ais-technolabs-454cd7e6b266",
+  "company": "ais-technolabs",
+  "category": "Product & Analysis",
   "title": "Delivery Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2283,6 +2567,8 @@
  },
  {
   "id": "live-aecor-digital-f462008ab205",
+  "company": "aecor-digital",
+  "category": "Engineering",
   "title": "Senior Mobile Developer",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2308,6 +2594,8 @@
  },
  {
   "id": "live-aubergine-9a14c0c4cce9",
+  "company": "aubergine",
+  "category": "Engineering",
   "title": "Sr. Golang Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2336,6 +2624,8 @@
  },
  {
   "id": "live-ais-technolabs-4662f859ca25",
+  "company": "ais-technolabs",
+  "category": "DevOps & Cloud",
   "title": "IT System Administrator",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2347,6 +2637,8 @@
  },
  {
   "id": "live-aubergine-fbb2256d426d",
+  "company": "aubergine",
+  "category": "Quality",
   "title": "QA Engineer I/II",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2373,6 +2665,8 @@
  },
  {
   "id": "live-aubergine-d4023a15aa0d",
+  "company": "aubergine",
+  "category": "Quality",
   "title": "Sr. QA Engineer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2399,6 +2693,8 @@
  },
  {
   "id": "live-allata-e0163f3083dd",
+  "company": "allata",
+  "category": "Quality",
   "title": "Software Test Engineer (Automation + AI)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2427,6 +2723,8 @@
  },
  {
   "id": "live-civica-c1bc1123a9b7",
+  "company": "civica",
+  "category": "Engineering",
   "title": "Modern Workplace Engineer",
   "location": "Vadodara",
   "workMode": "Remote",
@@ -2439,6 +2737,8 @@
  },
  {
   "id": "live-ais-technolabs-42d281a36c92",
+  "company": "ais-technolabs",
+  "category": "Business & Operations",
   "title": "PPC Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2451,6 +2751,8 @@
  },
  {
   "id": "live-ais-technolabs-47c66df497ec",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "U.S. B2B Growth & ABM Specialist",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2463,6 +2765,8 @@
  },
  {
   "id": "live-ais-technolabs-f8014258b0e6",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Sr. SALES DEVELOPMENT REPRESENTATIVE (SDR)",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2474,6 +2778,8 @@
  },
  {
   "id": "live-ais-technolabs-737b773b34e9",
+  "company": "ais-technolabs",
+  "category": "Business & Operations",
   "title": "Business devlopment (Appiontment settler)",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2485,6 +2791,8 @@
  },
  {
   "id": "live-matrix-comsec-5c939bd6665a",
+  "company": "matrix-comsec",
+  "category": "Engineering",
   "title": "Engineer/Senior Engineer - Mechanical Design",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -2497,6 +2805,8 @@
  },
  {
   "id": "live-matrix-comsec-b66dd11d6ab0",
+  "company": "matrix-comsec",
+  "category": "Embedded",
   "title": "Engineer/Sr. Engineer - Hardware Design (Schematic)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2511,6 +2821,8 @@
  },
  {
   "id": "live-matrix-comsec-58a712ba89f2",
+  "company": "matrix-comsec",
+  "category": "Embedded",
   "title": "Tech Lead - Embedded Software (Platform)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2531,6 +2843,8 @@
  },
  {
   "id": "live-matrix-comsec-a82be81b25f4",
+  "company": "matrix-comsec",
+  "category": "Engineering",
   "title": "SME - Mechanical Design",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -2543,6 +2857,8 @@
  },
  {
   "id": "live-matrix-comsec-9579d56bdef5",
+  "company": "matrix-comsec",
+  "category": "Embedded",
   "title": "Tech Lead - Embedded Software (Application)",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2563,6 +2879,8 @@
  },
  {
   "id": "live-aubergine-ab03c96f64f0",
+  "company": "aubergine",
+  "category": "Data & AI",
   "title": "Senior AI Evaluation & Reliability Engineer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2585,6 +2903,8 @@
  },
  {
   "id": "live-ais-technolabs-b26891528afc",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Sales Training Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2599,6 +2919,8 @@
  },
  {
   "id": "live-prakash-software-280f0f6345de",
+  "company": "prakash-software",
+  "category": "Engineering",
   "title": ".Net Full Stack",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2627,6 +2949,8 @@
  },
  {
   "id": "live-matrix-comsec-0a844ee517e8",
+  "company": "matrix-comsec",
+  "category": "Sales & Growth",
   "title": "Product Marketing Manager",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2647,6 +2971,8 @@
  },
  {
   "id": "live-ais-technolabs-a94179db10e9",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Social Media Specialist",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2659,6 +2985,8 @@
  },
  {
   "id": "live-ais-technolabs-7bc5215c1246",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Business Development - Alliance",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2673,6 +3001,8 @@
  },
  {
   "id": "live-ais-technolabs-42eabe01d9af",
+  "company": "ais-technolabs",
+  "category": "Business & Operations",
   "title": "CRM Expert",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2684,6 +3014,8 @@
  },
  {
   "id": "live-ais-technolabs-19f4de9778a9",
+  "company": "ais-technolabs",
+  "category": "Data & AI",
   "title": "Senior DevOps Engineer – AI Infrastructure & Automation",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2704,6 +3036,8 @@
  },
  {
   "id": "live-prakash-software-780cae61d73a",
+  "company": "prakash-software",
+  "category": "Engineering",
   "title": "Power Platform Developer",
   "location": "Ahmedabad / Vadodara / Indore",
   "workMode": "On-site",
@@ -2725,6 +3059,8 @@
  },
  {
   "id": "live-prakash-software-129b26572e75",
+  "company": "prakash-software",
+  "category": "DevOps & Cloud",
   "title": "Microsoft Azure Infra Specialist",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2741,6 +3077,8 @@
  },
  {
   "id": "live-ais-technolabs-6710d4fa6522",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Sales Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2753,6 +3091,8 @@
  },
  {
   "id": "live-ais-technolabs-c39ae155a41a",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Social Media Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2765,6 +3105,8 @@
  },
  {
   "id": "live-ais-technolabs-e362ec402f0f",
+  "company": "ais-technolabs",
+  "category": "Business & Operations",
   "title": "IT System Admin",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2778,6 +3120,8 @@
  },
  {
   "id": "live-ais-technolabs-a6232b87a054",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "BDM-Digital Marketing",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2787,6 +3131,8 @@
  },
  {
   "id": "live-technource-98d194b597de",
+  "company": "technource",
+  "category": "Sales & Growth",
   "title": "Business Development Executive – IT Sales",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2801,6 +3147,8 @@
  },
  {
   "id": "live-ais-technolabs-28973c166def",
+  "company": "ais-technolabs",
+  "category": "Business & Operations",
   "title": "Recruitment Specialist – Leadership Hiring",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2812,6 +3160,8 @@
  },
  {
   "id": "live-ais-technolabs-1efc1f91dbd6",
+  "company": "ais-technolabs",
+  "category": "Design",
   "title": "Business Development Executive (Creative Agency) – Closing Profile",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2826,6 +3176,8 @@
  },
  {
   "id": "live-ais-technolabs-d12a1e6a583f",
+  "company": "ais-technolabs",
+  "category": "Data & AI",
   "title": "AI Expert",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2840,6 +3192,8 @@
  },
  {
   "id": "live-ais-technolabs-e0ced6ee1c85",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Business Development Manager (Closure)",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2854,6 +3208,8 @@
  },
  {
   "id": "live-technource-fd0cf25c8c4b",
+  "company": "technource",
+  "category": "Sales & Growth",
   "title": "Sr BDE/BDE",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2868,6 +3224,8 @@
  },
  {
   "id": "live-prakash-software-bdeda8a0402c",
+  "company": "prakash-software",
+  "category": "Engineering",
   "title": "SharePoint Developer",
   "location": "Ahmedabad / Vadodara / Indore",
   "workMode": "On-site",
@@ -2894,6 +3252,8 @@
  },
  {
   "id": "live-prakash-software-cb03d0dea4a5",
+  "company": "prakash-software",
+  "category": "Sales & Growth",
   "title": "Business Development Executive",
   "location": "Ahmedabad / Vadodara",
   "workMode": "On-site",
@@ -2910,6 +3270,8 @@
  },
  {
   "id": "live-prakash-software-ecf96ba597f9",
+  "company": "prakash-software",
+  "category": "Business & Operations",
   "title": "D365 Business Central Technical Consultant",
   "location": "Ahmedabad / Vadodara / Indore",
   "workMode": "On-site",
@@ -2932,6 +3294,8 @@
  },
  {
   "id": "live-prakash-software-fc01ca1b8886",
+  "company": "prakash-software",
+  "category": "Design",
   "title": "Junior Graphic & Video Editor",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -2945,6 +3309,8 @@
  },
  {
   "id": "live-prakash-software-728aa8b39091",
+  "company": "prakash-software",
+  "category": "Business & Operations",
   "title": "D365 Business Central Functional Consultant",
   "location": "Ahmedabad / Vadodara / Indore",
   "workMode": "On-site",
@@ -2964,6 +3330,8 @@
  },
  {
   "id": "live-ecosmob-e0c4c35a6408",
+  "company": "ecosmob",
+  "category": "Data & AI",
   "title": "Sr. AI/ML Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -2992,6 +3360,8 @@
  },
  {
   "id": "live-ais-technolabs-33129906c0e6",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Business Development Manager (Alliances)",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3007,6 +3377,8 @@
  },
  {
   "id": "live-ais-technolabs-43df4d886454",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "SEO / GEO / AEO Specialist",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3022,6 +3394,8 @@
  },
  {
   "id": "live-ais-technolabs-f7951fb4c158",
+  "company": "ais-technolabs",
+  "category": "Design",
   "title": "Business Development Manager (BDM) Creative agency",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3040,6 +3414,8 @@
  },
  {
   "id": "live-ais-technolabs-403a07064dcc",
+  "company": "ais-technolabs",
+  "category": "Business & Operations",
   "title": "GTM Expert (Market Strategy & Lead Intelligence)",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3054,6 +3430,8 @@
  },
  {
   "id": "live-ecosmob-0d2fa16a989b",
+  "company": "ecosmob",
+  "category": "Business & Operations",
   "title": "HR Trainee",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3063,6 +3441,8 @@
  },
  {
   "id": "live-ais-technolabs-4e06b413bd84",
+  "company": "ais-technolabs",
+  "category": "Product & Analysis",
   "title": "Project Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3072,6 +3452,8 @@
  },
  {
   "id": "live-ais-technolabs-fa7fadf424c5",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Product Sales Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3088,6 +3470,8 @@
  },
  {
   "id": "live-ais-technolabs-71762dac10f3",
+  "company": "ais-technolabs",
+  "category": "Engineering",
   "title": "Node JS Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3111,6 +3495,8 @@
  },
  {
   "id": "live-ais-technolabs-c267a5013ee3",
+  "company": "ais-technolabs",
+  "category": "Business & Operations",
   "title": "Team Lead - Talent Acquisition",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3123,6 +3509,8 @@
  },
  {
   "id": "live-ais-technolabs-4afaf31155ff",
+  "company": "ais-technolabs",
+  "category": "Product & Analysis",
   "title": "Recruitment Delivery Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3136,6 +3524,8 @@
  },
  {
   "id": "live-ais-technolabs-8b7619b261dc",
+  "company": "ais-technolabs",
+  "category": "Business & Operations",
   "title": "Performance Marketer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3147,6 +3537,8 @@
  },
  {
   "id": "live-ais-technolabs-0c3ffa7bc69d",
+  "company": "ais-technolabs",
+  "category": "Business & Operations",
   "title": "Non Tech Recruiter",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3160,6 +3552,8 @@
  },
  {
   "id": "live-ais-technolabs-7bc8d939f921",
+  "company": "ais-technolabs",
+  "category": "Business & Operations",
   "title": "IT Recruiter",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3174,6 +3568,8 @@
  },
  {
   "id": "live-ais-technolabs-960c0cfc1802",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Digital Marketing Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3187,6 +3583,8 @@
  },
  {
   "id": "live-ais-technolabs-752f2eabf8ab",
+  "company": "ais-technolabs",
+  "category": "Sales & Growth",
   "title": "Business Development Manager",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3196,6 +3594,8 @@
  },
  {
   "id": "live-zealous-system-592e510f091f",
+  "company": "zealous-system",
+  "category": "Product & Analysis",
   "title": "Business Analyst",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -3212,6 +3612,8 @@
  },
  {
   "id": "live-apexon-31a22ec55e95",
+  "company": "apexon",
+  "category": "Business & Operations",
   "title": "HR Operations Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3230,6 +3632,8 @@
  },
  {
   "id": "live-apexon-92f99ced32c5",
+  "company": "apexon",
+  "category": "Business & Operations",
   "title": "Sr. Executive- Compliance",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3244,6 +3648,8 @@
  },
  {
   "id": "live-apexon-4f724597ee37",
+  "company": "apexon",
+  "category": "Engineering",
   "title": "Full Stack Developer",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3272,6 +3678,8 @@
  },
  {
   "id": "live-apexon-5a870b068bbb",
+  "company": "apexon",
+  "category": "Business & Operations",
   "title": "Sr. Executive- Compliance",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3286,6 +3694,8 @@
  },
  {
   "id": "live-apexon-5dc541c90a7d",
+  "company": "apexon",
+  "category": "Business & Operations",
   "title": "HR Operations Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3304,6 +3714,8 @@
  },
  {
   "id": "live-apexon-5d668599ae16",
+  "company": "apexon",
+  "category": "Business & Operations",
   "title": "HR Operations Executive",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3322,6 +3734,8 @@
  },
  {
   "id": "live-apexon-6f91878344bb",
+  "company": "apexon",
+  "category": "Business & Operations",
   "title": "Sr. Executive- Compliance",
   "location": "Ahmedabad",
   "workMode": "On-site",
@@ -3336,6 +3750,8 @@
  },
  {
   "id": "live-zealous-system-640208df7ad6",
+  "company": "zealous-system",
+  "category": "Sales & Growth",
   "title": "Business Development Executive",
   "location": "Location not stated",
   "workMode": "On-site",
@@ -3353,6 +3769,8 @@
  },
  {
   "id": "live-matrix-comsec-72b367e343fb",
+  "company": "matrix-comsec",
+  "category": "Business & Operations",
   "title": "Deputy – Demand Forecast",
   "location": "Vadodara",
   "workMode": "On-site",
@@ -3368,6 +3786,8 @@
  },
  {
   "id": "live-civica-9343d2929d2d",
+  "company": "civica",
+  "category": "Product & Analysis",
   "title": "CIC Application Support Analyst",
   "location": "Vadodara",
   "workMode": "On-site",

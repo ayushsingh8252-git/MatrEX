@@ -11,12 +11,13 @@
 use serde::Deserialize;
 
 use super::{score, CandidateFacts, JobFacts};
-use crate::skills;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GoldJob {
     id: String,
+    company: String,
+    category: String,
     title: String,
     location: String,
     work_mode: String,
@@ -79,13 +80,34 @@ fn grade(p: &Profile, j: &GoldJob) -> i32 {
     fam.min(sen).min(city)
 }
 
-fn facts(p: &Profile) -> CandidateFacts {
-    CandidateFacts {
-        skills: p.skills.iter().map(|s| skills::key(s)).collect(),
-        years: p.years,
-        locations: p.locations.iter().map(|l| l.to_lowercase()).collect(),
-        roles: p.roles.iter().map(|r| r.to_lowercase()).collect(),
+/// What the crawler now does before storing: drop skills and experience
+/// that all of a company's pages share (the snapshot was taken before).
+fn strip_shared(jobs: &mut [GoldJob]) {
+    use crate::crawler::normalize::{self, Listing};
+    let mut companies: Vec<String> = jobs.iter().map(|j| j.company.clone()).collect();
+    companies.sort();
+    companies.dedup();
+    for company in companies {
+        let idx: Vec<usize> = (0..jobs.len()).filter(|i| jobs[*i].company == company).collect();
+        let mut listings: Vec<Listing> = idx
+            .iter()
+            .map(|i| Listing {
+                title: jobs[*i].title.clone(),
+                category: Box::leak(jobs[*i].category.clone().into_boxed_str()),
+                skills: jobs[*i].skills.clone(),
+                experience: jobs[*i].experience,
+            })
+            .collect();
+        normalize::strip_shared(&mut listings);
+        for (i, l) in idx.into_iter().zip(listings) {
+            jobs[i].skills = l.skills;
+            jobs[i].experience = l.experience;
+        }
     }
+}
+
+fn facts(p: &Profile) -> CandidateFacts {
+    CandidateFacts::new(&p.skills, p.years, &p.locations, &p.roles)
 }
 
 pub struct Report {
@@ -95,10 +117,13 @@ pub struct Report {
 }
 
 pub fn run(print: bool) -> (Report, f64) {
-    let jobs: Vec<GoldJob> = serde_json::from_str(include_str!("../eval/jobs.json")).expect("eval/jobs.json");
+    let mut jobs: Vec<GoldJob> = serde_json::from_str(include_str!("../eval/jobs.json")).expect("eval/jobs.json");
+    strip_shared(&mut jobs);
     let suite: Suite = serde_json::from_str(include_str!("../eval/profiles.json")).expect("eval/profiles.json");
     let mut total = 0.0;
     let mut bad_total = 0;
+    // Jobs that would raise an alert (score >= 70), by grade: bad, ok, good.
+    let mut alerting = [0usize; 3];
     for p in &suite.profiles {
         let c = facts(p);
         let mut ranked: Vec<(i32, &GoldJob)> = jobs
@@ -117,6 +142,11 @@ pub fn run(print: bool) -> (Report, f64) {
                 (m.score, j)
             })
             .collect();
+        for (s, j) in &ranked {
+            if *s >= 70 {
+                alerting[grade(p, j) as usize] += 1;
+            }
+        }
         ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
         let top: Vec<i32> = ranked.iter().take(10).map(|(_, j)| grade(p, j)).collect();
         let got: i32 = top.iter().sum();
@@ -137,6 +167,10 @@ pub fn run(print: bool) -> (Report, f64) {
     let quality = total / suite.profiles.len() as f64;
     if print {
         println!("overall {:.1}% (floor {:.1}%), {bad_total} bad jobs in all top 10s", quality * 100.0, suite.floor * 100.0);
+        println!(
+            "would alert (score >= 70): {} good, {} ok, {} bad",
+            alerting[2], alerting[1], alerting[0]
+        );
     }
     (Report { quality, bad_in_top10: bad_total }, suite.floor)
 }
