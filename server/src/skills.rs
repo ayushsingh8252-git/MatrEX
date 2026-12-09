@@ -356,6 +356,94 @@ pub fn key(skill: &str) -> String {
     canonical(skill).to_lowercase()
 }
 
+/// Knowing the first skill means knowing the second (canonical keys): MySQL
+/// is SQL, Next.js is React, Spring Boot is Java.
+const IMPLIES: &[(&str, &str)] = &[
+    ("mysql", "sql"),
+    ("postgresql", "sql"),
+    ("sql server", "sql"),
+    ("oracle", "sql"),
+    ("next.js", "react"),
+    ("redux", "react"),
+    ("react native", "react"),
+    ("react", "javascript"),
+    ("vue.js", "javascript"),
+    ("angular", "typescript"),
+    ("typescript", "javascript"),
+    ("node.js", "javascript"),
+    ("express", "node.js"),
+    ("nestjs", "node.js"),
+    ("django", "python"),
+    ("flask", "python"),
+    ("fastapi", "python"),
+    ("pandas", "python"),
+    ("spring boot", "java"),
+    ("laravel", "php"),
+    ("wordpress", "php"),
+    (".net core", ".net"),
+    ("kubernetes", "docker"),
+    ("deep learning", "machine learning"),
+    ("pytorch", "deep learning"),
+    ("tensorflow", "deep learning"),
+    ("scikit-learn", "machine learning"),
+    ("rag", "llms"),
+    ("langchain", "llms"),
+    ("langgraph", "langchain"),
+    ("selenium", "test automation"),
+    ("playwright", "test automation"),
+    ("cypress", "test automation"),
+    ("appium", "test automation"),
+    ("rest assured", "api testing"),
+    ("postman", "api testing"),
+    ("salesforce", "crm"),
+    ("dynamics 365", "crm"),
+    ("tailwind css", "css"),
+    ("embedded linux", "linux"),
+    ("rtos", "embedded systems"),
+];
+
+/// Close alternatives: one counts for half of the other (canonical keys).
+const SIMILAR: &[&[&str]] = &[
+    &["mysql", "postgresql", "sql server", "oracle"],
+    &["react", "angular", "vue.js"],
+    &["aws", "azure", "gcp"],
+    &["selenium", "playwright", "cypress"],
+    &["pytorch", "tensorflow"],
+    &["django", "flask", "fastapi"],
+    &["power bi", "tableau"],
+    &["figma", "adobe xd"],
+    &["photoshop", "illustrator"],
+    &["java", "kotlin"],
+    &["flutter", "react native"],
+    &["terraform", "ansible"],
+    &["spark", "databricks"],
+    &["snowflake", "databricks"],
+    &["mongodb", "firebase"],
+];
+
+/// `keys` plus every skill they imply, repeatedly (Next.js → React → JavaScript).
+pub fn with_implied(keys: &std::collections::HashSet<String>) -> std::collections::HashSet<String> {
+    let mut all = keys.clone();
+    loop {
+        let before = all.len();
+        for (from, to) in IMPLIES {
+            if all.contains(*from) {
+                all.insert(to.to_string());
+            }
+        }
+        if all.len() == before {
+            return all;
+        }
+    }
+}
+
+/// True when `keys` holds a close alternative to `key`.
+pub fn has_similar(keys: &std::collections::HashSet<String>, key: &str) -> bool {
+    SIMILAR
+        .iter()
+        .any(|group| group.contains(&key) && group.iter().any(|k| *k != key && keys.contains(*k)))
+}
+
 /// A list of skills as stored: trimmed, in canonical spelling ("reactjs" →
 /// "React"), without empties or duplicates (compared by `key`), order kept.
 pub fn canonical_list<I, S>(items: I) -> Vec<String>
@@ -406,6 +494,28 @@ mod tests {
         assert!(s.contains(&"React".to_string()) && s.contains(&"Spark".to_string()) && s.contains(&"Networking".to_string()), "{s:?}");
         // One plain use doesn't hide a real one.
         assert!(extract("We react to change. Stack: react, node.js").contains(&"React".to_string()));
+    }
+
+    #[test]
+    fn relations_use_dictionary_keys() {
+        let names: Vec<String> = entries().iter().map(|e| e.name.to_lowercase()).collect();
+        let used = IMPLIES.iter().flat_map(|(a, b)| [*a, *b]).chain(SIMILAR.iter().flat_map(|g| g.iter().copied()));
+        for k in used {
+            assert!(names.iter().any(|n| n == k), "{k} is not a skill in the dictionary");
+        }
+    }
+
+    #[test]
+    fn implied_and_similar() {
+        let mine: std::collections::HashSet<String> = ["next.js", "mysql"].iter().map(|s| s.to_string()).collect();
+        let all = with_implied(&mine);
+        for k in ["react", "javascript", "sql"] {
+            assert!(all.contains(k), "{k}");
+        }
+        assert!(!all.contains("typescript"));
+        assert!(has_similar(&all, "postgresql"));
+        assert!(has_similar(&all, "angular"));
+        assert!(!has_similar(&all, "kafka"));
     }
 
     #[test]

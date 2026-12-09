@@ -22,7 +22,7 @@
 ## What it does
 
 1. **Discover.** A crawler reads openings straight from companies' official career pages every 6 hours. There are no job-board scrapes and no made-up listings.
-2. **Match.** Each job is scored against your profile: relevance 65 (your skills, with common ones weighted less, and the kind of role), experience 20 and location 15. The score drops for on-site jobs in cities you didn't choose and for titles far from your seniority. Uploaded resumes are read to find your skills. Quality is checked against a hand-tagged set of live jobs ([plan](docs/IMPROVEMENT-PLAN.md)).
+2. **Match.** Each job is scored against your profile: relevance 65 (your skills, with common ones weighted less, and the kind of role), experience 20 and location 15. Related skills count (MySQL means SQL; Angular counts half for React). The score drops for on-site jobs in cities you didn't choose, for titles far from your seniority, and for the kinds of role you mark "Not interested"; jobs you save teach it what you like. Uploaded resumes are read to find your skills. Quality is checked against a hand-tagged set of live jobs ([plan](docs/IMPROVEMENT-PLAN.md)).
 3. **Apply.** An agent drafts the email or fills the company's form in a cloud browser, and streams every step to a live screen.
 4. **Approve.** Nothing is submitted until you tap **Submit it**, on the web or in Telegram.
 

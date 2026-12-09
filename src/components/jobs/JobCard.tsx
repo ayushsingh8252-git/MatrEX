@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router";
-import { Bookmark, BookmarkCheck, Bot, Briefcase, Clock, ExternalLink, IndianRupee, MapPin } from "lucide-react";
+import { Bookmark, BookmarkCheck, Bot, Briefcase, Clock, Eye, EyeOff, ExternalLink, IndianRupee, MapPin } from "lucide-react";
 import type { Company, Job, MatchBreakdown } from "@/types";
 import { cn } from "@/lib/cn";
 import { formatExperience, formatSalary, hostname } from "@/lib/format";
@@ -20,10 +20,11 @@ interface Props {
 }
 
 export function JobCard({ job, company, match, variant = "full", className }: Props) {
-  const { savedJobIds, toggleSaved, applicationForJob } = useAppState();
+  const { savedJobIds, toggleSaved, hiddenJobIds, toggleHidden, applicationForJob } = useAppState();
   const agent = useStartAgent();
   const navigate = useNavigate();
   const saved = savedJobIds.includes(job.id);
+  const hidden = hiddenJobIds.includes(job.id);
   const existing = applicationForJob(job.id);
   const isNew = Date.now() - new Date(job.postedAt).getTime() < 2 * 864e5;
   const closed = job.status === "closed";
@@ -110,6 +111,16 @@ export function JobCard({ job, company, match, variant = "full", className }: Pr
           </Button>
         ) : (
         <div className="flex items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={hidden ? "Show this job again" : "Not interested"}
+            title={hidden ? "Show this job again" : "Not interested: hide it and rank similar roles lower"}
+            onClick={() => toggleHidden(job.id)}
+            className={cn("px-2", hidden && "text-ink-900")}
+          >
+            {hidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+          </Button>
           <Button
             variant="ghost"
             size="sm"

@@ -31,16 +31,19 @@ function loadCatalog() {
   return cache;
 }
 
-/** Server scores, cached per profile version so pages share one request. */
-let matchCache: { key: Candidate; promise: Promise<Record<string, MatchBreakdown> | null> } | null = null;
-function loadMatches(candidate: Candidate, signedIn: boolean) {
+/**
+ * Server scores, cached per profile version and per saved / hidden list (the
+ * server learns from those) so pages share one request.
+ */
+let matchCache: { key: Candidate; history: string; promise: Promise<Record<string, MatchBreakdown> | null> } | null = null;
+function loadMatches(candidate: Candidate, history: string, signedIn: boolean) {
   if (!signedIn) return Promise.resolve(null);
-  if (matchCache?.key !== candidate) {
+  if (matchCache?.key !== candidate || matchCache.history !== history) {
     const promise = api.getMatches().catch(() => {
       matchCache = null;
       return null; // fall back to browser scoring
     });
-    matchCache = { key: candidate, promise };
+    matchCache = { key: candidate, history, promise };
   }
   return matchCache.promise;
 }
@@ -61,10 +64,14 @@ export interface Catalog {
 }
 
 export function useCatalog() {
-  const { candidate, authStatus } = useAppState();
+  const { candidate, authStatus, savedJobIds, hiddenJobIds } = useAppState();
   const state = useAsync(loadCatalog, []);
   const signedIn = authStatus === "authenticated";
-  const serverMatches = useAsync(() => loadMatches(candidate, signedIn), [candidate, signedIn]);
+  const history = useMemo(
+    () => [...savedJobIds].sort().join(",") + "|" + [...hiddenJobIds].sort().join(","),
+    [savedJobIds, hiddenJobIds],
+  );
+  const serverMatches = useAsync(() => loadMatches(candidate, history, signedIn), [candidate, history, signedIn]);
 
   const catalog = useMemo<Catalog | undefined>(() => {
     if (!state.data) return undefined;

@@ -203,6 +203,8 @@ export interface MatchBreakdown {
   locationFit: boolean;
   /** `unknown` when the job does not state an experience range. */
   experienceFit: "under" | "within" | "over" | "unknown";
+  /** The candidate marked this job "not interested". */
+  hidden?: boolean;
 }
 
 /* ------------------------------- Discovery ---------------------------------- */

@@ -34,6 +34,9 @@ pub struct MatchBreakdown {
     pub location_fit: bool,
     /// under | within | over | unknown (job does not state experience)
     pub experience_fit: &'static str,
+    /// The candidate marked this job "not interested".
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// The parts of a job the score looks at.
@@ -47,12 +50,19 @@ pub struct JobFacts<'a> {
 
 pub struct CandidateFacts {
     skills: HashSet<String>,
+    /// `skills` plus what they imply (MySQL → SQL).
+    known: HashSet<String>,
     years: f64,
     locations: Vec<String>,
     /// Role concepts from preferred roles and the current role.
     roles: HashSet<String>,
     /// The role phrases themselves, lowercased.
     role_phrases: Vec<String>,
+    /// Kinds of role the candidate saved or applied to.
+    liked: HashSet<String>,
+    /// Kinds of role the candidate marked "not interested" (and never
+    /// stated, saved or applied to).
+    disliked: HashSet<String>,
 }
 
 impl CandidateFacts {
@@ -62,8 +72,10 @@ impl CandidateFacts {
             .map(|r| r.as_ref().trim().to_lowercase())
             .filter(|r| !r.is_empty())
             .collect();
+        let skill_keys: HashSet<String> = skill_list.iter().map(|s| skills::key(s.as_ref())).collect();
         Self {
-            skills: skill_list.iter().map(|s| skills::key(s.as_ref())).collect(),
+            known: skills::with_implied(&skill_keys),
+            skills: skill_keys,
             years,
             locations: locations
                 .iter()
@@ -72,6 +84,8 @@ impl CandidateFacts {
                 .collect(),
             roles: role_phrases.iter().flat_map(|r| concepts(r)).collect(),
             role_phrases,
+            liked: HashSet::new(),
+            disliked: HashSet::new(),
         }
     }
 
@@ -87,8 +101,52 @@ impl CandidateFacts {
     /// from the profile or the resume, so the score counts the same set.
     pub fn with_resume_skills(mut self, resume: &[String]) -> Self {
         self.skills.extend(resume.iter().map(|s| skills::key(s)));
+        self.known = skills::with_implied(&self.skills);
         self
     }
+
+    /// What the candidate did: titles of jobs they saved or applied to (their
+    /// real interests count like a related role) and of jobs they marked
+    /// "not interested" (similar jobs score lower, unless the candidate
+    /// stated, saved or applied to that kind of role).
+    pub fn with_history<S: AsRef<str>>(mut self, liked_titles: &[S], hidden_titles: &[S]) -> Self {
+        self.liked = liked_titles.iter().flat_map(|t| role_kinds(t.as_ref())).collect();
+        self.disliked = hidden_titles
+            .iter()
+            .flat_map(|t| role_kinds(t.as_ref()))
+            .filter(|k| !self.roles.contains(k) && !self.liked.contains(k))
+            .collect();
+        self
+    }
+}
+
+/// Everything the score knows about a candidate: profile, resume skills,
+/// and the jobs they saved, applied to or hid.
+pub async fn load_facts(db: &sqlx::PgPool, p: &ProfileRow) -> sqlx::Result<CandidateFacts> {
+    let resume = resume_skills(db, p.user_id).await?;
+    let liked: Vec<String> = sqlx::query_scalar(
+        "SELECT title FROM jobs WHERE id IN ( \
+           SELECT job_id FROM saved_jobs WHERE user_id = $1 UNION SELECT job_id FROM applications WHERE user_id = $1)",
+    )
+    .bind(p.user_id)
+    .fetch_all(db)
+    .await?;
+    let hidden: Vec<String> =
+        sqlx::query_scalar("SELECT j.title FROM jobs j JOIN hidden_jobs h ON h.job_id = j.id WHERE h.user_id = $1")
+            .bind(p.user_id)
+            .fetch_all(db)
+            .await?;
+    Ok(CandidateFacts::from_profile(p).with_resume_skills(&resume).with_history(&liked, &hidden))
+}
+
+/// Jobs the candidate marked "not interested".
+pub async fn hidden_ids(db: &sqlx::PgPool, user_id: uuid::Uuid) -> sqlx::Result<HashSet<String>> {
+    Ok(sqlx::query_scalar::<_, String>("SELECT job_id FROM hidden_jobs WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_all(db)
+        .await?
+        .into_iter()
+        .collect())
 }
 
 /// Skills read from the candidate's resume (empty without one).
@@ -177,6 +235,12 @@ const RELATED_ROLES: &[(&str, &str)] = &[
     ("embedded", "hardware"),
 ];
 
+/// The known kinds of role a title names (concepts from `ROLE_CONCEPTS`
+/// only, not leftover words), for learning from what the candidate does.
+fn role_kinds(text: &str) -> HashSet<String> {
+    concepts(text).into_iter().filter(|c| ROLE_CONCEPTS.iter().any(|(k, _)| k == c)).collect()
+}
+
 fn related(a: &HashSet<String>, b: &HashSet<String>) -> bool {
     RELATED_ROLES.iter().any(|(x, y)| {
         (a.contains(*x) && b.contains(*y)) || (a.contains(*y) && b.contains(*x))
@@ -253,30 +317,46 @@ fn years_level(years: f64) -> i32 {
 
 pub fn score(c: &CandidateFacts, job: &JobFacts) -> MatchBreakdown {
     // Skills: weighted share of what the job asks for.
+    // A skill implied by one the candidate has counts (MySQL for SQL); a close
+    // alternative counts for half (Angular for React) and stays "missing".
     let (matched, missing): (Vec<String>, Vec<String>) = job
         .skills
         .iter()
         .cloned()
-        .partition(|s| c.skills.contains(&skills::key(s)));
+        .partition(|s| c.known.contains(&skills::key(s)));
     let total_w: f64 = job.skills.iter().map(|s| weight(&skills::key(s))).sum();
     let matched_w: f64 = matched.iter().map(|s| weight(&skills::key(s))).sum();
-    let skill_fit = (!job.skills.is_empty()).then(|| matched_w / (total_w + SKILL_SMOOTHING));
+    let similar_w: f64 = missing
+        .iter()
+        .map(|s| skills::key(s))
+        .filter(|k| skills::has_similar(&c.known, k))
+        .map(|k| 0.5 * weight(&k))
+        .sum();
+    let skill_fit = (!job.skills.is_empty()).then(|| (matched_w + similar_w) / (total_w + SKILL_SMOOTHING));
 
     // Role: is the title the candidate's kind of role?
     let title = job.title.to_lowercase();
-    let role_fit = if c.roles.is_empty() {
+    let job_roles = concepts(job.title);
+    let role_fit = if c.roles.is_empty() && c.liked.is_empty() {
         None
     } else if c.role_phrases.iter().any(|r| title.contains(r.as_str())) {
         Some(1.0)
     } else {
-        let job_roles = concepts(job.title);
-        Some(if job_roles.intersection(&c.roles).next().is_some() {
+        Some(if !job_roles.is_disjoint(&c.roles) {
             0.85
+        } else if !job_roles.is_disjoint(&c.liked) {
+            0.6
         } else if related(&job_roles, &c.roles) {
             0.45
         } else {
             0.0
         })
+    };
+    // A kind of role the candidate marked "not interested", and never chose.
+    let dislike_factor = if !job_roles.is_disjoint(&c.disliked) && job_roles.is_disjoint(&c.roles) && job_roles.is_disjoint(&c.liked) {
+        0.7
+    } else {
+        1.0
     };
     let relevance = match (skill_fit, role_fit) {
         (Some(s), Some(r)) => 0.6 * s + 0.4 * r,
@@ -321,13 +401,14 @@ pub fn score(c: &CandidateFacts, job: &JobFacts) -> MatchBreakdown {
     };
 
     let seniority_factor = if level_gap.abs() >= 2 { 0.6 } else { 1.0 };
-    let raw = (65.0 * relevance + 20.0 * exp_pts + 15.0 * loc_pts) * loc_factor * seniority_factor * field_factor;
+    let raw = (65.0 * relevance + 20.0 * exp_pts + 15.0 * loc_pts) * loc_factor * seniority_factor * field_factor * dislike_factor;
     MatchBreakdown {
         score: raw.round().clamp(0.0, 98.0) as i32,
         matched_skills: matched,
         missing_skills: missing,
         location_fit,
         experience_fit,
+        hidden: false,
     }
 }
 
@@ -392,6 +473,34 @@ mod tests {
         assert!(m.score >= 60, "{}", m.score);
         assert!(concepts("Talent Acquisition Specialist").contains("recruiting"));
         assert!(!concepts("Lead Generation Executive").contains("recruiting"));
+    }
+
+    #[test]
+    fn implied_skills_match_and_similar_ones_half() {
+        let c = CandidateFacts::new(&["MySQL", "Angular"], 3.0, &["Vadodara"], &["Frontend Developer"]);
+        let skills = vec!["SQL".to_string(), "React".to_string(), "Kafka".to_string()];
+        let m = score(&c, &job("Frontend Developer", "Vadodara", &skills, None));
+        assert_eq!(m.matched_skills, vec!["SQL"]);
+        assert_eq!(m.missing_skills, vec!["React", "Kafka"]);
+        let without = CandidateFacts::new(&["MySQL"], 3.0, &["Vadodara"], &["Frontend Developer"]);
+        assert!(m.score > score(&without, &job("Frontend Developer", "Vadodara", &skills, None)).score);
+    }
+
+    #[test]
+    fn history_teaches_interests() {
+        let base = || CandidateFacts::new(&["Excel"], 2.0, &["Ahmedabad"], &["Business Analyst"]);
+        let qa = job("QA Engineer", "Ahmedabad", &[], None);
+        let plain = score(&base(), &qa).score;
+        let liked = score(&base().with_history(&["Software Test Engineer"], &[]), &qa).score;
+        assert!(liked > plain, "{liked} vs {plain}");
+        let sales = job("Business Development Executive", "Ahmedabad", &[], None);
+        let before = score(&base(), &sales).score;
+        let after = score(&base().with_history(&[] as &[&str], &["Sales Executive"]), &sales).score;
+        assert!(after < before, "{after} vs {before}");
+        // Hiding one analyst job doesn't lower the analyst roles the candidate asked for.
+        let ba = job("Senior Business Analyst", "Ahmedabad", &[], None);
+        let hid = base().with_history(&[] as &[&str], &["Business Analyst - Retail"]);
+        assert_eq!(score(&hid, &ba).score, score(&base(), &ba).score);
     }
 
     #[test]

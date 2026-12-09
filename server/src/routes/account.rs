@@ -311,6 +311,57 @@ pub async fn unsave_job(
     Ok(Json(saved_ids(&state, user.id).await?))
 }
 
+/* ------------------------------------------------------------ hidden jobs */
+
+/// Jobs marked "not interested", oldest first.
+async fn hidden_ids(state: &AppState, user_id: Uuid) -> ApiResult<Vec<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT job_id FROM hidden_jobs WHERE user_id = $1 ORDER BY hidden_at")
+            .bind(user_id)
+            .fetch_all(&state.db)
+            .await?,
+    )
+}
+
+pub async fn list_hidden(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<Vec<String>>> {
+    Ok(Json(hidden_ids(&state, user.id).await?))
+}
+
+/// "Not interested": hides the job, and similar kinds of role the candidate
+/// never asked for score lower (see `matching::CandidateFacts::with_history`).
+pub async fn hide_job(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(job_id): Path<String>,
+) -> ApiResult<Json<Vec<String>>> {
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1)")
+        .bind(&job_id)
+        .fetch_one(&state.db)
+        .await?;
+    if !exists {
+        return Err(AppError::NotFound("Job not found".into()));
+    }
+    sqlx::query("INSERT INTO hidden_jobs (user_id, job_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+        .bind(user.id)
+        .bind(&job_id)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(hidden_ids(&state, user.id).await?))
+}
+
+pub async fn unhide_job(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(job_id): Path<String>,
+) -> ApiResult<Json<Vec<String>>> {
+    sqlx::query("DELETE FROM hidden_jobs WHERE user_id = $1 AND job_id = $2")
+        .bind(user.id)
+        .bind(&job_id)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(hidden_ids(&state, user.id).await?))
+}
+
 /* --------------------------------------------------------------- activity */
 
 /// (event id, status, at, job id, job title, company id, company name)
@@ -441,6 +492,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "answers": super::answers::load(&state, user.id).await?,
         "agentRuns": super::agent::load_all(&state, user.id).await?,
         "savedJobIds": saved_ids(&state, user.id).await?,
+        "hiddenJobIds": hidden_ids(&state, user.id).await?,
         "notifications": super::discovery::load_notifications(&state, user.id, 1000).await?,
         "telegram": super::telegram::load_status(&state, user.id).await?,
         "browserExtension": super::extension::load_status(&state, user.id).await?,

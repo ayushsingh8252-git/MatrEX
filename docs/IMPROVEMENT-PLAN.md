@@ -85,9 +85,31 @@ roles), not by the score.
   working custom dropdown and safety cases), and `scripts/browser-e2e.mjs`
   gains an iframe-embedded form with a required consent box.
 
-### Phase 3: semantic matching and feedback
-Related roles and skills count (a "MERN" job for a React developer), plus
-candidate feedback (not interested) that lowers similar jobs.
+### Phase 3: related skills and candidate feedback ✅ (69.5% → 70.5%; 85.5% after feedback)
+- Implied skills count: MySQL means SQL, Next.js means React, Django means
+  Python, Selenium means test automation (41 pairs in `skills.rs`).
+- Close alternatives count for half and stay listed as missing: Angular for
+  React, PostgreSQL for MySQL, AWS for Azure (15 groups).
+- **Not interested**: a button on each job card hides the job
+  (`PUT/DELETE /api/me/hidden/{jobId}`, table `hidden_jobs`). Hidden jobs leave
+  the job list ("Show N hidden" brings them back), the assistant's picks and
+  alerts, and are included in the data export.
+- The score learns from what the candidate does. Kinds of role in saved or
+  applied jobs count as role fit (0.6); kinds found only in hidden jobs are
+  scaled down (×0.7). A candidate with no stated role now gets role fit from
+  saved jobs alone.
+- Scores refresh after each save or hide; the signed-out demo score uses the
+  same skill relations.
+- Gold set, with feedback simulated (each candidate hides up to three bad
+  jobs from their top 10 and saves the best good one): 76.9% from hiding
+  alone, **85.5%** when the score also learns from it. The test fails if
+  learning ever does worse than hiding alone. Alerts: 20 good, 23 ok, 1 bad.
+
+Honest limits: the simulation is optimistic (real candidates hide fewer jobs,
+and not always the bad ones). Learning is by kind of role, not by employer or
+salary. There are no embeddings yet; with 210 jobs the role and skill
+dictionaries do better and stay explainable. Embeddings become worth it when
+the catalog grows past what dictionaries can cover.
 
 ### Phase 4: lasting
 Nightly fill-only canary per ATS, with an alert when a form changes; more

@@ -39,6 +39,40 @@ function weight(key: string): number {
 }
 const SKILL_SMOOTHING = 1;
 
+/** "Knowing A means knowing B" (MySQL → SQL); mirrors `IMPLIES` in skills.rs. */
+const IMPLIES: Array<[string, string]> = [
+  ["mysql", "sql"], ["postgresql", "sql"], ["sql server", "sql"], ["oracle", "sql"], ["next.js", "react"],
+  ["redux", "react"], ["react native", "react"], ["react", "javascript"], ["vue.js", "javascript"],
+  ["angular", "typescript"], ["typescript", "javascript"], ["node.js", "javascript"], ["express", "node.js"],
+  ["nestjs", "node.js"], ["django", "python"], ["flask", "python"], ["fastapi", "python"], ["pandas", "python"],
+  ["spring boot", "java"], ["laravel", "php"], ["wordpress", "php"], [".net core", ".net"],
+  ["kubernetes", "docker"], ["deep learning", "machine learning"], ["pytorch", "deep learning"],
+  ["tensorflow", "deep learning"], ["scikit-learn", "machine learning"], ["rag", "llms"], ["langchain", "llms"],
+  ["langgraph", "langchain"], ["selenium", "test automation"], ["playwright", "test automation"],
+  ["cypress", "test automation"], ["appium", "test automation"], ["rest assured", "api testing"],
+  ["postman", "api testing"], ["salesforce", "crm"], ["dynamics 365", "crm"], ["tailwind css", "css"],
+  ["embedded linux", "linux"], ["rtos", "embedded systems"],
+];
+/** Close alternatives (Angular for React) count for half; mirrors `SIMILAR`. */
+const SIMILAR: string[][] = [
+  ["mysql", "postgresql", "sql server", "oracle"], ["react", "angular", "vue.js"], ["aws", "azure", "gcp"],
+  ["selenium", "playwright", "cypress"], ["pytorch", "tensorflow"], ["django", "flask", "fastapi"],
+  ["power bi", "tableau"], ["figma", "adobe xd"], ["photoshop", "illustrator"], ["java", "kotlin"],
+  ["flutter", "react native"], ["terraform", "ansible"], ["spark", "databricks"], ["snowflake", "databricks"],
+  ["mongodb", "firebase"],
+];
+
+function withImplied(keys: Set<string>): Set<string> {
+  const all = new Set(keys);
+  for (let before = -1; before !== all.size; ) {
+    before = all.size;
+    for (const [from, to] of IMPLIES) if (all.has(from)) all.add(to);
+  }
+  return all;
+}
+const hasSimilar = (keys: Set<string>, key: string) =>
+  SIMILAR.some((g) => g.includes(key) && g.some((k) => k !== key && keys.has(k)));
+
 const ROLE_CONCEPTS: Array<[string, string[]]> = [
   ["frontend", ["frontend", "front end", "front-end", "react", "reactjs", "angular", "vue", "ui developer"]],
   ["backend", ["backend", "back end", "back-end"]],
@@ -131,12 +165,14 @@ export function titleLevel(title: string): number | null {
 const yearsLevel = (y: number) => (y < 1 ? 0 : y < 4 ? 1 : y < 8 ? 2 : 3);
 
 export function matchJob(candidate: Candidate, job: Job): MatchBreakdown {
-  const mine = new Set([...candidate.skills, ...(candidate.resume?.extractedSkills ?? [])].map(norm));
+  // a skill implied by one the candidate has counts; a close alternative counts half
+  const mine = withImplied(new Set([...candidate.skills, ...(candidate.resume?.extractedSkills ?? [])].map(norm)));
   const matchedSkills = job.skills.filter((s) => mine.has(norm(s)));
   const missingSkills = job.skills.filter((s) => !mine.has(norm(s)));
   const totalW = job.skills.reduce((a, s) => a + weight(norm(s)), 0);
   const matchedW = matchedSkills.reduce((a, s) => a + weight(norm(s)), 0);
-  const skillFit = job.skills.length ? matchedW / (totalW + SKILL_SMOOTHING) : null;
+  const similarW = missingSkills.reduce((a, s) => a + (hasSimilar(mine, norm(s)) ? 0.5 * weight(norm(s)) : 0), 0);
+  const skillFit = job.skills.length ? (matchedW + similarW) / (totalW + SKILL_SMOOTHING) : null;
 
   const phrases = [...candidate.preferredRoles, candidate.currentRole].map((r) => r.trim().toLowerCase()).filter(Boolean);
   const roles = new Set(phrases.flatMap((r) => [...concepts(r)]));

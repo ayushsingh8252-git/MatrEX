@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Info, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { useCatalog } from "@/hooks/useCatalog";
+import { useAppState } from "@/store/AppState";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { PageHeader } from "@/components/layout/AppLayout";
 import { JobCard, JobCardSkeleton } from "@/components/jobs/JobCard";
@@ -22,6 +23,7 @@ import {
   type SortKey,
 } from "@/lib/jobFilters";
 import { pluralize } from "@/lib/format";
+import { cn } from "@/lib/cn";
 
 export default function Jobs() {
   useDocumentTitle("Discover jobs");
@@ -36,6 +38,9 @@ export default function Jobs() {
   const [drawer, setDrawer] = useState(false);
   // live listings first; the labelled demo listings only on request
   const [includeDemo, setIncludeDemo] = useState(false);
+  // jobs marked "not interested" stay out of the list unless asked for
+  const { hiddenJobIds } = useAppState();
+  const [showHidden, setShowHidden] = useState(false);
 
   // keep URL in sync with search / company / sort so results are shareable
   useEffect(() => {
@@ -58,11 +63,14 @@ export default function Jobs() {
 
   const derived = useMemo(() => {
     if (!catalog) return null;
-    const pool = includeDemo ? catalog.allOpenJobs : catalog.jobs;
+    const all = includeDemo ? catalog.allOpenJobs : catalog.jobs;
+    const hidden = new Set(hiddenJobIds);
+    const pool = showHidden ? all : all.filter((j) => !hidden.has(j.id));
+    const hiddenCount = all.length - all.filter((j) => !hidden.has(j.id)).length;
     const results = sortJobs(applyFilters(pool, filters, catalog.companyMap), sort, catalog.matches);
     const locations = [...new Set(pool.map(jobLocationKey))].filter((l) => l !== "Remote").sort();
-    return { results, skills: topSkills(pool, 30), locations };
-  }, [catalog, filters, sort, includeDemo]);
+    return { results, skills: topSkills(pool, 30), locations, hiddenCount };
+  }, [catalog, filters, sort, includeDemo, hiddenJobIds, showHidden]);
   const demoCount = catalog ? catalog.allOpenJobs.length - catalog.jobs.length : 0;
 
   const active = countActive(filters);
@@ -151,8 +159,24 @@ export default function Jobs() {
                 <X className="size-3 text-ink-400" />
               </button>
             ))}
-            {catalog?.hasLive && demoCount > 0 && (
+            {derived && derived.hiddenCount > 0 && (
               <label className="ml-auto inline-flex cursor-pointer items-center gap-2 text-[12.5px] text-ink-600">
+                <input
+                  type="checkbox"
+                  className="size-3.5 accent-ink-900"
+                  checked={showHidden}
+                  onChange={(e) => setShowHidden(e.target.checked)}
+                />
+                Show {derived.hiddenCount} hidden
+              </label>
+            )}
+            {catalog?.hasLive && demoCount > 0 && (
+              <label
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-2 text-[12.5px] text-ink-600",
+                  !(derived && derived.hiddenCount > 0) && "ml-auto",
+                )}
+              >
                 <input
                   type="checkbox"
                   className="size-3.5 accent-ink-900"

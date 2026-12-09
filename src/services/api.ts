@@ -315,6 +315,10 @@ export const api = {
   listSaved: () => http<string[]>("GET", "/me/saved"),
   saveJob: (jobId: string) => http<string[]>("PUT", `/me/saved/${encodeURIComponent(jobId)}`),
   unsaveJob: (jobId: string) => http<string[]>("DELETE", `/me/saved/${encodeURIComponent(jobId)}`),
+  /** Jobs marked "not interested" (hidden; similar roles score lower). */
+  listHidden: () => http<string[]>("GET", "/me/hidden"),
+  hideJob: (jobId: string) => http<string[]>("PUT", `/me/hidden/${encodeURIComponent(jobId)}`),
+  unhideJob: (jobId: string) => http<string[]>("DELETE", `/me/hidden/${encodeURIComponent(jobId)}`),
 
   getSettings: () => http<Settings>("GET", "/me/settings"),
   getAudit: () => http<AuditEntry[]>("GET", "/me/audit"),

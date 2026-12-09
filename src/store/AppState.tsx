@@ -54,6 +54,9 @@ interface AppState {
 
   savedJobIds: string[];
   toggleSaved: (jobId: string) => void;
+  /** Jobs marked "not interested": hidden from lists, similar roles score lower. */
+  hiddenJobIds: string[];
+  toggleHidden: (jobId: string) => void;
 
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -95,6 +98,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Candidate>(EMPTY_CANDIDATE);
   const [applications, setApplications] = useState<Application[]>([]);
   const [savedJobIds, setSaved] = useState<string[]>([]);
+  const [hiddenJobIds, setHidden] = useState<string[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
@@ -112,17 +116,25 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setProfile(EMPTY_CANDIDATE);
     setApplications([]);
     setSaved([]);
+    setHidden([]);
     setSettings(DEFAULT_SETTINGS);
     setAuthStatus("anonymous");
   }, []);
 
   /** Loads everything that belongs to the signed-in user. */
   const hydrate = useCallback(async (u: SessionUser) => {
-    const [p, apps, saved, s] = await Promise.all([api.getProfile(), api.listApplications(), api.listSaved(), api.getSettings()]);
+    const [p, apps, saved, hidden, s] = await Promise.all([
+      api.getProfile(),
+      api.listApplications(),
+      api.listSaved(),
+      api.listHidden().catch(() => [] as string[]),
+      api.getSettings(),
+    ]);
     setUser(u);
     setProfile(p);
     setApplications(apps);
     setSaved(saved);
+    setHidden(hidden);
     setSettings(s);
     setAuthStatus("authenticated");
   }, []);
@@ -313,6 +325,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [savedJobIds, fail],
   );
 
+  const toggleHidden = useCallback(
+    (jobId: string) => {
+      const wasHidden = hiddenJobIds.includes(jobId);
+      setHidden((ids) => (wasHidden ? ids.filter((x) => x !== jobId) : [...ids, jobId]));
+      (wasHidden ? api.unhideJob(jobId) : api.hideJob(jobId)).then(setHidden).catch((e) => {
+        setHidden((ids) => (wasHidden ? [...ids, jobId] : ids.filter((x) => x !== jobId)));
+        fail(wasHidden ? "Could not show the job again" : "Could not hide the job", e);
+      });
+    },
+    [hiddenJobIds, fail],
+  );
+
   /* ------------------------------------------------------------ settings */
 
   const settingsTimer = useRef<number | undefined>(undefined);
@@ -349,14 +373,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       authStatus, apiAvailable, user, signup, login, logout, deleteAccount,
       candidate, saveProfile, uploadResume, removeResume,
       applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob, refreshAccount,
-      savedJobIds, toggleSaved,
+      savedJobIds, toggleSaved, hiddenJobIds, toggleHidden,
       settings, updateSettings, saveSettings,
       toasts, notify, dismissToast,
     }),
     [
       authStatus, apiAvailable, user, signup, login, logout, deleteAccount, candidate, saveProfile, uploadResume, removeResume,
       applications, prepareApplication, setApplicationStatus, removeApplication, applicationForJob, refreshAccount, savedJobIds,
-      toggleSaved, settings, updateSettings, saveSettings, toasts, notify, dismissToast,
+      toggleSaved, hiddenJobIds, toggleHidden, settings, updateSettings, saveSettings, toasts, notify, dismissToast,
     ],
   );
 

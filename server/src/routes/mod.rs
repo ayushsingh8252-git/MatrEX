@@ -65,6 +65,11 @@ pub fn router(state: AppState) -> Router {
             "/me/saved/{job_id}",
             put(account::save_job).delete(account::unsave_job),
         )
+        .route("/me/hidden", get(account::list_hidden))
+        .route(
+            "/me/hidden/{job_id}",
+            put(account::hide_job).delete(account::unhide_job),
+        )
         .route("/me/activity", get(account::activity))
         .route("/me/assistant", get(assistant::status).post(assistant::chat))
         .route("/me/matches", get(discovery::matches))

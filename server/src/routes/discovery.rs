@@ -15,7 +15,7 @@ use crate::{
     auth::AuthUser,
     crawler::{self, CrawlSummary},
     error::{ApiResult, AppError},
-    matching::{self, CandidateFacts, JobFacts, MatchBreakdown},
+    matching::{self, JobFacts, MatchBreakdown},
     models::ProfileRow,
     AppState,
 };
@@ -100,8 +100,8 @@ pub async fn score_open_jobs(
     .bind(user_id)
     .fetch_one(db)
     .await?;
-    let facts = CandidateFacts::from_profile(&profile)
-        .with_resume_skills(&matching::resume_skills(db, user_id).await?);
+    let facts = matching::load_facts(db, &profile).await?;
+    let hidden = matching::hidden_ids(db, user_id).await?;
     let jobs: Vec<MatchJobRow> = sqlx::query_as(
         "SELECT id, title, location, work_mode, skills, experience_min, experience_max, experience_stated          FROM jobs WHERE status = 'open'",
     )
@@ -111,7 +111,7 @@ pub async fn score_open_jobs(
         .into_iter()
         .map(
             |(id, title, location, work_mode, skills, emin, emax, stated)| {
-                let m = matching::score(
+                let mut m = matching::score(
                     &facts,
                     &JobFacts {
                         title: &title,
@@ -121,6 +121,7 @@ pub async fn score_open_jobs(
                         experience: stated.then_some((emin, emax)),
                     },
                 );
+                m.hidden = hidden.contains(&id);
                 (id, m)
             },
         )
