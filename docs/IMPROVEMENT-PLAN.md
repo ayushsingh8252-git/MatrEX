@@ -64,10 +64,26 @@ What is still weak: the gold set is small (8 profiles), and some profiles are
 limited by the catalog itself (few QA jobs in Vadodara, few fresher Java
 roles), not by the score.
 
-### Phase 2: form filling (target: all current gaps closed)
-Consent checkboxes, date fields, custom dropdowns, no total experience in
-per-skill questions, form iframes, and AI label matching in the cloud
-browser.
+### Phase 2: form filling ✅ (5 known gaps → 0)
+- Consent checkboxes: a required privacy, terms or data-processing box is
+  ticked, shown as "Ticked …" and named in the approval message. A box that
+  states a fact ("I am authorised to work in India") or signs the candidate
+  up (job alerts, newsletters, talent pools) is never ticked; a required one
+  is reported for the candidate.
+- Total experience is no longer written into a per-skill question ("Years of
+  experience with React?"); that question is reported instead.
+- Date fields are never guessed; a required one is reported.
+- Custom dropdowns (`role="combobox"`): opened, the matching option picked,
+  and checked to have taken; otherwise reported.
+- The cloud browser finds forms embedded in an iframe and fills, checks for
+  captchas, submits and reads the confirmation inside that frame.
+- The cloud browser asks the AI about labels no rule knows, as the extension
+  does (`POST /api/worker/runs/{id}/labels`, only with consent). The fill
+  task's answer is kept on the run, so the submit task fills exactly the form
+  the candidate approved. Shared with the extension (`label_map`).
+- Checks: `node scripts/fill-fixtures.mjs` (24 checks, 5 fixtures, including a
+  working custom dropdown and safety cases), and `scripts/browser-e2e.mjs`
+  gains an iframe-embedded form with a required consent box.
 
 ### Phase 3: semantic matching and feedback
 Related roles and skills count (a "MERN" job for a React developer), plus

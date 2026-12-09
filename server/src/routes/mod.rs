@@ -123,6 +123,7 @@ pub fn router(state: AppState) -> Router {
             post(worker::step).layer(DefaultBodyLimit::max(5 * 1024 * 1024)),
         )
         .route("/worker/runs/{id}/look", post(worker::look))
+        .route("/worker/runs/{id}/labels", post(worker::labels))
         .route(
             "/worker/runs/{id}/live",
             post(worker::live).layer(DefaultBodyLimit::max(5 * 1024 * 1024)),

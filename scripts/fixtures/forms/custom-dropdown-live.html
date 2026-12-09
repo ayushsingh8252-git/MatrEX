@@ -1,0 +1,14 @@
+<!-- Pattern: a working custom select: clicking opens the list, an option sets the value. Synthetic. -->
+<form>
+  <label id="np-label">Notice period *</label>
+  <div role="combobox" id="np" aria-labelledby="np-label" aria-controls="np-list" aria-required="true" tabindex="0">Select…</div>
+  <ul role="listbox" id="np-list" hidden>
+    <li role="option">Immediate</li><li role="option">30 days</li><li role="option">60 days</li>
+  </ul>
+  <button type="submit">Apply</button>
+</form>
+<script>
+  const box = document.getElementById("np"), list = document.getElementById("np-list");
+  box.addEventListener("click", () => { list.hidden = false; });
+  list.addEventListener("click", (e) => { if (e.target.getAttribute("role") === "option") { box.textContent = e.target.textContent; list.hidden = true; } });
+</script>

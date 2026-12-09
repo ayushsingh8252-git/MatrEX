@@ -117,6 +117,21 @@ function outcome() {
   return { submitted: false, text: invalid.length ? `The page shows: ${invalid.slice(0, 3).join("; ").slice(0, 200)}` : "The page didn't say the application was received." };
 }
 
+/**
+ * The page or frame that holds the form: the one with the most fields.
+ * Career sites often embed their ATS's form in an iframe.
+ */
+async function formFrame(page) {
+  let frame = page.mainFrame();
+  let fields = await frame.evaluate(fieldCount).catch(() => 0);
+  for (const f of page.frames()) {
+    if (f === page.mainFrame()) continue;
+    const n = await f.evaluate(fieldCount).catch(() => 0);
+    if (n > fields) [frame, fields] = [f, n];
+  }
+  return { frame, fields };
+}
+
 /* ------------------------------------------------------------------ work */
 async function work(browser, job) {
   const { runId, task } = job;
@@ -139,8 +154,8 @@ async function work(browser, job) {
    * Returns true once it passed, false when time ran out, "stopped" when
    * the candidate stopped the run.
    */
-  const humanCheck = async (page) => {
-    await page.evaluate(captchaToView);
+  const humanCheck = async (page, frame = page.mainFrame()) => {
+    await frame.evaluate(captchaToView);
     await sleep(500);
     await step(
       "observe",
@@ -151,7 +166,7 @@ async function work(browser, job) {
     );
     const end = Date.now() + HUMAN_MS;
     while (Date.now() < end) {
-      if (await page.evaluate(captchaPassed).catch(() => false)) return true;
+      if (await frame.evaluate(captchaPassed).catch(() => false)) return true;
       const buf = await page.screenshot({ type: "jpeg", quality: 60 }).catch(() => null);
       if (!buf) return false;
       const r = await api("POST", `/api/worker/runs/${runId}/live`, { screenshot: buf.toString("base64") }).catch(() => null);
@@ -181,7 +196,8 @@ async function work(browser, job) {
     const openedSeq = await step("act", `Opened ${host}`, (await page.title()).slice(0, 200) || undefined, page);
 
     let blocker = await page.evaluate(pageBlockers);
-    if (!blocker && (await page.evaluate(fieldCount)) < 2) {
+    let { frame, fields } = await formFrame(page);
+    if (!blocker && fields < 2) {
       // a job page: the form is behind an Apply button or link
       let apply = page
         .getByRole("button", { name: /^\s*apply( now| for this (job|position|role))?\s*$/i })
@@ -209,18 +225,36 @@ async function work(browser, job) {
         await step("act", found, how, page);
       }
       blocker = await page.evaluate(pageBlockers);
+      ({ frame, fields } = await formFrame(page));
     }
-    if (!blocker && (await page.evaluate(fieldCount)) < 2) blocker = "I couldn't find the application form on the page.";
+    if (!blocker && frame !== page.mainFrame()) blocker = await frame.evaluate(pageBlockers).catch(() => null);
+    if (!blocker && fields < 2) blocker = "I couldn't find the application form on the page.";
     if (blocker) {
       await step("observe", "Stopped here", blocker, page);
       return await result({ outcome: "blocked", reason: blocker });
     }
+    if (frame !== page.mainFrame()) await step("observe", "The form is embedded in the page", `It's served by ${new URL(frame.url()).hostname}.`.slice(0, 200));
 
-    const r = await page.evaluate(matrixFill, { fields: job.fields, resume: job.resume });
-    for (const f of r.filled) await step("act", `Filled ${f.label}`.slice(0, 200));
+    let r = await frame.evaluate(matrixFill, { fields: job.fields, resume: job.resume });
+    if (r.unmatched.length) {
+      // Labels no rule knows: the API asks the AI which saved answer each
+      // means (with the candidate's consent; at submit, the same answer as
+      // at fill). Values still come only from the candidate's answers.
+      const m = await api("POST", `/api/worker/runs/${runId}/labels`, { labels: r.unmatched.slice(0, 30) }).catch(() => null);
+      const mapping = m?.status === 200 ? m.data?.mapping ?? {} : {};
+      if (Object.keys(mapping).length) {
+        const again = await frame.evaluate(matrixFill, { fields: job.fields, resume: job.resume, mapping });
+        r = { ...again, filled: [...r.filled, ...again.filled], resume: r.resume || again.resume };
+      }
+    }
+    for (const f of r.filled) {
+      const title = f.key === "consent" ? `Ticked “${f.label}”` : `Filled ${f.label}`;
+      await step("act", title.slice(0, 200), f.how === "ai" ? "AI matched this question to your saved answer." : undefined);
+    }
     if (r.resume) await step("act", "Attached your resume");
     const filledKeys = [...new Set(r.filled.map((f) => f.key))].sort();
-    const captcha = !!(await page.evaluate(captchaOn));
+    const captchaIn = async () => (await page.evaluate(captchaOn)) || (frame !== page.mainFrame() && (await frame.evaluate(captchaOn).catch(() => null)));
+    const captcha = !!(await captchaIn());
     const report = { filled: r.filled.map(({ label, key }) => ({ label, key })), left: r.left, page: page.url(), captcha };
 
     if (r.requiredLeft.length) {
@@ -246,14 +280,14 @@ async function work(browser, job) {
       await step("observe", "Stopped here", reason, page);
       return await result({ outcome: "blocked", reason, ...report });
     }
-    const button = await page.evaluate(markSubmit);
+    const button = await frame.evaluate(markSubmit);
     if (!button) {
       const reason = "I couldn't find the form's Submit button, so I didn't submit it.";
       await step("observe", "Stopped here", reason, page);
       return await result({ outcome: "blocked", reason, ...report });
     }
     if (captcha) {
-      const passed = await humanCheck(page);
+      const passed = await humanCheck(page, frame);
       if (passed === "stopped") {
         log(`run ${runId}: stopped during the robot check`);
         return; // nothing pressed
@@ -264,7 +298,7 @@ async function work(browser, job) {
         return await result({ outcome: "blocked", reason, ...report });
       }
       await step("act", "The check passed", "Pressing the company's Submit button now.", page);
-      await page.evaluate(markSubmit); // the widget may have moved it
+      await frame.evaluate(markSubmit); // the widget may have moved it
     }
     const go = await api("POST", `/api/worker/runs/${runId}/submitting`);
     if (go.status !== 200) {
@@ -272,11 +306,16 @@ async function work(browser, job) {
       return; // cancelled meanwhile: nothing pressed
     }
     pressed = true;
-    const nav = page.waitForNavigation({ timeout: 10_000 }).catch(() => null);
-    await page.locator("[data-matrix-submit]").first().click();
+    const nav = frame.waitForNavigation({ timeout: 10_000 }).catch(() => null);
+    await frame.locator("[data-matrix-submit]").first().click();
     await nav;
     await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
-    const o = await page.evaluate(outcome);
+    // An embedded form shows its confirmation in its frame, or the page moves on.
+    let o = frame !== page.mainFrame() && !frame.isDetached() ? await frame.evaluate(outcome).catch(() => null) : null;
+    if (!o?.submitted) {
+      const onPage = await page.evaluate(outcome);
+      if (onPage.submitted || !o) o = onPage;
+    }
     const afterSeq = await step("observe", "The page after Submit", o.text, page);
     if (!o.submitted) {
       // The usual wording isn't there: the AI reads the page. Its answer only

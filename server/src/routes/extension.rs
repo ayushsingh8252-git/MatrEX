@@ -264,30 +264,44 @@ pub async fn map(
     Json(body): Json<MapBody>,
 ) -> ApiResult<Json<Value>> {
     let run = approved_run(&state, user.id, run_id).await?;
+    let mapping = label_map(&state, user.id, run_id, run.application_id, &body.labels).await?;
+    Ok(Json(json!({ "mapping": mapping })))
+}
+
+/// Which saved field each form label means, by the text AI: shared by the
+/// extension and MATRIX's cloud browser. Empty without the candidate's
+/// consent to AI help, past the daily limit, or when the AI fails.
+pub(crate) async fn label_map(
+    state: &AppState,
+    user_id: Uuid,
+    run_id: Uuid,
+    application_id: Uuid,
+    labels: &[String],
+) -> ApiResult<serde_json::Map<String, Value>> {
     Validator::default()
-        .check(body.labels.len() <= 30, "labels", "At most 30 labels.")
-        .check(body.labels.iter().all(|l| l.chars().count() <= 200), "labels", "Labels must be under 200 characters.")
+        .check(labels.len() <= 30, "labels", "At most 30 labels.")
+        .check(labels.iter().all(|l| l.chars().count() <= 200), "labels", "Labels must be under 200 characters.")
         .finish()?;
-    let labels: Vec<String> = body.labels.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+    let labels: Vec<String> = labels.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
     // Only with the candidate's consent to AI help, and a few dozen a day.
-    let Some(ai) = super::agent::ai_for(&state, user.id).await? else {
-        return Ok(Json(json!({ "mapping": {} })));
+    let Some(ai) = super::agent::ai_for(state, user_id).await? else {
+        return Ok(serde_json::Map::new());
     };
     if labels.is_empty() {
-        return Ok(Json(json!({ "mapping": {} })));
+        return Ok(serde_json::Map::new());
     }
-    if crate::audit::count_today(&state.db, user.id, "ai_label_match").await? >= DAILY_MAPS {
-        crate::audit::record(&state.db, user.id, "limit_hit", json!({ "limit": "ai_label_match" })).await?;
-        return Ok(Json(json!({ "mapping": {} })));
+    if crate::audit::count_today(&state.db, user_id, "ai_label_match").await? >= DAILY_MAPS {
+        crate::audit::record(&state.db, user_id, "limit_hit", json!({ "limit": "ai_label_match" })).await?;
+        return Ok(serde_json::Map::new());
     }
     crate::audit::record(
         &state.db,
-        user.id,
+        user_id,
         "ai_label_match",
         json!({ "runId": run_id, "labels": labels.len(), "sent": ["form labels", "your saved field names"], "to": ai.vendor() }),
     )
     .await?;
-    let pack = build_pack(&state, user.id, run.application_id).await?;
+    let pack = build_pack(state, user_id, application_id).await?;
     let keys: Vec<(String, String)> =
         pack.fields.iter().filter(|f| f.value.is_some()).map(|f| (f.key.clone(), f.label.clone())).collect();
     let user_msg = format!(
@@ -296,18 +310,17 @@ pub async fn map(
         labels.iter().map(|l| serde_json::to_string(l).unwrap_or_default()).collect::<Vec<_>>().join("\n"),
     );
     let reply = ai.stream(MAP_SYSTEM, &user_msg, |_| {}).await;
-    let mapping = match reply {
+    Ok(match reply {
         Ok(r) if r.stop_reason.as_deref() == Some("end_turn") => parse_mapping(&r.text, &labels, &keys),
         Ok(r) => {
-            tracing::info!("extension map: no mapping (stop reason {:?})", r.stop_reason);
+            tracing::info!("label map: no mapping (stop reason {:?})", r.stop_reason);
             serde_json::Map::new()
         }
         Err(e) => {
-            tracing::warn!("extension map failed: {e:#}");
+            tracing::warn!("label map failed: {e:#}");
             serde_json::Map::new()
         }
-    };
-    Ok(Json(json!({ "mapping": mapping })))
+    })
 }
 
 /// Keeps only labels that were asked about and keys the candidate has.

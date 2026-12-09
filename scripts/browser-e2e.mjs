@@ -12,14 +12,19 @@
  * once after, and hands over (with nothing submitted) on an unknown
  * required field, a form that changed, a cancel, or a private address. A
  * form with an "I'm not a robot" check is filled, then the candidate ticks
- * it in the live view and it is submitted once. Then the same one-tap loop
- * from Telegram.
+ * it in the live view and it is submitted once. A form embedded in an
+ * iframe is found, its required consent box ticked and named in the
+ * approval, and submitted once. Then the same one-tap loop from Telegram.
+ *
+ * Next to a running dev stack, use another project so `docker compose exec`
+ * here reaches the test database: COMPOSE_PROJECT_NAME=matrix-e2e.
  */
 import http from "node:http";
 import { execFileSync } from "node:child_process";
 
 const BASE = (process.argv[2] ?? "http://localhost:8080").replace(/\/$/, "");
-const SITE = "http://host.docker.internal:8097";
+const SITE_PORT = Number(process.env.E2E_SITE_PORT ?? 8097); // another port when 8097 is taken
+const SITE = `http://host.docker.internal:${SITE_PORT}`;
 let passed = 0;
 const failures = [];
 const check = (name, cond, detail = "") => {
@@ -52,7 +57,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* ------------------------------------------------- fixture careers site */
 const submissions = {}; // path -> [fields]
 const gets = {};
-const form = (n, { captcha = false, extra = false, phone = true } = {}) => `<!doctype html><html><head><title>Apply · E2E Forms</title></head><body>
+const form = (n, { captcha = false, extra = false, phone = true, consent = false } = {}) => `<!doctype html><html><head><title>Apply · E2E Forms</title></head><body>
 <h1>Apply for Frontend Developer</h1>
 <form method="post" action="/apply/${n}" enctype="multipart/form-data">
   <div class="field"><label for="name">Full name *</label><input id="name" name="name" required></div>
@@ -64,6 +69,7 @@ const form = (n, { captcha = false, extra = false, phone = true } = {}) => `<!do
   ${extra ? `<div class="field"><label for="aadhaar">Aadhaar number *</label><input id="aadhaar" name="aadhaar" required></div>` : ""}
   <div class="field"><label for="cv">Resume</label><input id="cv" name="cv" type="file" required></div>
   <div class="field"><label for="note">Anything else?</label><textarea id="note" name="note"></textarea></div>
+  ${consent ? `<div class="field"><label><input type="checkbox" name="consent" value="yes" required> I agree to the privacy policy *</label></div>` : ""}
   ${captcha ? `<div style="height:700px"></div>
   <div class="g-recaptcha" data-sitekey="test" style="width:100%;height:140px;border:1px solid #999;display:flex;align-items:center;justify-content:center;cursor:pointer"
     onclick="this.querySelector('textarea').value='token-' + Date.now(); this.querySelector('span').textContent='Verified'">
@@ -90,18 +96,21 @@ const site = http.createServer((req, res) => {
       (submissions[n] ??= []).push(parseMultipart(body));
       return res.end(`<!doctype html><title>Thanks</title><h1>Thank you for applying!</h1><p>We have received your application.</p>`);
     }
+    if (url.pathname.startsWith("/embed/")) {
+      return res.end(`<!doctype html><title>Careers</title><h1>Frontend Developer</h1><iframe src="/apply/${n}" style="width:100%;height:1400px;border:0"></iframe>`);
+    }
     if (url.pathname.startsWith("/jobs/")) {
       return res.end(`<!doctype html><title>Frontend Developer</title><h1>Frontend Developer</h1><p>Join us.</p><a href="/apply/${n}">Apply now</a>`);
     }
     if (url.pathname.startsWith("/apply/")) {
       gets[n] = (gets[n] ?? 0) + 1;
-      return res.end(form(n, { captcha: n === "2" || n === "8", extra: n === "3", phone: !(n === "4" && gets[n] > 1) }));
+      return res.end(form(n, { captcha: n === "2" || n === "8", extra: n === "3", phone: !(n === "4" && gets[n] > 1), consent: n === "9" }));
     }
     res.statusCode = 404;
     res.end("not found");
   });
 });
-await new Promise((r) => site.listen(8097, "0.0.0.0", r));
+await new Promise((r) => site.listen(SITE_PORT, "0.0.0.0", r));
 
 /* ------------------------------------------------------- mock Bot API */
 const CHAT = 980000 + Math.floor(Math.random() * 9999);
@@ -180,11 +189,16 @@ async function waitSent(name, pred, ms = 60_000) {
 const toChat = (s) => s.chat_id === CHAT;
 const buttons = (s) => JSON.stringify(s?.reply_markup ?? "");
 const CO = `e2e-browser-${Date.now()}`;
-const job = (n, url) =>
+const job = (n, url, company = CO) =>
   psql(
     `INSERT INTO jobs (id, company_id, title, category, job_type, work_mode, location, experience_min, experience_max, summary, source_url, posted_at, first_discovered_at, last_checked_at, status, verification) ` +
-      `VALUES ('${CO}-${n}', '${CO}', 'Frontend Developer ${n}', 'Engineering', 'Full-time', 'On-site', 'Vadodara', 0, 5, 'Build React apps.', '${url}', now(), now(), now(), 'open', 'live') RETURNING id`,
+      `VALUES ('${CO}-${n}', '${company}', 'Frontend Developer ${n}', 'Engineering', 'Full-time', 'On-site', 'Vadodara', 0, 5, 'Build React apps.', '${url}', now(), now(), now(), 'open', 'live') RETURNING id`,
   ).split("\n")[0];
+const company = (id, name) =>
+  psql(
+    `INSERT INTO companies (id, name, initials, tint, website, career_page_status, industry, presence, headquarters, description, verified_on, city) ` +
+      `VALUES ('${id}', '${name}', 'EF', '#64748b', '${SITE}', 'not_verified', 'Software', 'Office', 'Vadodara', 'Test company for the browser worker.', current_date, 'Vadodara')`,
+  );
 async function startRun(jobId) {
   const app = (await call("POST", "/api/me/applications", { jobId })).data;
   const r = await call("POST", `/api/me/applications/${app.id}/agent`);
@@ -198,10 +212,9 @@ async function fillAndWait(runId) {
 }
 
 try {
-  psql(
-    `INSERT INTO companies (id, name, initials, tint, website, career_page_status, industry, presence, headquarters, description, verified_on, city) ` +
-      `VALUES ('${CO}', 'E2E Forms Ltd', 'EF', '#64748b', '${SITE}', 'not_verified', 'Software', 'Office', 'Vadodara', 'Test company for the browser worker.', current_date, 'Vadodara')`,
-  );
+  company(CO, "E2E Forms Ltd");
+  // Its own company: MATRIX sends at most 3 applications to one company.
+  company(`${CO}-embed`, "E2E Embedded Ltd");
   const ids = {
     happy: job(1, `${SITE}/jobs/1`),
     captcha: job(2, `${SITE}/apply/2`),
@@ -211,6 +224,7 @@ try {
     cancel: job(6, `${SITE}/apply/6`),
     metadata: job(7, "http://169.254.169.254/latest/meta-data/"),
     captchaStop: job(8, `${SITE}/apply/8`),
+    embedded: job(9, `${SITE}/embed/9`, `${CO}-embed`),
   };
 
   const email = `browser-${Date.now()}@example.com`;
@@ -323,6 +337,17 @@ try {
   await call("POST", `/api/me/agent/runs/${run.id}/submit`);
   run = await waitRun(run.id, ["done", "handoff"]);
   check("changed form → not submitted", run.status === "handoff" && !submissions["4"] && run.steps.some((s) => /isn't the same/.test(s.detail ?? "")), run.steps.at(-2)?.detail);
+
+  /* 4b. a form embedded in an iframe, with a required consent box */
+  ({ run } = await startRun(ids.embedded));
+  ({ run } = await fillAndWait(run.id));
+  const t9 = run.steps.map((s) => s.title);
+  check("embedded form found and filled", run.status === "awaiting_submit" && t9.includes("The form is embedded in the page") && t9.includes("Filled Email"), `${run.status} ${t9.join(" | ")}`);
+  check("required consent ticked and named for approval", t9.some((t) => /^Ticked “I agree to the privacy policy/.test(t)) && /required consent/.test(run.steps.at(-1)?.detail ?? ""), run.steps.at(-1)?.detail);
+  check("nothing submitted before approval (embedded)", !submissions["9"]);
+  await call("POST", `/api/me/agent/runs/${run.id}/submit`);
+  run = await waitRun(run.id, ["done", "handoff"]);
+  check("embedded form submitted once, with consent", run.status === "done" && (submissions["9"] ?? []).length === 1 && submissions["9"][0].consent === "yes", `${run.status} ${run.steps.at(-1)?.detail} ${JSON.stringify(submissions["9"])}`);
 
   /* 5. cancel at the filled form */
   ({ run } = await startRun(ids.cancel));

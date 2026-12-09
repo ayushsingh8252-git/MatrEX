@@ -43,31 +43,41 @@ const FIXTURES = {
     ["fills name, email and phone", has("full_name", "email", "phone")],
     ["picks an experience range that contains 3 years", (r, d) => /1-3|3-5/.test(value(d, "select[name=experience]"))],
     ["attaches the resume to the CV field", (r) => r.resume],
-    ["ticks the required privacy consent", (r, d) => d.querySelector("input[name=acceptance]").checked, "gap"],
+    ["ticks the required privacy consent", (r, d) => d.querySelector("input[name=acceptance]").checked],
   ],
   "keka-style.html": [
     ["fills first and last name from the full name", (r, d) => value(d, "[formcontrolname=firstName]") === "Asha" && value(d, "[formcontrolname=lastName]") === "Patel"],
     ["fills email, phone, CTCs and notice period", has("email", "phone", "current_ctc_lpa", "expected_ctc", "notice_period")],
     ["total experience is a number", (r, d) => value(d, "[formcontrolname=exp]") === "3"],
     ["notice period option matches 30 days", (r, d) => value(d, "[formcontrolname=notice]") === "30 Days"],
-    ["does not put total experience into a per-skill question", (r, d) => value(d, "[formcontrolname=q1]") === "", "gap"],
-    ["reports the required date of birth it can't fill", (r) => r.requiredLeft.some((l) => /date of birth/i.test(l)), "gap"],
+    ["does not put total experience into a per-skill question", (r, d) => value(d, "[formcontrolname=q1]") === ""],
+    ["reports the per-skill question as required and unanswered", (r) => r.requiredLeft.some((l) => /with react/i.test(l))],
+    ["reports the required date of birth it can't fill", (r) => r.requiredLeft.some((l) => /date of birth/i.test(l))],
+    ["never guesses a date", (r, d) => value(d, "[formcontrolname=dob]") === ""],
   ],
   "workable-style.html": [
     ["fills name, email, phone and LinkedIn", has("full_name", "email", "phone", "linkedin_url")],
     ["answers the relocation radio", (r, d) => d.querySelector("input[name=relocate][value=yes]").checked],
     ["leaves the cover letter for the candidate", (r, d) => value(d, "#cover") === ""],
-    ["ticks the required data privacy consent", (r, d) => d.querySelector("input[name=gdpr]").checked, "gap"],
+    ["ticks the required data privacy consent", (r, d) => d.querySelector("input[name=gdpr]").checked],
+    ["never ticks a box that states a fact about the candidate", (r, d) => !d.querySelector("input[name=auth]").checked],
+    ["reports that required fact box for the candidate", (r) => r.requiredLeft.some((l) => /authorised to work/i.test(l))],
+    ["never signs the candidate up for job alerts", (r, d) => !d.querySelector("input[name=news]").checked],
+    ["leaves \"Years of experience in React\" empty", (r, d) => value(d, "#react") === ""],
+    ["fills \"Experience (in years)\" with the total", (r, d) => value(d, "#exp") === "3 years"],
+  ],
+  "custom-dropdown-live.html": [
+    ["opens the custom dropdown and picks 30 days", (r, d) => d.getElementById("np").textContent === "30 days" && filledKeys(r).has("notice_period")],
   ],
   "custom-dropdown.html": [
     ["fills the full name", has("full_name")],
-    ["answers or reports the custom notice-period dropdown", (r) => filledKeys(r).has("notice_period") || r.requiredLeft.some((l) => /notice/i.test(l)), "gap"],
+    ["answers or reports the custom notice-period dropdown", (r) => filledKeys(r).has("notice_period") || r.requiredLeft.some((l) => /notice/i.test(l))],
   ],
 };
 
 function run(file) {
   const html = readFileSync(join(root, "scripts/fixtures/forms", file), "utf8");
-  const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { runScripts: "outside-only", pretendToBeVisual: true });
+  const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { runScripts: "dangerously", pretendToBeVisual: true }); // our own fixtures
   const w = dom.window;
   w.CSS ??= {};
   w.CSS.escape ??= (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, (c) => "\\" + c);

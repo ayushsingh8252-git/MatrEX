@@ -7,13 +7,19 @@
  * It never submits, never clicks buttons, and never overwrites a field that
  * already has a value. It returns what it filled and what it left.
  *
+ * Checkboxes: it ticks only a required consent box (privacy policy, terms,
+ * "I agree to my data being processed"). It never ticks one that states a
+ * fact about the candidate ("I am authorised to work…") or signs them up
+ * for anything (newsletters, talent pools); a required one of those is
+ * left for the candidate. Date fields are never guessed.
+ *
  * input: {
  *   fields: [{ key, label, value }],   // approved answers from MATRIX
  *   mapping?: { [pageLabel]: key },     // extra matches suggested by Claude
  *   resume?: { name, type, base64 },    // the resume to attach, if any
  * }
  * returns: {
- *   filled: [{ label, key, how: "rule" | "ai" }],
+ *   filled: [{ label, key, how: "rule" | "ai" }],   // key "consent" for a ticked consent box
  *   unmatched: [label],   // empty fields no rule matched (worth asking about)
  *   left: [label],        // fields still empty after filling
  *   requiredLeft: [label], // of those, the ones the form marks required
@@ -110,13 +116,27 @@ export function matrixFill(input) {
     if (key === "last_name") return full.split(/\s+/).slice(1).join(" ") || undefined;
     return values.get(key);
   }
+  // "Years of experience with React?" asks about one skill, not the total.
+  const GENERAL = new Set(["experience", "years", "yrs", "months", "the", "it", "industry", "relevant", "total", "work", "professional", "overall"]);
+  function perSkill(n) {
+    if (/\b(total|overall)\b/.test(n)) return false;
+    return [...n.matchAll(/\b(?:with|in|using|on|of)\s+([a-z0-9+#.]+)/g)].some((m) => !GENERAL.has(m[1]));
+  }
   function ruleKey(label) {
     const n = norm(label);
     if (!n || NEVER.test(n)) return undefined;
     if (byLabel.has(n)) return byLabel.get(n); // the same question as a saved answer
-    for (const [key, re] of RULES) if (re.test(n) && valueFor(key) !== undefined) return key;
+    for (const [key, re] of RULES) {
+      if (key === "experience" && perSkill(n)) continue;
+      if (re.test(n) && valueFor(key) !== undefined) return key;
+    }
     return undefined;
   }
+
+  // Checkboxes MATRIX may tick: required consent, nothing else.
+  const CONSENT = /\b(agree|accept|consent|acknowledge)\b|privacy (policy|notice|statement)|terms (and|of)|data (protection|processing|privacy)|gdpr|dpdp|process(ing)? (of )?my (personal )?(data|information)|\b(confirm|declare|certify) that (the |all )?(information|details|above)/;
+  const CLAIM = /\bi (am|hold|was|will)\b|\bi have (?!read|understood|reviewed)|\byears?\b|citizen|visa|authori[sz]ed to work|right to work|sponsorship|degree|graduat|relocat|over the age|\b18\b|criminal|convict|currently employed|notice period|disabilit|veteran/;
+  const SIGNUP = /newsletter|marketing|promotion|offers|updates|future (job )?opportunit|talent (pool|community|network)|job alerts|subscribe|contact me about/;
 
   /* --------------------------------------------------------- setting */
   function visible(el) {
@@ -184,14 +204,17 @@ export function matrixFill(input) {
   const unmatched = [];
   const left = [];
   const requiredLeft = []; // left empty although the form requires them
-  const isRequired = (el) => el.required || el.getAttribute("aria-required") === "true";
+  const labelEl = (el) => (el.id && doc.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || el.closest("label");
+  const isRequired = (el) =>
+    el.required || el.getAttribute("aria-required") === "true" || /\*/.test(labelEl(el)?.textContent || "") || !!el.closest(".wpcf7-acceptance, .wpcf7-validates-as-required");
   const leave = (label, el) => {
     left.push(label);
     if (el && isRequired(el)) requiredLeft.push(label);
   };
-  const TEXTY = /^(text|email|tel|url|number|search|)$/;
+  const TEXTY = /^(text|email|tel|url|number|search|date|month|datetime-local|)$/;
+  const DATE = /^(date|month|datetime-local)$/;
   const controls = [...doc.querySelectorAll("input, textarea, select")].filter(
-    (el) => visible(el) && (el.tagName !== "INPUT" || TEXTY.test(el.type) || el.type === "radio" || el.type === "file"),
+    (el) => visible(el) && (el.tagName !== "INPUT" || TEXTY.test(el.type) || el.type === "radio" || el.type === "file" || el.type === "checkbox"),
   );
   // a select with no answer yet: no value, or a first option like "Select…"
   const placeholder = (el) => !el.value || (el.selectedIndex === 0 && /^\s*(select|choose|please|-)/i.test(el.options[0]?.text || ""));
@@ -244,8 +267,22 @@ export function matrixFill(input) {
     }
   }
 
+  for (const el of controls.filter((c) => c.type === "checkbox")) {
+    if (el.checked) continue;
+    const label = labelOf(el) || clean(el.value);
+    const n = norm(label);
+    if (isRequired(el) && CONSENT.test(n) && !CLAIM.test(n) && !SIGNUP.test(n)) {
+      el.click();
+      if (el.checked) {
+        filled.push({ label, key: "consent", how: "rule" });
+        continue;
+      }
+    }
+    leave(label, el); // anything else is the candidate's to tick
+  }
+
   let resumeAttached = false;
-  for (const el of controls.filter((c) => c.type !== "radio")) {
+  for (const el of controls.filter((c) => c.type !== "radio" && c.type !== "checkbox")) {
     const label = labelOf(el);
     if (el.type === "file") {
       if (el.files && el.files.length) continue;
@@ -270,6 +307,10 @@ export function matrixFill(input) {
       continue;
     }
     if (!empty(el)) continue;
+    if (DATE.test(el.type)) {
+      if (label) leave(label, el); // dates are never guessed
+      continue;
+    }
     const [key, how] = keyFor(label);
     const value = key && valueFor(key);
     if (value && fill(el, value)) {
@@ -284,6 +325,35 @@ export function matrixFill(input) {
       if (label) leave(label, el);
     }
   }
+  // Custom dropdowns (role="combobox" on a div, as React and Angular
+  // libraries draw them): open, pick the matching option, check it took.
+  const unset = (t) => !t || /^(select|choose|please|-)/i.test(t);
+  for (const box of [...doc.querySelectorAll("[role=combobox]")].filter((el) => !el.matches("input, select, textarea") && visible(el))) {
+    const label = labelOf(box);
+    if (!label || !unset(text(box))) continue;
+    const [key, how] = keyFor(label);
+    const value = key && valueFor(key);
+    if (value) {
+      box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      box.click();
+      const ids = (box.getAttribute("aria-controls") || box.getAttribute("aria-owns") || "").split(/\s+/).filter(Boolean);
+      let lists = ids.map((id) => doc.getElementById(id)).filter(Boolean);
+      const by = box.getAttribute("aria-labelledby");
+      if (!lists.length) lists = [...doc.querySelectorAll("[role=listbox]")].filter((l) => (by && l.getAttribute("aria-labelledby") === by) || visible(l));
+      const options = lists.flatMap((l) => [...l.querySelectorAll("[role=option]")]).map((o) => ({ el: o, text: text(o), value: o.getAttribute("data-value") || text(o) }));
+      const o = pickOption(options, value);
+      if (o) {
+        o.el.click();
+        if (!unset(text(box))) {
+          filled.push({ label, key, how });
+          continue;
+        }
+      }
+    }
+    if (!key && !NEVER.test(norm(label)) && !OWN_CALL.test(norm(label))) unmatched.push(label);
+    leave(label, box);
+  }
+
   const uniq = (a) => [...new Set(a)].slice(0, 30);
   return { filled, unmatched: uniq(unmatched), left: uniq(left), requiredLeft: uniq(requiredLeft), resume: resumeAttached };
 }
