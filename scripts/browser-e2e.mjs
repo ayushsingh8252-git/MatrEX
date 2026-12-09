@@ -57,7 +57,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* ------------------------------------------------- fixture careers site */
 const submissions = {}; // path -> [fields]
 const gets = {};
-const form = (n, { captcha = false, extra = false, phone = true, consent = false } = {}) => `<!doctype html><html><head><title>Apply · E2E Forms</title></head><body>
+const form = (n, { captcha = false, extra = false, phone = true, consent = false, code = false } = {}) => `<!doctype html><html><head><title>Apply · E2E Forms</title></head><body>
 <h1>Apply for Frontend Developer</h1>
 <form method="post" action="/apply/${n}" enctype="multipart/form-data">
   <div class="field"><label for="name">Full name *</label><input id="name" name="name" required></div>
@@ -70,6 +70,7 @@ const form = (n, { captcha = false, extra = false, phone = true, consent = false
   <div class="field"><label for="cv">Resume</label><input id="cv" name="cv" type="file" required></div>
   <div class="field"><label for="note">Anything else?</label><textarea id="note" name="note"></textarea></div>
   ${consent ? `<div class="field"><label><input type="checkbox" name="consent" value="yes" required> I agree to the privacy policy *</label></div>` : ""}
+  ${code ? `<div class="d-flex"><img id="imgCaptcha" alt="Captcha" width="120" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><input type="text" id="captcha" name="captcha" placeholder="Captcha" required></div>` : ""}
   ${captcha ? `<div style="height:700px"></div>
   <div class="g-recaptcha" data-sitekey="test" style="width:100%;height:140px;border:1px solid #999;display:flex;align-items:center;justify-content:center;cursor:pointer"
     onclick="this.querySelector('textarea').value='token-' + Date.now(); this.querySelector('span').textContent='Verified'">
@@ -104,7 +105,7 @@ const site = http.createServer((req, res) => {
     }
     if (url.pathname.startsWith("/apply/")) {
       gets[n] = (gets[n] ?? 0) + 1;
-      return res.end(form(n, { captcha: n === "2" || n === "8", extra: n === "3", phone: !(n === "4" && gets[n] > 1), consent: n === "9" }));
+      return res.end(form(n, { captcha: n === "2" || n === "8", extra: n === "3", phone: !(n === "4" && gets[n] > 1), consent: n === "9", code: n === "10" }));
     }
     res.statusCode = 404;
     res.end("not found");
@@ -215,6 +216,7 @@ try {
   company(CO, "E2E Forms Ltd");
   // Its own company: MATRIX sends at most 3 applications to one company.
   company(`${CO}-embed`, "E2E Embedded Ltd");
+  company(`${CO}-code`, "E2E Picture Code Ltd");
   const ids = {
     happy: job(1, `${SITE}/jobs/1`),
     captcha: job(2, `${SITE}/apply/2`),
@@ -225,6 +227,7 @@ try {
     metadata: job(7, "http://169.254.169.254/latest/meta-data/"),
     captchaStop: job(8, `${SITE}/apply/8`),
     embedded: job(9, `${SITE}/embed/9`, `${CO}-embed`),
+    code: job(10, `${SITE}/apply/10`, `${CO}-code`),
   };
 
   const email = `browser-${Date.now()}@example.com`;
@@ -324,6 +327,21 @@ try {
   check("stop during the robot check", live.step && r.data.status === "cancelled");
   await sleep(3000);
   check("stopped robot-check form not submitted", !submissions["8"]);
+
+  /* 2c. a picture code (as on Keka): the candidate types it in the live view */
+  ({ run } = await startRun(ids.code));
+  ({ run } = await fillAndWait(run.id));
+  check("picture-code form is filled, not handed over", run.status === "awaiting_submit", `${run.status} ${run.steps.at(-2)?.detail}`);
+  check("approval says the candidate types the picture code", /picture code/.test(run.steps.at(-1)?.detail ?? ""), run.steps.at(-1)?.detail);
+  await call("POST", `/api/me/agent/runs/${run.id}/submit`);
+  live = await liveStep(run.id);
+  check("live view asks for the picture code", live.step?.title === "Type the code from the picture", live.step?.title);
+  r = await call("POST", `/api/me/agent/runs/${run.id}/live/type`, { text: " " });
+  check("an empty code is refused", r.status === 422, String(r.status));
+  r = await call("POST", `/api/me/agent/runs/${run.id}/live/type`, { text: "7XK2P" });
+  check("the candidate's code accepted", r.status === 204, String(r.status));
+  run = await waitRun(run.id, ["done", "handoff"]);
+  check("submitted once with the candidate's code", run.status === "done" && (submissions["10"] ?? []).length === 1 && submissions["10"][0].captcha === "7XK2P", `${run.status} ${JSON.stringify(submissions["10"]?.[0])}`);
 
   /* 3. a required field MATRIX has no answer for */
   ({ run } = await startRun(ids.extra));

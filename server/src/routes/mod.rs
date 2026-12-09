@@ -137,6 +137,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/me/agent/runs/{id}/live", get(worker::live_frame))
         .route("/me/agent/runs/{id}/live/click", post(worker::live_click))
+        .route("/me/agent/runs/{id}/live/type", post(worker::live_type))
         .route("/worker/runs/{id}/submitting", post(worker::submitting))
         .route("/worker/runs/{id}/result", post(worker::result))
         .route(

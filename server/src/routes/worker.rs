@@ -433,6 +433,8 @@ fn refused_button(text: &str) -> bool {
 pub struct Live {
     frame: Vec<u8>,
     clicks: Vec<(f64, f64)>,
+    /// Text the candidate typed (a picture code), typed into the page next.
+    texts: Vec<String>,
 }
 
 pub type LiveMap = std::sync::Mutex<std::collections::HashMap<Uuid, Live>>;
@@ -469,13 +471,16 @@ pub async fn live(
         .bind(run_id)
         .execute(&state.db)
         .await?;
-    let clicks = {
+    let (clicks, texts) = {
         let mut map = live_map(&state);
         let live = map.entry(run_id).or_default();
         live.frame = frame;
-        std::mem::take(&mut live.clicks)
+        (std::mem::take(&mut live.clicks), std::mem::take(&mut live.texts))
     };
-    Ok(Json(json!({ "clicks": clicks.into_iter().map(|(x, y)| json!({ "x": x, "y": y })).collect::<Vec<_>>() })))
+    Ok(Json(json!({
+        "clicks": clicks.into_iter().map(|(x, y)| json!({ "x": x, "y": y })).collect::<Vec<_>>(),
+        "texts": texts,
+    })))
 }
 
 async fn own_browser_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<()> {
@@ -532,6 +537,33 @@ pub async fn live_click(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub struct TypeBody {
+    text: String,
+}
+
+/// Text the candidate types on the live view (the characters of a picture
+/// code), typed into the page's focused field next. Short and printable only.
+pub async fn live_type(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+    Json(body): Json<TypeBody>,
+) -> ApiResult<StatusCode> {
+    own_browser_run(&state, user.id, run_id).await?;
+    let text = body.text.trim().to_string();
+    Validator::default()
+        .check(!text.is_empty() && text.chars().count() <= 40, "text", "Type up to 40 characters.")
+        .check(text.chars().all(|c| !c.is_control()), "text", "Letters, digits and symbols only.")
+        .finish()?;
+    let mut map = live_map(&state);
+    let live = map.get_mut(&run_id).ok_or_else(|| AppError::NotFound("No live view yet.".into()))?;
+    if live.texts.len() < 3 {
+        live.texts.push(text);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Called right before pressing Submit. 409 means stop: the candidate
 /// cancelled, or this isn't a submit task.
 pub async fn submitting(State(state): State<AppState>, _w: Worker, Path(run_id): Path<Uuid>) -> ApiResult<Json<Value>> {
@@ -564,6 +596,9 @@ pub struct ResultBody {
     /// The form has an "I'm not a robot" check the candidate ticks at submit.
     #[serde(default)]
     captcha: bool,
+    /// "text" for a picture code the candidate types; otherwise a box to tick.
+    #[serde(default, rename = "captchaKind")]
+    captcha_kind: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -635,7 +670,9 @@ pub async fn result(
                     ticked.join("”, “")
                 ));
             }
-            if body.captcha {
+            if body.captcha_kind.as_deref() == Some("text") {
+                detail.push_str(" The form has a picture code: after you tap Submit it, you type the characters you see in the live view here, and I press Submit right after.");
+            } else if body.captcha {
                 detail.push_str(" The form has an “I'm not a robot” check: after you tap Submit it, you tick it in the live view here, and I press Submit as soon as it's accepted.");
             }
             if !flagged.is_empty() {

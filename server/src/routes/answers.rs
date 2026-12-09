@@ -23,7 +23,7 @@ pub struct Standard {
     pub required: bool,
 }
 
-pub const STANDARD: [Standard; 7] = [
+pub const STANDARD: &[Standard] = &[
     Standard {
         key: "notice_period",
         question: "Notice period",
@@ -64,6 +64,32 @@ pub const STANDARD: [Standard; 7] = [
         key: "portfolio_url",
         question: "Portfolio or website URL",
         hint: "Optional.",
+        required: false,
+    },
+    // Asked by many Indian application forms (every Keka form requires
+    // gender). Optional, and only ever filled from what the candidate wrote.
+    Standard {
+        key: "gender",
+        question: "Gender",
+        hint: "Optional. Female, Male, Non-binary, or Prefer not to say. Used only where a form requires it.",
+        required: false,
+    },
+    Standard {
+        key: "native_place",
+        question: "Native place (hometown)",
+        hint: "Optional. For example: Rajkot, Gujarat.",
+        required: false,
+    },
+    Standard {
+        key: "address",
+        question: "Full address",
+        hint: "Optional. Some forms require a postal address.",
+        required: false,
+    },
+    Standard {
+        key: "pin_code",
+        question: "PIN code",
+        hint: "Optional. Six digits, for example 380015.",
         required: false,
     },
 ];

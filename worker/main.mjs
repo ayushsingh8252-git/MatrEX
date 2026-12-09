@@ -25,13 +25,27 @@
 import { chromium } from "playwright";
 import { matrixFill } from "./fill.js";
 import { makeGuard } from "./guard.mjs";
+import {
+  VIEW,
+  captchaOn,
+  captchaPassed,
+  captchaToView,
+  CODE_BOX,
+  checkForm,
+  clickApply,
+  formFrame,
+  guardedContext,
+  markSubmit,
+  outcome,
+  pageBlockers,
+  toForm,
+} from "./forms.mjs";
 
 const API = (process.env.MATRIX_API ?? "http://api:8080").replace(/\/+$/, "");
 const TOKEN = process.env.WORKER_TOKEN ?? "";
 const allowed = makeGuard((process.env.WORKER_ALLOW_HOSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
 const IDLE_MS = 1000;
 const MAX_SHOT = 2_500_000;
-const VIEW = { width: 1280, height: 900 };
 /** How long the candidate has to finish an "I'm not a robot" check. */
 const HUMAN_MS = Number(process.env.HUMAN_CHECK_SECONDS ?? 240) * 1000;
 /** How often an idle worker asks whether the nightly form check is due (the API decides). */
@@ -61,106 +75,6 @@ async function screenshot(page) {
   return buf && buf.length <= MAX_SHOT ? buf.toString("base64") : undefined;
 }
 
-/* ------------------------------------------------- page checks (in page) */
-function pageBlockers() {
-  const shown = (el) => {
-    const s = getComputedStyle(el);
-    return s.display !== "none" && s.visibility !== "hidden" && el.getClientRects().length > 0;
-  };
-  if ([...document.querySelectorAll("input[type=password]")].some(shown)) return "The page asks you to sign in, and MATRIX doesn't sign in for you.";
-  return null;
-}
-/** A visible check only a person may answer ("I'm not a robot"); invisible scoring badges don't count. */
-function captchaOn() {
-  const seen = (el) => {
-    const r = el.getBoundingClientRect();
-    const s = getComputedStyle(el);
-    return r.width > 30 && r.height > 30 && s.display !== "none" && s.visibility !== "hidden";
-  };
-  const frames = [...document.querySelectorAll("iframe")].filter(seen).map((f) => f.src || "");
-  if (frames.some((u) => /recaptcha\/(api2|enterprise)\/anchor/.test(u) && !/size=invisible/.test(u))) return "recaptcha";
-  if (frames.some((u) => /hcaptcha\.com/.test(u))) return "hcaptcha";
-  if (frames.some((u) => /challenges\.cloudflare\.com/.test(u))) return "turnstile";
-  return [...document.querySelectorAll(".g-recaptcha, .h-captcha, .cf-turnstile")].some(seen) ? "captcha" : null;
-}
-/** The check was passed: its widget put a token in the form. */
-function captchaPassed() {
-  return [...document.querySelectorAll("[name='g-recaptcha-response'], [name='h-captcha-response'], [name='cf-turnstile-response']")].some(
-    (e) => (e.value || "").length > 10,
-  );
-}
-function captchaToView() {
-  const el = document.querySelector("iframe[src*='recaptcha/api2/anchor'], iframe[src*='recaptcha/enterprise/anchor'], iframe[src*='hcaptcha'], iframe[src*='challenges.cloudflare'], .g-recaptcha, .h-captcha, .cf-turnstile");
-  el?.scrollIntoView({ block: "center" });
-}
-function fieldCount() {
-  return [...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=search]), textarea, select")].filter(
-    (el) => el.getClientRects().length > 0,
-  ).length;
-}
-/** Marks the form's submit button with data-matrix-submit; returns its text, or null. */
-function markSubmit() {
-  const visible = (el) => el.getClientRects().length > 0 && !el.disabled;
-  const filled = [...document.querySelectorAll("input, textarea, select")].find((el) => el.value && el.type !== "hidden");
-  const scope = filled?.closest("form") ?? document;
-  const candidates = [...scope.querySelectorAll("button, input[type=submit]")].filter(visible);
-  const pick =
-    candidates.find((b) => b.type === "submit" && /submit|apply|send/i.test(b.textContent + " " + b.value)) ||
-    candidates.find((b) => /^(submit|apply|send)( application| my application| now)?$/i.test((b.textContent || b.value).trim())) ||
-    candidates.find((b) => b.type === "submit");
-  if (!pick) return null;
-  pick.setAttribute("data-matrix-submit", "1");
-  return (pick.textContent || pick.value || "Submit").trim().slice(0, 60);
-}
-function outcome() {
-  const text = document.body.innerText.replace(/\s+/g, " ");
-  const ok = /(thank(s| you)[^.!]{0,80}(appl|interest|submi)[^.!]*[.!]?|application (has been |was )?(received|submitted|sent)[^.!]*[.!]?|successfully (submitted|applied)[^.!]*[.!]?|we('ve| have) received your application[^.!]*[.!]?)/i.exec(text);
-  if (ok) return { submitted: true, text: ok[0].trim().slice(0, 200) };
-  const invalid = [...document.querySelectorAll("[aria-invalid=true], .error, .invalid-feedback, .field-error")].map((e) => e.textContent.trim()).filter(Boolean);
-  return { submitted: false, text: invalid.length ? `The page shows: ${invalid.slice(0, 3).join("; ").slice(0, 200)}` : "The page didn't say the application was received." };
-}
-
-/**
- * The page or frame that holds the form: the one with the most fields.
- * Career sites often embed their ATS's form in an iframe.
- */
-async function formFrame(page) {
-  let frame = page.mainFrame();
-  let fields = await frame.evaluate(fieldCount).catch(() => 0);
-  for (const f of page.frames()) {
-    if (f === page.mainFrame()) continue;
-    const n = await f.evaluate(fieldCount).catch(() => 0);
-    if (n > fields) [frame, fields] = [f, n];
-  }
-  return { frame, fields };
-}
-
-const APPLY = /^\s*apply( now| for this (job|position|role))?\s*$/i;
-
-/**
- * Clicks a job page's Apply button or link (the usual words, or exactly
- * `name`). Returns the page the form opened on (a popup, or the same page),
- * or null when there is no such button.
- */
-async function clickApply(ctx, page, name) {
-  const by = name ? { name, exact: true } : { name: APPLY };
-  const apply = page.getByRole("button", by).or(page.getByRole("link", by)).first();
-  if (!(await apply.count())) return null;
-  const popup = ctx.waitForEvent("page", { timeout: 4_000 }).catch(() => null);
-  await apply.click();
-  const opened = (await popup) ?? page;
-  await opened.waitForLoadState("domcontentloaded").catch(() => {});
-  await opened.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
-  return opened;
-}
-
-/** A browser context that only reaches addresses the guard allows. */
-async function guardedContext(browser) {
-  const ctx = await browser.newContext({ viewport: VIEW, acceptDownloads: false, serviceWorkers: "block" });
-  await ctx.route("**/*", async (route) => ((await allowed(route.request().url())) ? route.continue() : route.abort("blockedbyclient")));
-  return ctx;
-}
-
 /* ---------------------------------------------------------------- canary */
 /**
  * The nightly form check: opens one real apply form per ATS and company
@@ -171,41 +85,12 @@ async function guardedContext(browser) {
 async function canary(browser, { targets, fields }) {
   const results = [];
   for (const t of targets) {
-    const r = await Promise.race([checkForm(browser, t, fields), sleep(60_000).then(() => ({ problem: "timed out" }))]);
+    const r = await Promise.race([checkForm(browser, t, fields, allowed), sleep(60_000).then(() => ({ problem: "timed out" }))]);
     results.push({ target: t.target, ats: t.ats, jobId: t.jobId, url: t.url, opened: false, fields: 0, filled: 0, requiredLeft: [], captcha: false, ...r });
     log(`canary ${t.target}: ${r.opened ? `${r.filled}/${r.fields} fields` : r.problem}`);
   }
   const res = await api("POST", "/api/worker/canary", { results });
   for (const a of res.data?.alerts ?? []) log(`canary alert: ${a}`);
-}
-
-async function checkForm(browser, t, fields) {
-  const ctx = await guardedContext(browser);
-  try {
-    if (!(await allowed(t.url))) return { problem: "address refused" };
-    let page = await ctx.newPage();
-    page.setDefaultTimeout(20_000);
-    await page.goto(t.url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
-    let blocker = await page.evaluate(pageBlockers);
-    let { frame, fields: n } = await formFrame(page);
-    if (!blocker && n < 2) {
-      const opened = await clickApply(ctx, page);
-      if (opened) page = opened;
-      blocker = await page.evaluate(pageBlockers);
-      ({ frame, fields: n } = await formFrame(page));
-    }
-    if (!blocker && frame !== page.mainFrame()) blocker = await frame.evaluate(pageBlockers).catch(() => null);
-    if (!blocker && n < 2) blocker = "no application form found";
-    if (blocker) return { fields: n, problem: blocker.slice(0, 300) };
-    const r = await frame.evaluate(matrixFill, { fields, dryRun: true });
-    const captcha = !!((await page.evaluate(captchaOn)) || (frame !== page.mainFrame() && (await frame.evaluate(captchaOn).catch(() => null))));
-    return { opened: true, fields: n, filled: r.filled.length, requiredLeft: r.requiredLeft, captcha };
-  } catch (e) {
-    return { problem: `page error: ${String(e.message).split("\n")[0].slice(0, 200)}` };
-  } finally {
-    await ctx.close().catch(() => {});
-  }
 }
 
 /* ------------------------------------------------------------------ work */
@@ -230,16 +115,26 @@ async function work(browser, job) {
    * Returns true once it passed, false when time ran out, "stopped" when
    * the candidate stopped the run.
    */
-  const humanCheck = async (page, frame = page.mainFrame()) => {
+  const humanCheck = async (page, frame = page.mainFrame(), kind = "captcha") => {
     await frame.evaluate(captchaToView);
     await sleep(500);
-    await step(
-      "observe",
-      "Tick “I'm not a robot”",
-      "The company's form has a check only you may answer. Tick it in the live view below, and solve any picture puzzle it shows. I'll press Submit as soon as it's accepted.",
-      page,
-      true,
-    );
+    if (kind === "text") {
+      await step(
+        "observe",
+        "Type the code from the picture",
+        "The company's form shows a picture code only you may answer. Type the characters you see in the live view into the box under it, and press Send. I'll press Submit right after.",
+        page,
+        true,
+      );
+    } else {
+      await step(
+        "observe",
+        "Tick “I'm not a robot”",
+        "The company's form has a check only you may answer. Tick it in the live view below, and solve any picture puzzle it shows. I'll press Submit as soon as it's accepted.",
+        page,
+        true,
+      );
+    }
     const end = Date.now() + HUMAN_MS;
     while (Date.now() < end) {
       if (await frame.evaluate(captchaPassed).catch(() => false)) return true;
@@ -252,13 +147,21 @@ async function work(browser, job) {
         await page.mouse.click(Math.round(c.x * VIEW.width), Math.round(c.y * VIEW.height));
         await sleep(200);
       }
-      await sleep(clicks.length ? 400 : 700);
+      // What the candidate typed goes into the picture-code box, or wherever
+      // they clicked last. MATRIX never reads the picture itself.
+      const texts = r?.data?.texts ?? [];
+      for (const t of texts) {
+        const box = frame.locator(CODE_BOX).first();
+        if (kind === "text" && (await box.count())) await box.fill(String(t).slice(0, 40));
+        else await page.keyboard.type(String(t).slice(0, 40), { delay: 40 });
+      }
+      await sleep(clicks.length || texts.length ? 400 : 700);
     }
     return false;
   };
   let pressed = false;
 
-  const ctx = await guardedContext(browser);
+  const ctx = await guardedContext(browser, allowed);
   try {
     if (!(await allowed(job.applyUrl))) {
       return await result({ outcome: "blocked", reason: "MATRIX's browser doesn't open this address." });
@@ -268,7 +171,8 @@ async function work(browser, job) {
     await page.goto(job.applyUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
     await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
     const host = new URL(page.url()).hostname;
-    const openedSeq = await step("act", `Opened ${host}`, (await page.title()).slice(0, 200) || undefined, page);
+    let openedSeq = await step("act", `Opened ${host}`, (await page.title()).slice(0, 200) || undefined, page);
+    if (await toForm(page)) openedSeq = await step("act", "Opened the application form", undefined, page);
 
     let blocker = await page.evaluate(pageBlockers);
     let { frame, fields } = await formFrame(page);
@@ -320,8 +224,9 @@ async function work(browser, job) {
     if (r.resume) await step("act", "Attached your resume");
     const filledKeys = [...new Set(r.filled.map((f) => f.key))].sort();
     const captchaIn = async () => (await page.evaluate(captchaOn)) || (frame !== page.mainFrame() && (await frame.evaluate(captchaOn).catch(() => null)));
-    const captcha = !!(await captchaIn());
-    const report = { filled: r.filled.map(({ label, key }) => ({ label, key })), left: r.left, page: page.url(), captcha };
+    const captchaKind = (await captchaIn()) || null;
+    const captcha = !!captchaKind;
+    const report = { filled: r.filled.map(({ label, key }) => ({ label, key })), left: r.left, page: page.url(), captcha, captchaKind };
 
     if (r.requiredLeft.length) {
       const reason = `These required fields need answers MATRIX doesn't have: ${r.requiredLeft.join(", ")}. Add them in Settings → Application answers, or fill them yourself.`;
@@ -353,7 +258,7 @@ async function work(browser, job) {
       return await result({ outcome: "blocked", reason, ...report });
     }
     if (captcha) {
-      const passed = await humanCheck(page, frame);
+      const passed = await humanCheck(page, frame, captchaKind);
       if (passed === "stopped") {
         log(`run ${runId}: stopped during the robot check`);
         return; // nothing pressed

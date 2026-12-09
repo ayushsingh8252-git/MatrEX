@@ -306,6 +306,8 @@ export const api = {
   /** The cloud browser's live view during an "I'm not a robot" check. */
   agentLiveUrl: (id: string) => `${API_BASE_URL}/api/me/agent/runs/${id}/live`,
   agentLiveClick: (id: string, x: number, y: number) => http<void>("POST", `/me/agent/runs/${id}/live/click`, { x, y }),
+  /** Characters the candidate reads off a picture code, typed into the page. */
+  agentLiveType: (id: string, text: string) => http<void>("POST", `/me/agent/runs/${id}/live/type`, { text }),
 
   getAnswers: () => http<AnswerBank>("GET", "/me/answers"),
   setAnswer: (key: string, answer: string) => http<AnswerBank>("PUT", `/me/answers/${encodeURIComponent(key)}`, { answer }),

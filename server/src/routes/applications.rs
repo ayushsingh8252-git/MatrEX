@@ -305,8 +305,8 @@ pub async fn pack(
 }
 
 pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<Pack> {
-    let job: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT j.source_url, j.source_kind, c.apply_email FROM applications a \
+    let job: Option<(String, Option<String>, Option<String>, String)> = sqlx::query_as(
+        "SELECT j.source_url, j.source_kind, c.apply_email, j.title FROM applications a \
            JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id \
          WHERE a.id = $1 AND a.user_id = $2",
     )
@@ -314,7 +314,7 @@ pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<
     .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
-    let (apply_url, source_kind, apply_email) =
+    let (apply_url, source_kind, apply_email, job_title) =
         job.ok_or_else(|| AppError::NotFound("Application not found".into()))?;
 
     type ProfileFields = (
@@ -326,16 +326,18 @@ pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<
         String,
         Option<String>,
         Option<f64>,
+        Vec<String>,
+        Vec<String>,
     );
     let profile: Option<ProfileFields> = sqlx::query_as(
         "SELECT full_name, contact_email, phone, current_location, total_experience_years, \
-           role_title, current_company, expected_salary_lpa \
+           role_title, current_company, expected_salary_lpa, skills, preferred_locations \
          FROM candidate_profiles WHERE user_id = $1",
     )
     .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
-    let (name, email, phone, location, experience, role, company, expected) =
+    let (name, email, phone, location, experience, role, company, expected, skills, preferred) =
         profile.ok_or_else(|| AppError::NotFound("Profile not found".into()))?;
 
     let resume_attached: bool =
@@ -382,6 +384,43 @@ pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<
         });
     }
 
+    // Exact restatements of what the candidate already gave, in the shapes
+    // forms ask for. Never a new fact.
+    let derived = |key: &str, label: &str, value: Option<String>| PackField {
+        key: key.to_string(),
+        label: label.to_string(),
+        value,
+        source: "derived",
+        required: false,
+    };
+    let notice = bank.iter().find(|r| r.0 == "notice_period").map(|r| r.2.clone());
+    fields.push(derived("skills", "Skills", (!skills.is_empty()).then(|| skills.join(", "))));
+    fields.push(derived(
+        "preferred_location",
+        "Preferred location",
+        preferred.first().cloned().or_else(|| non_empty(&location)),
+    ));
+    fields.push(derived("state", "State", gujarat_state(&location)));
+    fields.push(derived("notice_days", "Available to join (days)", notice.as_deref().and_then(notice_days)));
+    fields.push(PackField {
+        key: "job_title".to_string(),
+        label: "Position applied for".to_string(),
+        value: non_empty(&job_title),
+        source: "job",
+        required: false,
+    });
+    // The candidate's own saved questions: a form asking the same question
+    // gets their answer.
+    for (key, question, answer) in bank.iter().filter(|r| r.0.starts_with("c_")) {
+        fields.push(PackField {
+            key: key.clone(),
+            label: question.clone(),
+            value: non_empty(answer),
+            source: "answers",
+            required: false,
+        });
+    }
+
     let mut missing: Vec<String> = fields
         .iter()
         .filter(|f| f.required && f.value.is_none())
@@ -403,6 +442,36 @@ pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<
         ready: missing.is_empty(),
         missing,
     })
+}
+
+/// "30 days" → "30", "2 months" → "60", "Immediate" → "0": the notice
+/// period as a number of days, for "Available to join (in days)".
+pub fn notice_days(notice: &str) -> Option<String> {
+    let n = notice.trim().to_lowercase();
+    if n.starts_with("immediate") || n == "0" {
+        return Some("0".into());
+    }
+    let num: f64 = n
+        .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .find(|s| !s.is_empty())?
+        .parse()
+        .ok()?;
+    let days = if n.contains("month") {
+        num * 30.0
+    } else if n.contains("week") {
+        num * 7.0
+    } else if n.contains("day") || !n.chars().any(char::is_alphabetic) {
+        num
+    } else {
+        return None;
+    };
+    Some(format!("{}", days.round() as i64))
+}
+
+/// "Gujarat" when the candidate's city is in Gujarat; None otherwise.
+pub fn gujarat_state(location: &str) -> Option<String> {
+    let l = location.to_lowercase();
+    (l.contains("gujarat") || crate::crawler::normalize::is_gujarat(location)).then(|| "Gujarat".to_string())
 }
 
 /// Records a status change made by MATRIX (the agent) with a timeline note.
@@ -440,4 +509,28 @@ pub async fn record_status(
     }
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{gujarat_state, notice_days};
+
+    #[test]
+    fn notice_in_days() {
+        assert_eq!(notice_days("30 days").as_deref(), Some("30"));
+        assert_eq!(notice_days("Immediate").as_deref(), Some("0"));
+        assert_eq!(notice_days("2 months").as_deref(), Some("60"));
+        assert_eq!(notice_days("3 weeks").as_deref(), Some("21"));
+        assert_eq!(notice_days("45").as_deref(), Some("45"));
+        assert_eq!(notice_days("Negotiable"), None);
+        assert_eq!(notice_days("1.5 months").as_deref(), Some("45"));
+    }
+
+    #[test]
+    fn state_only_for_gujarat() {
+        assert_eq!(gujarat_state("Ahmedabad").as_deref(), Some("Gujarat"));
+        assert_eq!(gujarat_state("Vadodara, Gujarat").as_deref(), Some("Gujarat"));
+        assert_eq!(gujarat_state("Pune"), None);
+        assert_eq!(gujarat_state(""), None);
+    }
 }

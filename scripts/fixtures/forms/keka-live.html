@@ -1,0 +1,40 @@
+<!-- Pattern: Keka careers apply form as served in 2026-12 (labels in sibling
+     elements, Angular formcontrolname, currency pickers, an image captcha). -->
+<form>
+  <div class="form-group"><label>First Name <span class="text-danger">*</span></label><input type="text" formcontrolname="firstName" required></div>
+  <div class="form-group"><label>Middle Name</label><input type="text" formcontrolname="middleName"></div>
+  <div class="form-group"><label>Last Name <span class="text-danger">*</span></label><input type="text" formcontrolname="lastName" required></div>
+  <div class="form-group">
+    <label>Mobile Phone<span>*</span></label>
+    <div class="d-flex">
+      <select name="mobilePhone.countryCode">
+        <option value="+1" selected>United States (+1)</option>
+        <option value="+44">United Kingdom (+44)</option>
+        <option value="+61">Australia (+61)</option>
+        <option value="+971">UAE (+971)</option>
+        <option value="+91">India (+91)</option>
+        <option value="+65">Singapore (+65)</option>
+      </select>
+      <input type="text" formcontrolname="mobilePhone" required>
+    </div>
+  </div>
+  <div class="form-group"><label>Email <span>*</span></label><input type="email" formcontrolname="email" required></div>
+  <div class="form-group"><label>Gender <span>*</span></label>
+    <select name="gender" required><option value="">Select</option><option value="1">Male</option><option value="2">Female</option><option value="3">Non-binary</option><option value="4">Prefer not to disclose</option></select></div>
+  <div class="form-group"><label>Date of Birth</label><input type="text" formcontrolname="dob" placeholder="DD-MM-YYYY"></div>
+  <div class="form-group"><div class="row">
+    <div class="col"><div class="d-flex"><select name="currentSalary.currency"><option>INR</option><option>USD</option></select></div><div><label>Current Salary</label><input type="text" formcontrolname="currentSalary"></div></div>
+  </div></div>
+  <div class="form-group"><div class="row">
+    <div class="col"><div class="d-flex"><select name="expectedSalary.currency"><option>INR</option><option>USD</option></select></div><div><label>Expected Salary</label><input type="text" formcontrolname="expectedSalary"></div></div>
+  </div></div>
+  <div class="form-group"><label>Available To Join (in days)</label><input type="number" formcontrolname="availableToJoin"></div>
+  <div class="form-group"><label>Current Location</label><input type="text" formcontrolname="currentLocation"></div>
+  <div class="form-group"><label>Native Place <span>*</span></label><input type="text" formcontrolname="nativePlace" required></div>
+  <div class="form-group"><label>Skills</label><input type="text" formcontrolname="skills"></div>
+  <div class="form-group"><input type="checkbox" name="candidateConsent" id="consent"><label for="consent">I agree to be contacted about future opportunities</label></div>
+  <div class="d-flex user-select-none mt-10">
+    <div class="d-flex align-items-center gap-1"><img id="imgCaptcha" src="Captcha" alt="Captcha"></div>
+    <div class="form-floating"><input type="text" id="captcha" name="captcha" class="form-control" placeholder="Captcha" required></div>
+  </div>
+</form>

@@ -31,7 +31,19 @@ const FIELDS = [
   { key: "notice_period", label: "Notice period", value: "30 days" },
   { key: "willing_to_relocate", label: "Willing to relocate", value: "Yes" },
   { key: "linkedin_url", label: "LinkedIn", value: "https://linkedin.com/in/asha" },
+  // the candidate's optional answers, and restatements the API derives
+  { key: "gender", label: "Gender", value: "Female" },
+  { key: "native_place", label: "Native place (hometown)", value: "Rajkot" },
+  { key: "skills", label: "Skills", value: "JavaScript, React, Node.js" },
+  { key: "notice_days", label: "Available to join (days)", value: "30" },
+  { key: "state", label: "State", value: "Gujarat" },
+  { key: "preferred_location", label: "Preferred location", value: "Ahmedabad" },
+  { key: "job_title", label: "Position applied for", value: "Frontend Developer" },
 ];
+/** Per-fixture changes to the answers above. */
+const OVERRIDES = {
+  "salary-monthly.html": { gender: "Prefer not to say" },
+};
 const RESUME = { name: "resume.pdf", type: "application/pdf", base64: Buffer.from("%PDF-1.4 test").toString("base64") };
 
 const filledKeys = (r) => new Set(r.filled.map((f) => f.key));
@@ -69,6 +81,33 @@ const FIXTURES = {
   "custom-dropdown-live.html": [
     ["opens the custom dropdown and picks 30 days", (r, d) => d.getElementById("np").textContent === "30 days" && filledKeys(r).has("notice_period")],
   ],
+  "keka-live.html": [
+    ["fills first and last name", (r, d) => value(d, "[formcontrolname=firstName]") === "Asha" && value(d, "[formcontrolname=lastName]") === "Patel"],
+    ["picks +91 over the page's default +1", (r, d) => value(d, "[name='mobilePhone.countryCode']") === "+91"],
+    ["gender from the candidate's own answer", (r, d) => value(d, "[name=gender]") === "2"],
+    ["native place from the candidate's own answer", (r, d) => value(d, "[formcontrolname=nativePlace]") === "Rajkot"],
+    ["salary beside an INR picker is in rupees a year", (r, d) => value(d, "[formcontrolname=currentSalary]") === "600000" && value(d, "[formcontrolname=expectedSalary]") === "900000"],
+    ["available to join is the notice period in days", (r, d) => value(d, "[formcontrolname=availableToJoin]") === "30"],
+    ["skills from the profile", (r, d) => value(d, "[formcontrolname=skills]") === "JavaScript, React, Node.js"],
+    ["never types the picture code", (r, d) => value(d, "#captcha") === ""],
+    ["the picture code isn't reported as an unknown question", (r) => !r.requiredLeft.some((l) => /captcha/i.test(l))],
+    ["nothing required is left", (r) => r.requiredLeft.length === 0],
+    ["never signs up for future opportunities", (r, d) => !d.querySelector("#consent").checked],
+    ["never guesses the date of birth", (r, d) => value(d, "[formcontrolname=dob]") === ""],
+  ],
+  "table-layout.html": [
+    ["reads labels from table cells and camelCase names", (r, d) => value(d, "[name=firstName]") === "Asha" && value(d, "[name=lastName]") === "Patel"],
+    ["key skills from the profile", (r, d) => value(d, "[name=keySkills]") === "JavaScript, React, Node.js"],
+    ["city and state", (r, d) => value(d, "[name=city]") === "Ahmedabad" && value(d, "[name=state]") === "Gujarat"],
+    ["reports the address, PIN code and call time it doesn't have", (r) => ["Address", "PIN Code", "Best time to call"].every((l) => r.requiredLeft.includes(l))],
+  ],
+  "salary-monthly.html": [
+    ["monthly salary in rupees", (r, d) => value(d, "#cur") === "50000" && value(d, "#exp") === "75000"],
+    ["the position applied for", (r, d) => value(d, "#pos") === "Frontend Developer"],
+    ["picks JavaScript, never Java", (r, d) => value(d, "#tech") === "JavaScript"],
+    ["\"prefer not to say\" picks the form's own wording", (r, d) => value(d, "#sex") === "I'd rather not say"],
+    ["ticks a required \"term conditions\" box", (r, d) => d.querySelector("#tc").checked],
+  ],
   "custom-dropdown.html": [
     ["fills the full name", has("full_name")],
     ["answers or reports the custom notice-period dropdown", (r) => filledKeys(r).has("notice_period") || r.requiredLeft.some((l) => /notice/i.test(l))],
@@ -103,7 +142,8 @@ function run(file, dryRun = false) {
   const fill = w.eval(`(${fillSrc.slice(fillSrc.indexOf("function"))})`);
   let result;
   try {
-    result = fill({ fields: FIELDS, resume: dryRun ? undefined : RESUME, dryRun: !!dryRun });
+    const fields = FIELDS.map((f) => (OVERRIDES[file]?.[f.key] ? { ...f, value: OVERRIDES[file][f.key] } : f));
+    result = fill({ fields, resume: dryRun ? undefined : RESUME, dryRun: !!dryRun });
   } catch (e) {
     result = { error: e.message, filled: [], left: [], requiredLeft: [], unmatched: [], resume: false };
   }

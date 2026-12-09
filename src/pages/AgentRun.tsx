@@ -150,7 +150,11 @@ export default function AgentRunPage() {
       );
       break;
     case "browser":
-      now = liveCheck ? (
+      now = liveCheck && latest?.title === "Type the code from the picture" ? (
+        <Panel tone="turn" title="Type the code from the picture" subtitle="This is MATRIX's browser on the company's form, live. Type the characters you see in the picture and press Send. I press Submit right after.">
+          <LiveView runId={run.id} typing />
+        </Panel>
+      ) : liveCheck ? (
         <Panel tone="turn" title="Tick “I'm not a robot”" subtitle="This is MATRIX's browser on the company's page, live. Click the box below, and any pictures Google asks for. I press Submit as soon as it's accepted.">
           <LiveView runId={run.id} />
         </Panel>
@@ -385,8 +389,10 @@ function Panel({
 }
 
 /** The browser's live frames; a click on the picture is a click on the page. */
-function LiveView({ runId }: { runId: string }) {
+function LiveView({ runId, typing }: { runId: string; typing?: boolean }) {
   const [n, setN] = useState(0);
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
   const [dot, setDot] = useState<{ x: number; y: number; id: number }>();
   const img = useRef<HTMLImageElement>(null);
   const next = (delay: number) => {
@@ -421,6 +427,34 @@ function LiveView({ runId }: { runId: string }) {
       <span className="absolute top-2 left-2 inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
         <span className="size-1.5 animate-pulse rounded-full bg-white" /> LIVE
       </span>
+      {typing && (
+        <form
+          className="flex gap-2 border-t-2 border-amber-300 bg-white p-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = code.trim();
+            if (!text) return;
+            setSent(true);
+            void api.agentLiveType(runId, text).then(() => setCode("")).catch(() => setSent(false));
+          }}
+        >
+          <Input
+            aria-label="The characters in the picture"
+            placeholder="Characters in the picture"
+            value={code}
+            maxLength={40}
+            autoComplete="off"
+            onChange={(e) => {
+              setCode(e.target.value);
+              setSent(false);
+            }}
+            className="flex-1"
+          />
+          <Button type="submit" disabled={!code.trim()}>
+            {sent ? "Sent" : "Send"}
+          </Button>
+        </form>
+      )}
     </div>
   );
 }

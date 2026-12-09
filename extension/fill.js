@@ -75,7 +75,7 @@ export function matrixFill(input) {
         // another field comes first: what's before it is that field's label
         if (prev.matches("input, select, textarea, button") || prev.querySelector("input, select, textarea")) break;
         const forOther = prev.matches("label[for]") && prev.htmlFor !== el.id;
-        if (!forOther && prev.matches("label, legend, .label, [class*='label'], h4, h5, h6, p, span, div")) {
+        if (!forOther && prev.matches("label, legend, .label, [class*='label'], h4, h5, h6, p, span, div, td, th, dt")) {
           const t = text(prev);
           if (t && t.length <= 160) return t;
         }
@@ -90,18 +90,29 @@ export function matrixFill(input) {
 
   /* ----------------------------------------------------------- rules */
   const RULES = [
-    ["first_name", /^(first|given) ?name$|^fname$/],
-    ["last_name", /^(last|family|sur) ?name$|^surname$|^lname$/],
+    ["first_name", /^(first|given)( ?name)?$|^fname$/],
+    ["last_name", /^(last|family|sur)( ?name)?$|^surname$|^lname$/],
     ["full_name", /^(full |your |candidate |applicant )?name$|^name of (the )?(candidate|applicant)$/],
     ["email", /e ?mail/],
     ["phone", /phone|mobile|contact (no|number)|whatsapp|cell/],
-    ["expected_ctc", /(expected|desired) (ctc|salary|compensation|package)|salary expectation/],
-    ["current_ctc_lpa", /(current|present|existing) (ctc|salary|compensation|package)|^ctc$/],
+    ["expected_ctc", /(expected|desired)( monthly| annual| yearly)? (ctc|salary|compensation|package)|salary expectation/],
+    ["current_ctc_lpa", /(current|present|existing|last drawn)( monthly| annual| yearly)? (ctc|salary|compensation|package)|^ctc$/],
+    // "Available to join (in days)", "Notice period (in days)": a number of days
+    ["notice_days", /\b(join|joining|notice)\b.*\bdays?\b|\bdays?\b.*\b(join|joining|notice)\b/],
     ["notice_period", /notice/],
     ["experience", /total (work )?experience|years of experience|experience in years|^(work )?experience( years)?$|^exp$/],
     ["role_title", /current (role|designation|title|position|job title)|^designation$/],
     ["current_company", /current (company|employer|organi[sz]ation)|^(company|employer) name$/],
+    // Only ever the candidate's own answers (Settings → Application answers).
+    ["gender", /^gender$|^sex$|^gender identity$/],
+    ["native_place", /native|home ?town|place of origin/],
+    ["pin_code", /pin ?code|postal ?code|zip ?code|^pin$|^zip$/],
+    ["address", /^(full |residential |current |permanent |postal |correspondence )?address( line 1)?$/],
+    ["state", /^state$|^state (province|region)$/],
+    ["preferred_location", /location preference|preferred (job |work )?location|^job location$|^preferred city$/],
     ["location", /current (city|location)|^city$|^(current )?location$|where are you (based|located)/],
+    ["skills", /^(key |technical |primary |core )?skills?( set)?( comma separated)?$|^skill set|^technolog(y|ies)( stack)?$|^tech stack$/],
+    ["job_title", /^(position|post|role|job|opening)( applied| applying)?( for)?$|^appl(y|ying|ied) for( the)?( position| post| role| job| technology)?$|^job title$/],
     ["work_authorization", /work authori[sz]ation|authori[sz]ed to work|right to work|visa status|citizenship/],
     ["willing_to_relocate", /relocat/],
     ["linkedin_url", /linked ?in/],
@@ -138,7 +149,7 @@ export function matrixFill(input) {
   }
 
   // Checkboxes MATRIX may tick: required consent, nothing else.
-  const CONSENT = /\b(agree|accept|consent|acknowledge)\b|privacy (policy|notice|statement)|terms (and|of)|data (protection|processing|privacy)|gdpr|dpdp|process(ing)? (of )?my (personal )?(data|information)|\b(confirm|declare|certify) that (the |all )?(information|details|above)/;
+  const CONSENT = /\b(agree|accept|consent|acknowledge)\b|privacy (policy|notice|statement)|terms? (and |& |of )?(conditions|use|service)|data (protection|processing|privacy)|gdpr|dpdp|process(ing)? (of )?my (personal )?(data|information)|\b(confirm|declare|certify) that (the |all )?(information|details|above)/;
   const CLAIM = /\bi (am|hold|was|will)\b|\bi have (?!read|understood|reviewed)|\byears?\b|citizen|visa|authori[sz]ed to work|right to work|sponsorship|degree|graduat|relocat|over the age|\b18\b|criminal|convict|currently employed|notice period|disabilit|veteran/;
   const SIGNUP = /newsletter|marketing|promotion|offers|updates|future (job )?opportunit|talent (pool|community|network)|job alerts|subscribe|contact me about/;
 
@@ -172,6 +183,9 @@ export function matrixFill(input) {
     const yn = yesNo(value);
     const n = parseFloat(number(value) ?? "NaN");
     const opts = options.filter((o) => norm(o.text) && !/^(select|choose|please select|\-+)/.test(norm(o.text)));
+    // "Prefer not to say" is worded many ways; never anything else in its place
+    const UNSAID = /prefer not|rather not|not (to )?(say|disclose|specif)|undisclosed|decline/;
+    if (UNSAID.test(v)) return opts.find((o) => UNSAID.test(norm(o.text)));
     return (
       opts.find((o) => norm(o.text) === v || norm(o.value) === v) ||
       (yn && opts.find((o) => norm(o.text).startsWith(yn))) ||
@@ -186,7 +200,44 @@ export function matrixFill(input) {
     );
   }
 
-  function fill(el, value) {
+  /** A phone country-code picker, when the candidate's number is Indian. */
+  function dialCode(el, label) {
+    const opts = [...el.options];
+    if (opts.filter((o) => /\+\s?\d{1,4}\b/.test(o.text)).length < 5) return false;
+    if (!/country|dial|isd|code|^\+\d+$/.test(norm(`${label} ${el.name || ""} ${el.id || ""}`))) return false;
+    const phone = (values.get("phone") || "").replace(/\D/g, "");
+    return phone.length === 10 || (phone.length === 12 && phone.startsWith("91"));
+  }
+  /** A currency picker next to the field (Keka's "INR" beside the salary). */
+  function currencyNear(el) {
+    const box = el.parentElement?.parentElement?.parentElement;
+    return !!box && [...box.querySelectorAll("select")].some((s) => s !== el && [...s.options].some((o) => /\binr\b|₹|rupee/i.test(o.text)));
+  }
+  /**
+   * The candidate's CTC (in LPA) in the unit the field states: per month or
+   * per year in rupees, or lakhs. With no unit stated, or a value that isn't
+   * a plain LPA figure ("Fresher"), it stays as the candidate wrote it.
+   */
+  function salary(value, label, el) {
+    if (!/^\s*\d+(\.\d+)?\s*(lpa|lakhs?|lacs?)?( per annum)?\s*$/i.test(value)) return value;
+    const lpa = parseFloat(number(value));
+    const n = norm(label);
+    if (/month|\bpm\b/.test(n)) return String(Math.round((lpa * 100000) / 12));
+    if (/\blpa\b|lakh|\blac/.test(n)) return String(lpa);
+    if (/annual|yearly|per annum|\bpa\b|\binr\b|\brs\b|rupees/.test(n) || currencyNear(el)) return String(Math.round(lpa * 100000));
+    return value;
+  }
+
+  function fill(el, value, key) {
+    if ((key === "current_ctc_lpa" || key === "expected_ctc") && !(el instanceof HTMLSelectElement)) value = salary(value, labelOf(el), el);
+    if (key === "skills" && el instanceof HTMLSelectElement) {
+      // one of the candidate's own skills, exactly; never a near spelling ("Java" for "JavaScript")
+      const mine = value.split(",").map(norm);
+      const o = [...el.options].find((o) => mine.includes(norm(o.text)));
+      if (!o) return false;
+      setNative(el, o.value);
+      return true;
+    }
     if (el instanceof HTMLSelectElement) {
       const o = pickOption([...el.options], value);
       if (!o) return false;
@@ -315,6 +366,18 @@ export function matrixFill(input) {
       }
       continue;
     }
+    // A picture code is the candidate's to type, at submit (live view).
+    if (/captcha|security code/.test(norm(`${label} ${el.name || ""} ${el.id || ""}`))) continue;
+    // The phone's country code: +91 for an Indian number.
+    if (el instanceof HTMLSelectElement && dialCode(el, label)) {
+      const o = [...el.options].find((o) => /\+\s?91\b|\(91\)/.test(o.text) || /^\+?91$/.test(o.value.trim()));
+      // a code someone chose stays; the page's default (often +1) doesn't
+      if (o && el.value !== o.value && empty(el)) {
+        setNative(el, o.value);
+        filled.push({ label: label || "Country code", key: "phone", how: "rule" });
+      }
+      continue;
+    }
     if (!empty(el)) continue;
     if (DATE.test(el.type)) {
       if (label) leave(label, el); // dates are never guessed
@@ -322,7 +385,7 @@ export function matrixFill(input) {
     }
     const [key, how] = keyFor(label);
     const value = key && valueFor(key);
-    if (value && fill(el, value)) {
+    if (value && fill(el, value, key)) {
       filled.push({ label: label || key, key: key === "first_name" || key === "last_name" ? "full_name" : key, how });
     } else if (el instanceof HTMLSelectElement && !placeholder(el)) {
       // A default we couldn't improve on: it stays, so it isn't "required and empty".
