@@ -24,6 +24,7 @@
  *   unmatched: [label],   // empty fields no rule matched (worth asking about)
  *   left: [label],        // fields still empty after filling
  *   requiredLeft: [label], // of those, the ones the form marks required
+ *   openLeft: [label],    // of those, free-text boxes (an AI draft may answer them, after checks)
  *   resume: boolean,      // whether the resume was attached
  * }
  */
@@ -261,12 +262,16 @@ export function matrixFill(input) {
   const unmatched = [];
   const left = [];
   const requiredLeft = []; // left empty although the form requires them
+  const openLeft = []; // of those, free-text boxes
   const labelEl = (el) => (el.id && doc.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || el.closest("label");
   const isRequired = (el) =>
     el.required || el.getAttribute("aria-required") === "true" || /\*/.test(labelEl(el)?.textContent || "") || !!el.closest(".wpcf7-acceptance, .wpcf7-validates-as-required");
   const leave = (label, el) => {
     left.push(label);
-    if (el && isRequired(el)) requiredLeft.push(label);
+    if (el && isRequired(el)) {
+      requiredLeft.push(label);
+      if (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && /^(text|)$/.test(el.type))) openLeft.push(label);
+    }
   };
   const TEXTY = /^(text|email|tel|url|number|search|date|month|datetime-local|)$/;
   const DATE = /^(date|month|datetime-local)$/;
@@ -434,5 +439,5 @@ export function matrixFill(input) {
   }
 
   const uniq = (a) => [...new Set(a)].slice(0, 30);
-  return { filled, unmatched: uniq(unmatched), left: uniq(left), requiredLeft: uniq(requiredLeft), resume: resumeAttached };
+  return { filled, unmatched: uniq(unmatched), left: uniq(left), requiredLeft: uniq(requiredLeft), openLeft: uniq(openLeft), resume: resumeAttached };
 }

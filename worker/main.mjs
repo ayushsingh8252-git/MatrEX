@@ -217,9 +217,27 @@ async function work(browser, job) {
         r = { ...again, filled: [...r.filled, ...again.filled], resume: r.resume || again.resume };
       }
     }
+    if (r.openLeft?.length) {
+      // Required free-text questions ("Why do you want to join us?"): the API
+      // may draft answers from the profile and the job, checked, with consent.
+      // Kept on the run, so the submit task types the same text that was approved.
+      const d = await api("POST", `/api/worker/runs/${runId}/drafts`, { questions: r.openLeft.slice(0, 10) }).catch(() => null);
+      const answers = d?.status === 200 ? d.data?.answers ?? {} : {};
+      const extra = Object.entries(answers).map(([label, value], i) => ({ key: `ai_${i}`, label, value }));
+      if (extra.length) {
+        const mapping = Object.fromEntries(extra.map((f) => [f.label, f.key]));
+        const again = await frame.evaluate(matrixFill, { fields: [...job.fields, ...extra], resume: job.resume, mapping });
+        r = { ...again, filled: [...r.filled, ...again.filled], resume: r.resume || again.resume };
+      }
+    }
     for (const f of r.filled) {
       const title = f.key === "consent" ? `Ticked “${f.label}”` : `Filled ${f.label}`;
-      await step("act", title.slice(0, 200), f.how === "ai" ? "AI matched this question to your saved answer." : undefined);
+      const how = f.key.startsWith("ai_")
+        ? "AI wrote this answer from your profile and the job. Read it before you approve."
+        : f.how === "ai"
+          ? "AI matched this question to your saved answer."
+          : undefined;
+      await step("act", title.slice(0, 200), how);
     }
     if (r.resume) await step("act", "Attached your resume");
     const filledKeys = [...new Set(r.filled.map((f) => f.key))].sort();

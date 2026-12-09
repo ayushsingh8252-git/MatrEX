@@ -127,7 +127,10 @@ pub fn step_message(
             }
         }
         ("approval", "Check the filled form") => Some((
-            format!("🖼 <b>Check the filled form</b> (screenshot above)\n{detail}"),
+            format!(
+                "🖼 <b>Check the filled form</b> (screenshot above)\n{}",
+                escape(&truncate(step.detail.as_deref().unwrap_or_default(), 3000))
+            ),
             Some(json!([
                 [button("✅ Submit it", format!("ag:sub:{run_id}"))],
                 [button("✋ I'll do it myself", format!("ag:self:{run_id}"))],

@@ -36,7 +36,7 @@ const PROFILE = [
   ["github_url", "GitHub", "https://github.com/example"],
   ["portfolio_url", "Portfolio", "https://example.com"],
   // optional answers a candidate gives once, and what the API derives
-  ["gender", "Gender", "Prefer not to say"],
+  ["gender", "Gender", process.env.PROBE_GENDER ?? "Prefer not to say"],
   ["native_place", "Native place (hometown)", "Rajkot"],
   ["address", "Full address", "12 Example Society, Ahmedabad"],
   ["pin_code", "PIN code", "380015"],

@@ -57,7 +57,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* ------------------------------------------------- fixture careers site */
 const submissions = {}; // path -> [fields]
 const gets = {};
-const form = (n, { captcha = false, extra = false, phone = true, consent = false, code = false } = {}) => `<!doctype html><html><head><title>Apply · E2E Forms</title></head><body>
+const form = (n, { captcha = false, extra = false, phone = true, consent = false, code = false, why = false } = {}) => `<!doctype html><html><head><title>Apply · E2E Forms</title></head><body>
 <h1>Apply for Frontend Developer</h1>
 <form method="post" action="/apply/${n}" enctype="multipart/form-data">
   <div class="field"><label for="name">Full name *</label><input id="name" name="name" required></div>
@@ -67,6 +67,7 @@ const form = (n, { captcha = false, extra = false, phone = true, consent = false
     <select id="notice" name="notice"><option value="">Select</option><option value="0">Immediate</option><option value="30">30 days</option><option value="60">60 days</option></select></div>
   <div class="field"><label for="ctc">Current CTC (LPA)</label><input id="ctc" name="ctc"></div>
   ${extra ? `<div class="field"><label for="besttime">Best time to call *</label><input id="besttime" name="besttime" required></div>` : ""}
+  ${why ? `<div class="field"><label for="why">Why do you want to join us? *</label><textarea id="why" name="why" required></textarea></div>` : ""}
   <div class="field"><label for="cv">Resume</label><input id="cv" name="cv" type="file" required></div>
   <div class="field"><label for="note">Anything else?</label><textarea id="note" name="note"></textarea></div>
   ${consent ? `<div class="field"><label><input type="checkbox" name="consent" value="yes" required> I agree to the privacy policy *</label></div>` : ""}
@@ -105,7 +106,7 @@ const site = http.createServer((req, res) => {
     }
     if (url.pathname.startsWith("/apply/")) {
       gets[n] = (gets[n] ?? 0) + 1;
-      return res.end(form(n, { captcha: n === "2" || n === "8", extra: n === "3", phone: !(n === "4" && gets[n] > 1), consent: n === "9", code: n === "10" }));
+      return res.end(form(n, { captcha: n === "2" || n === "8", extra: n === "3", phone: !(n === "4" && gets[n] > 1), consent: n === "9", code: n === "10", why: n === "11" }));
     }
     res.statusCode = 404;
     res.end("not found");
@@ -154,6 +155,33 @@ const bot = http.createServer((req, res) => {
   });
 });
 await new Promise((r) => bot.listen(8099, "0.0.0.0", r));
+
+/* ------------------------------------------- mock Claude (port 8098) */
+// Answer drafts get a written answer; anything else (label matching) gets none.
+const WHY_ANSWER =
+  "I enjoy building React interfaces as a Developer, and this Frontend Developer role lets me keep doing that on products people use every day. I would bring care for detail, clear communication and steady delivery to the team.";
+const draftRequests = [];
+const ai = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    const text = JSON.stringify(JSON.parse(body || "{}").messages ?? []);
+    let reply = "{}";
+    if (text.includes("<questions>")) {
+      draftRequests.push(text);
+      reply = JSON.stringify({ answers: { "Why do you want to join us?": WHY_ANSWER } });
+    }
+    const ev = (type, o) => `event: ${type}\ndata: ${JSON.stringify({ type, ...o })}\n\n`;
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.end(
+      ev("message_start", { message: {} }) +
+        ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: reply } }) +
+        ev("message_delta", { delta: { stop_reason: "end_turn" } }) +
+        ev("message_stop", {}),
+    );
+  });
+});
+await new Promise((r) => ai.listen(8098, "0.0.0.0", r));
 
 /* ------------------------------------------------------------- helpers */
 let cookie = "";
@@ -217,6 +245,7 @@ try {
   // Its own company: MATRIX sends at most 3 applications to one company.
   company(`${CO}-embed`, "E2E Embedded Ltd");
   company(`${CO}-code`, "E2E Picture Code Ltd");
+  company(`${CO}-why`, "E2E Why Ltd");
   const ids = {
     happy: job(1, `${SITE}/jobs/1`),
     captcha: job(2, `${SITE}/apply/2`),
@@ -228,6 +257,8 @@ try {
     captchaStop: job(8, `${SITE}/apply/8`),
     embedded: job(9, `${SITE}/embed/9`, `${CO}-embed`),
     code: job(10, `${SITE}/apply/10`, `${CO}-code`),
+    why: job(11, `${SITE}/apply/11`, `${CO}-why`),
+    whyAi: job(12, `${SITE}/apply/11?again`, `${CO}-why`),
   };
 
   const email = `browser-${Date.now()}@example.com`;
@@ -360,6 +391,31 @@ try {
   check("the answer is saved for later forms", (r.data.custom ?? []).some((c) => c.question === "Best time to call" && c.answer === "After 6 pm"), JSON.stringify(r.data.custom));
   await call("POST", `/api/me/agent/runs/${run.id}/cancel`);
 
+  /* 3b. a required open question: no draft without consent, then an AI draft named for approval */
+  ({ run } = await startRun(ids.why));
+  ({ run } = await fillAndWait(run.id));
+  check("no AI draft without consent to AI help", run.status === "handoff" && draftRequests.length === 0, `${run.status} ${draftRequests.length}`);
+  await call("POST", `/api/me/agent/runs/${run.id}/cancel`);
+  r = await call("GET", "/api/me/settings");
+  await call("PUT", "/api/me/settings", { ...r.data, aiDrafts: true });
+  ({ run } = await startRun(ids.whyAi));
+  ({ run } = await fillAndWait(run.id));
+  check("open question drafted: the form waits for approval", run.status === "awaiting_submit", `${run.status} ${run.steps.at(-1)?.detail}`);
+  const wrote = run.steps.find((s) => s.title === "Filled Why do you want to join us?");
+  check("the drafted answer is marked as AI-written", /AI wrote this answer/.test(wrote?.detail ?? ""), JSON.stringify(wrote));
+  const gateWhy = run.steps.at(-1);
+  check("the approval shows the AI's text", gateWhy.kind === "approval" && /Written by AI/.test(gateWhy.detail) && gateWhy.detail.includes(WHY_ANSWER), gateWhy.detail);
+  check("nothing submitted before approval (AI draft)", !submissions["11"]);
+  await call("POST", `/api/me/agent/runs/${run.id}/submit`);
+  run = await waitRun(run.id, ["done", "handoff"]);
+  check("submitted once with the approved text", run.status === "done" && (submissions["11"] ?? []).length === 1 && submissions["11"][0].why === WHY_ANSWER, `${run.status} ${JSON.stringify(submissions["11"]?.[0])}`);
+  check("drafted once, not again at submit", draftRequests.length === 1, String(draftRequests.length));
+  check("the draft's prompt holds the job, not contact details", draftRequests[0]?.includes("Frontend Developer 12") && !draftRequests[0]?.includes(email) && !draftRequests[0]?.includes("98765"));
+  r = await call("GET", "/api/me/settings");
+  await call("PUT", "/api/me/settings", { ...r.data, aiDrafts: false });
+  // eight browser fills so far; the day's limit is 10: start the rest fresh
+  psql(`DELETE FROM audit_log WHERE user_id = (SELECT id FROM users WHERE email = '${email}') AND action = 'browser_fill'`);
+
   /* 4. the form changed between approval and submit */
   ({ run } = await startRun(ids.changing));
   ({ run } = await fillAndWait(run.id));
@@ -427,6 +483,7 @@ try {
   } catch {}
   site.close();
   bot.close();
+  ai.close();
 }
 
 console.log(`\n${passed}/${passed + failures.length} passed`);
