@@ -94,22 +94,45 @@ export async function formFrame(page) {
   }
   // An application form has a file field or several fields; a newsletter or
   // search box (two fields) on a job page means the form is behind Apply.
+  // A file field counts only next to visible fields: a closed "Apply now"
+  // modal keeps its (styled, hidden) file input in the page.
   const file = await frame.evaluate(() => [...document.querySelectorAll("input[type=file]")].length > 0).catch(() => false);
-  return { frame, fields, ready: file || fields >= 4 };
+  return { frame, fields, ready: fields >= 4 || (file && fields >= 2) };
 }
 
-/** Opens a page, trying once more after a network error (a dropped TLS session, say). */
+/** Opens a page, trying twice more after a network error (a dropped TLS session, say). */
 export async function open(page, url) {
   for (let i = 0; ; i++) {
     try {
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
       break;
     } catch (e) {
-      if (i > 0 || !/net::ERR_/.test(String(e.message))) throw e;
+      if (i > 1 || !/net::ERR_/.test(String(e.message))) throw e;
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
   await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+  await settle(page, true);
+}
+
+/**
+ * Pages built in the browser (Keka, say) can still be empty when loaded:
+ * waits up to 6 s for a form, or (`orApply`) an Apply button, before the
+ * worker decides there is neither.
+ */
+export async function settle(page, orApply = false) {
+  await page
+    .waitForFunction(
+      (orApply) => {
+        const shown = (el) => el.getClientRects().length > 0;
+        const fields = [...document.querySelectorAll("input:not([type=hidden]), textarea, select")].filter(shown).length;
+        const apply = orApply && [...document.querySelectorAll("a, button")].some((el) => shown(el) && /^\s*apply\b/i.test(el.textContent || ""));
+        return fields >= 4 || apply;
+      },
+      orApply,
+      { timeout: 6_000, polling: 300 },
+    )
+    .catch(() => {});
 }
 
 export const APPLY = /^\s*(apply( now| online| here| to (this )?job| for (this|the) (job|position|role|opening))?|i'?m interested)\s*$/i;
@@ -154,6 +177,7 @@ export async function clickApply(ctx, page, name) {
   const opened = (await popup) ?? page;
   await opened.waitForLoadState("domcontentloaded").catch(() => {});
   await opened.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+  await settle(opened);
   return opened;
 }
 

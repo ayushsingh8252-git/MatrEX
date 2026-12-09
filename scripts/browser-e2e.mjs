@@ -411,6 +411,8 @@ try {
   check("live view asks for the picture code", live.step?.title === "Type the code from the picture", live.step?.title);
   r = await call("POST", `/api/me/agent/runs/${run.id}/live/type`, { text: " " });
   check("an empty code is refused", r.status === 422, String(r.status));
+  // as on the page: the code box appears with the first live picture
+  for (let i = 0; i < 40 && (await fetch(`${BASE}/api/me/agent/runs/${run.id}/live`, { headers: { cookie } })).status !== 200; i++) await sleep(250);
   r = await call("POST", `/api/me/agent/runs/${run.id}/live/type`, { text: "7XK2P" });
   check("the candidate's code accepted", r.status === 204, String(r.status));
   run = await waitRun(run.id, ["done", "handoff"]);
