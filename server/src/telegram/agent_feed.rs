@@ -169,6 +169,31 @@ pub fn step_message(
         ("observe", t) if t.contains("browser") || t.contains("confirm") || t.contains("didn't accept") => {
             Some((format!("⚠️ <b>{}</b>\n{detail}", escape(t)), None))
         }
+        ("act", "Over to you")
+            if step.data.as_ref().and_then(|d| d["questions"].as_array()).is_some_and(|q| !q.is_empty()) =>
+        {
+            // The form asked questions MATRIX has no answer for: answered once
+            // in MATRIX, saved, and the form is filled again.
+            let qs: Vec<String> = step.data.as_ref().and_then(|d| d["questions"].as_array()).into_iter().flatten()
+                .filter_map(|q| q.as_str()).map(|q| format!("• {}", escape(q))).collect();
+            let mut rows = Vec::new();
+            if let Some(u) = edit_url {
+                rows.push(json!([url_button("✍️ Answer in MATRIX", u)]));
+            }
+            rows.push(stop());
+            Some((
+                format!("📝 <b>The form asks a few things I don't know yet</b>
+{}
+
+Answer them once in MATRIX: I save them for every form that asks, and fill this one again. Nothing is submitted without you.", qs.join("
+")),
+                Some(Value::Array(rows)),
+            ))
+        }
+        ("observe", "Type the code from the picture") => Some((
+            "🧩 <b>One check only you can do.</b> The company's form shows a picture code. Open the live view in MATRIX, type the characters you see, and I'll press Submit right after.".to_string(),
+            edit_url.map(|u| json!([[url_button("Open the live view", u)]])),
+        )),
         ("act", "Over to you") => {
             let url = draft.and_then(|d| d["applyUrl"].as_str()).unwrap_or_default();
             let mut rows = Vec::new();

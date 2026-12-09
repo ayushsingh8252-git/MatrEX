@@ -599,6 +599,25 @@ pub struct ResultBody {
     /// "text" for a picture code the candidate types; otherwise a box to tick.
     #[serde(default, rename = "captchaKind")]
     captcha_kind: Option<String>,
+    /// Required questions the form asks that MATRIX has no answer for.
+    #[serde(default, rename = "requiredLeft")]
+    required_left: Vec<String>,
+}
+
+/// The required questions a candidate can answer once for a retry: not file
+/// uploads (the resume is attached separately), trimmed, at most 10.
+pub fn askable(required_left: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for q in required_left {
+        let q: String = q.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
+        let l = q.to_lowercase();
+        if q.is_empty() || ["resume", "upload", "attach", "file", "captcha"].iter().any(|w| l.contains(w)) || out.contains(&q) {
+            continue;
+        }
+        out.push(q);
+    }
+    out.truncate(10);
+    out
 }
 
 #[derive(Deserialize)]
@@ -724,7 +743,21 @@ pub async fn result(
                 add_over_to_you(db, run_id, "Check your email for a confirmation from the company. If there is one, tell me it's submitted; if not, submit the form yourself.").await?;
             } else {
                 add_step(db, run_id, "observe", "MATRIX's browser stopped", Some(&why), None).await?;
-                add_over_to_you(db, run_id, "Nothing was submitted. Open the apply page and fill it yourself; the extension can help.").await?;
+                let questions = askable(&body.required_left);
+                if questions.is_empty() {
+                    add_over_to_you(db, run_id, "Nothing was submitted. Open the apply page and fill it yourself; the extension can help.").await?;
+                } else {
+                    // Answer once, and every form asking the same question gets it.
+                    add_step(
+                        db,
+                        run_id,
+                        "act",
+                        "Over to you",
+                        Some("Nothing was submitted. Answer these questions once and I'll fill the form again; your answers are saved for other forms too. Or open the apply page and fill it yourself."),
+                        Some(json!({ "questions": questions })),
+                    )
+                    .await?;
+                }
             }
         }
     }
@@ -775,6 +808,13 @@ mod tests {
         assert!(super::refused_button("Sign in to apply") && super::refused_button("Submit") && !super::refused_button("I'm interested"));
         assert!(super::about_robot_check("The CAPTCHA verification 'I'm not a robot' is not checked"));
         assert!(!super::about_robot_check("Email field shows an error"));
+    }
+
+    #[test]
+    fn askable_questions() {
+        let q = super::askable(&["Best time to call".into(), "Resume".into(), "File upload".into(), "  Native   Place ".into(), "Best time to call".into(), "Captcha".into()]);
+        assert_eq!(q, vec!["Best time to call".to_string(), "Native Place".to_string()]);
+        assert!(super::askable(&(0..20).map(|i| format!("Question {i}")).collect::<Vec<_>>()).len() == 10);
     }
 
     #[test]

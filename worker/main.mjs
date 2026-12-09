@@ -36,6 +36,7 @@ import {
   formFrame,
   guardedContext,
   markSubmit,
+  open,
   outcome,
   pageBlockers,
   toForm,
@@ -168,15 +169,14 @@ async function work(browser, job) {
     }
     let page = await ctx.newPage();
     page.setDefaultTimeout(20_000);
-    await page.goto(job.applyUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+    await open(page, job.applyUrl);
     const host = new URL(page.url()).hostname;
     let openedSeq = await step("act", `Opened ${host}`, (await page.title()).slice(0, 200) || undefined, page);
     if (await toForm(page)) openedSeq = await step("act", "Opened the application form", undefined, page);
 
     let blocker = await page.evaluate(pageBlockers);
-    let { frame, fields } = await formFrame(page);
-    if (!blocker && fields < 2) {
+    let { frame, fields, ready } = await formFrame(page);
+    if (!blocker && !ready) {
       // a job page: the form is behind an Apply button or link
       let opened = await clickApply(ctx, page);
       let found = "Clicked Apply";
@@ -231,7 +231,7 @@ async function work(browser, job) {
     if (r.requiredLeft.length) {
       const reason = `These required fields need answers MATRIX doesn't have: ${r.requiredLeft.join(", ")}. Add them in Settings → Application answers, or fill them yourself.`;
       await step("observe", "Stopped here", reason, page);
-      return await result({ outcome: "blocked", reason, ...report });
+      return await result({ outcome: "blocked", reason, ...report, requiredLeft: r.requiredLeft });
     }
     if (task === "fill") {
       const seq = await step(

@@ -119,6 +119,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me/agent/runs/{id}/confirm", post(agent::confirm))
         .route("/me/agent/runs/{id}/cancel", post(agent::cancel))
         .route("/me/agent/runs/{id}/browser", post(agent::browser_fill))
+        .route("/me/agent/runs/{id}/retry", post(agent::retry))
         .route("/me/agent/runs/{id}/submit", post(agent::browser_submit))
         .route("/me/agent/runs/{id}/self", post(agent::browser_self))
         .route("/me/agent/runs/{id}/shots/{seq}", get(agent::shot))

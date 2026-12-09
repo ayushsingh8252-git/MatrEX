@@ -105,6 +105,7 @@ export function matrixFill(input) {
     ["current_company", /current (company|employer|organi[sz]ation)|^(company|employer) name$/],
     // Only ever the candidate's own answers (Settings → Application answers).
     ["gender", /^gender$|^sex$|^gender identity$/],
+    ["highest_qualification", /highest (qualification|education|degree)|^(educational )?qualification$|^education( qualification)?$/],
     ["native_place", /native|home ?town|place of origin/],
     ["pin_code", /pin ?code|postal ?code|zip ?code|^pin$|^zip$/],
     ["address", /^(full |residential |current |permanent |postal |correspondence )?address( line 1)?$/],
@@ -383,7 +384,9 @@ export function matrixFill(input) {
       if (label) leave(label, el); // dates are never guessed
       continue;
     }
-    const [key, how] = keyFor(label);
+    let [key, how] = keyFor(label);
+    // a phone box labelled only by its dial code ("+91"), or typed as tel
+    if (!key && (el.type === "tel" || /^\+\d{1,4}$/.test(norm(label))) && valueFor("phone")) [key, how] = ["phone", "rule"];
     const value = key && valueFor(key);
     if (value && fill(el, value, key)) {
       filled.push({ label: label || key, key: key === "first_name" || key === "last_name" ? "full_name" : key, how });

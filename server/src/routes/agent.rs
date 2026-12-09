@@ -1187,6 +1187,67 @@ pub async fn browser_self_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> 
 }
 
 /// The hand-off step after the cloud browser stops: the candidate finishes.
+/// The questions a stopped browser run asked the candidate to answer.
+fn retry_questions(run: &Run) -> Vec<String> {
+    run.steps
+        .iter()
+        .rev()
+        .find(|s| s.title == "Over to you")
+        .and_then(|s| s.data.as_ref())
+        .and_then(|d| d["questions"].as_array())
+        .map(|a| a.iter().filter_map(|q| q.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+/// The candidate answered the questions the form asked: they're saved to
+/// their answers (so later forms get them too), and the browser fills the
+/// form again. Nothing is submitted without their approval, as always.
+pub async fn retry_run(state: &AppState, user_id: Uuid, run_id: Uuid, answers: &[(String, String)]) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    let asked = retry_questions(&run);
+    if run.status != "handoff" || asked.is_empty() {
+        return Err(AppError::Conflict("This run isn't waiting for answers to the form's questions.".into()));
+    }
+    if !run.cloud_browser {
+        return Err(AppError::Conflict("MATRIX's browser isn't available right now. Fill the form yourself, or try later.".into()));
+    }
+    let mut v = Validator::default();
+    for (q, a) in answers {
+        v.check(asked.contains(q), "answers", "The form didn't ask this.")
+            .check(!a.trim().is_empty(), "answers", "Write an answer to each question.")
+            .check(a.chars().count() <= 1000, "answers", "Keep answers under 1000 characters.");
+    }
+    v.check(!answers.is_empty(), "answers", "Write an answer.").finish()?;
+    let existing: i64 = sqlx::query_scalar("SELECT count(*) FROM answer_bank WHERE user_id = $1 AND key LIKE 'c\\_%'")
+        .bind(user_id)
+        .fetch_one(&state.db)
+        .await?;
+    if existing + answers.len() as i64 > super::answers::MAX_CUSTOM {
+        return Err(AppError::Conflict("You can keep up to 50 saved questions. Remove some in Settings → Application answers.".into()));
+    }
+    if crate::audit::count_today(&state.db, user_id, "browser_fill").await? >= DAILY_BROWSER {
+        crate::audit::record(&state.db, user_id, "limit_hit", json!({ "limit": "daily_browser" })).await?;
+        return Err(AppError::TooManyRequests(format!(
+            "MATRIX's browser fills {DAILY_BROWSER} forms a day for you. Try again tomorrow, or fill it yourself."
+        )));
+    }
+    for (q, a) in answers {
+        super::answers::upsert(state, user_id, &super::answers::custom_key(q), q, a.trim()).await?;
+    }
+    if !transition(&state.db, run_id, "handoff", "browser").await? {
+        return Err(AppError::Conflict("This run isn't waiting for answers to the form's questions.".into()));
+    }
+    sqlx::query("UPDATE agent_runs SET browser_task = 'fill', browser_claimed_at = NULL, browser_attempts = 0 WHERE id = $1")
+        .bind(run_id)
+        .execute(&state.db)
+        .await?;
+    let saved: Vec<String> = answers.iter().map(|(q, a)| format!("{q}: {}", a.trim())).collect();
+    add_step(&state.db, run_id, "act", "Saved your answers; filling the form again", Some(&saved.join("; ")), None).await?;
+    let draft = run.draft.clone().unwrap_or(Value::Null);
+    crate::audit::record(&state.db, user_id, "browser_fill", json!({ "runId": run_id, "target": draft["applyUrl"], "retry": true })).await?;
+    load_run(state, user_id, run_id).await
+}
+
 pub(crate) async fn add_over_to_you(db: &sqlx::PgPool, run_id: Uuid, detail: &str) -> ApiResult<i32> {
     add_step(db, run_id, "act", "Over to you", Some(detail), None).await
 }
@@ -1403,6 +1464,22 @@ pub async fn cancel(
     Path(run_id): Path<Uuid>,
 ) -> ApiResult<Json<Run>> {
     Ok(Json(cancel_run(&state, user.id, run_id).await?))
+}
+
+#[derive(Deserialize)]
+pub struct RetryBody {
+    answers: Vec<RetryAnswer>,
+}
+
+#[derive(Deserialize)]
+pub struct RetryAnswer {
+    question: String,
+    answer: String,
+}
+
+pub async fn retry(State(state): State<AppState>, user: AuthUser, Path(run_id): Path<Uuid>, Json(body): Json<RetryBody>) -> ApiResult<Json<Run>> {
+    let answers: Vec<(String, String)> = body.answers.into_iter().take(10).map(|a| (a.question, a.answer)).collect();
+    Ok(Json(retry_run(&state, user.id, run_id, &answers).await?))
 }
 
 pub async fn browser_fill(State(state): State<AppState>, user: AuthUser, Path(run_id): Path<Uuid>) -> ApiResult<Json<Run>> {

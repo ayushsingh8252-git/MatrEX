@@ -66,7 +66,7 @@ const form = (n, { captcha = false, extra = false, phone = true, consent = false
   <div class="field"><label for="notice">Notice period</label>
     <select id="notice" name="notice"><option value="">Select</option><option value="0">Immediate</option><option value="30">30 days</option><option value="60">60 days</option></select></div>
   <div class="field"><label for="ctc">Current CTC (LPA)</label><input id="ctc" name="ctc"></div>
-  ${extra ? `<div class="field"><label for="aadhaar">Aadhaar number *</label><input id="aadhaar" name="aadhaar" required></div>` : ""}
+  ${extra ? `<div class="field"><label for="besttime">Best time to call *</label><input id="besttime" name="besttime" required></div>` : ""}
   <div class="field"><label for="cv">Resume</label><input id="cv" name="cv" type="file" required></div>
   <div class="field"><label for="note">Anything else?</label><textarea id="note" name="note"></textarea></div>
   ${consent ? `<div class="field"><label><input type="checkbox" name="consent" value="yes" required> I agree to the privacy policy *</label></div>` : ""}
@@ -346,7 +346,19 @@ try {
   /* 3. a required field MATRIX has no answer for */
   ({ run } = await startRun(ids.extra));
   ({ run } = await fillAndWait(run.id));
-  check("unknown required field → over to you", run.status === "handoff" && run.steps.some((s) => /Aadhaar/.test(s.detail ?? "")), run.steps.at(-2)?.detail);
+  check("unknown required field → over to you", run.status === "handoff" && run.steps.some((s) => /Best time to call/.test(s.detail ?? "")), run.steps.at(-2)?.detail);
+  const over = run.steps.at(-1);
+  check("the hand-off asks the form's question", over.title === "Over to you" && JSON.stringify(over.data?.questions) === JSON.stringify(["Best time to call"]), JSON.stringify(over.data));
+  r = await call("POST", `/api/me/agent/runs/${run.id}/retry`, { answers: [{ question: "Something else", answer: "x" }] });
+  check("only the form's own questions are accepted", r.status === 422, String(r.status));
+  r = await call("POST", `/api/me/agent/runs/${run.id}/retry`, { answers: [{ question: "Best time to call", answer: "After 6 pm" }] });
+  check("answer once: the form is filled again", r.status === 200 && r.data.status === "browser", `${r.status} ${JSON.stringify(r.data).slice(0, 200)}`);
+  run = await waitRun(run.id, ["awaiting_submit", "handoff", "done", "cancelled"]);
+  check("the retried form is ready for approval", run.status === "awaiting_submit", `${run.status} ${run.steps.at(-1)?.detail}`);
+  check("the answer was typed into the form", (run.draft?.browser?.labels ?? []).includes("Best time to call"), JSON.stringify(run.draft?.browser));
+  r = await call("GET", "/api/me/answers");
+  check("the answer is saved for later forms", (r.data.custom ?? []).some((c) => c.question === "Best time to call" && c.answer === "After 6 pm"), JSON.stringify(r.data.custom));
+  await call("POST", `/api/me/agent/runs/${run.id}/cancel`);
 
   /* 4. the form changed between approval and submit */
   ({ run } = await startRun(ids.changing));
@@ -388,6 +400,8 @@ try {
   pushText(`/start ${new URL(r.data.url).searchParams.get("start")}`);
   await waitSent("bot linked", (s) => toChat(s) && s.method === "sendMessage");
   const userId = psql(`SELECT id FROM users WHERE email = '${email}'`);
+  // the scenarios above used the day's browser fills (10, a real limit): start this one fresh
+  psql(`DELETE FROM audit_log WHERE user_id = '${userId}' AND action = 'browser_fill'`);
   const nid = psql(
     `INSERT INTO notifications (user_id, kind, job_id, title, body, score, telegram_sent_at) VALUES ('${userId}', 'job_match', '${ids.telegram}', 'Alert', 'Body', 80, now()) RETURNING id`,
   ).split("\n")[0];

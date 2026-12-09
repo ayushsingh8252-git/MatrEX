@@ -92,7 +92,24 @@ export async function formFrame(page) {
     const n = await f.evaluate(fieldCount).catch(() => 0);
     if (n > fields) [frame, fields] = [f, n];
   }
-  return { frame, fields };
+  // An application form has a file field or several fields; a newsletter or
+  // search box (two fields) on a job page means the form is behind Apply.
+  const file = await frame.evaluate(() => [...document.querySelectorAll("input[type=file]")].length > 0).catch(() => false);
+  return { frame, fields, ready: file || fields >= 4 };
+}
+
+/** Opens a page, trying once more after a network error (a dropped TLS session, say). */
+export async function open(page, url) {
+  for (let i = 0; ; i++) {
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      break;
+    } catch (e) {
+      if (i > 0 || !/net::ERR_/.test(String(e.message))) throw e;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
 }
 
 export const APPLY = /^\s*(apply( now| online| here| to (this )?job| for (this|the) (job|position|role|opening))?|i'?m interested)\s*$/i;
@@ -119,8 +136,7 @@ export function formAddress(url) {
 export async function toForm(page) {
   const direct = formAddress(page.url());
   if (!direct) return false;
-  await page.goto(direct, { waitUntil: "domcontentloaded", timeout: 30_000 });
-  await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+  await open(page, direct);
   return true;
 }
 
@@ -175,12 +191,11 @@ export async function checkForm(browser, t, fields, allowed) {
     if (!(await allowed(t.url))) return { problem: "address refused" };
     let page = await ctx.newPage();
     page.setDefaultTimeout(20_000);
-    await page.goto(t.url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+    await open(page, t.url);
     await toForm(page);
     let blocker = await page.evaluate(pageBlockers);
-    let { frame, fields: n } = await formFrame(page);
-    if (!blocker && n < 2) {
+    let { frame, fields: n, ready } = await formFrame(page);
+    if (!blocker && !ready) {
       const opened = await clickApply(ctx, page);
       if (opened) page = opened;
       blocker = await page.evaluate(pageBlockers);

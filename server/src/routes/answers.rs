@@ -75,6 +75,12 @@ pub const STANDARD: &[Standard] = &[
         required: false,
     },
     Standard {
+        key: "highest_qualification",
+        question: "Highest qualification",
+        hint: "Optional. For example: B.E. Computer Engineering, 2022.",
+        required: false,
+    },
+    Standard {
         key: "native_place",
         question: "Native place (hometown)",
         hint: "Optional. For example: Rajkot, Gujarat.",
@@ -100,7 +106,7 @@ pub fn standard(key: &str) -> Option<&'static Standard> {
 
 const MAX_ANSWER: usize = 1000;
 const MAX_QUESTION: usize = 300;
-const MAX_CUSTOM: i64 = 50;
+pub(crate) const MAX_CUSTOM: i64 = 50;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -269,7 +275,7 @@ pub async fn remove(
 }
 
 /// Stable key for a custom question: case and spacing do not matter.
-fn custom_key(question: &str) -> String {
+pub(crate) fn custom_key(question: &str) -> String {
     let normalized = question
         .split_whitespace()
         .collect::<Vec<_>>()

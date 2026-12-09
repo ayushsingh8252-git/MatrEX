@@ -251,7 +251,18 @@ export default function AgentRunPage() {
       );
       break;
     case "handoff":
-      now = <Handoff run={run} why={[...steps].reverse().find((s) => s.title === "Over to you")?.detail} busy={busy} onConfirm={() => act(() => api.confirmAgent(run.id)).then(() => {})} />;
+      {
+        const over = [...steps].reverse().find((s) => s.title === "Over to you");
+        const questions = ((over?.data as { questions?: string[] } | undefined)?.questions ?? []).filter((q) => typeof q === "string");
+        now = (
+          <>
+            {questions.length > 0 && run.cloudBrowser && (
+              <AnswerOnce questions={questions} busy={busy} onSave={(answers) => act(() => api.retryAgent(run.id, answers)).then(() => {})} />
+            )}
+            <Handoff run={run} why={questions.length ? undefined : over?.detail} busy={busy} onConfirm={() => act(() => api.confirmAgent(run.id)).then(() => {})} />
+          </>
+        );
+      }
       break;
     case "done":
       now = (
@@ -632,6 +643,37 @@ function Answers({ draft }: { draft: PageDraft }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** The form's required questions MATRIX had no answer for: answered once, saved, and the form is filled again. */
+function AnswerOnce({ questions, busy, onSave }: { questions: string[]; busy: boolean; onSave: (answers: { question: string; answer: string }[]) => Promise<void> }) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const filled = questions.filter((q) => (values[q] ?? "").trim());
+  return (
+    <Panel tone="turn" title="Answer the form's questions" subtitle="The company's form asks these, and I don't have your answers yet. Answer them once: I save them for every form that asks, and fill this one again. Nothing is submitted without you.">
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void onSave(filled.map((q) => ({ question: q, answer: values[q].trim() }))).catch(() => {});
+        }}
+      >
+        {questions.map((q) => (
+          <label key={q} className="block">
+            <span className="text-[13px] font-medium text-ink-800">{q}</span>
+            {q.length > 60 || /why|describe|tell us|message|reason/i.test(q) ? (
+              <Textarea rows={3} value={values[q] ?? ""} maxLength={1000} onChange={(e) => setValues((v) => ({ ...v, [q]: e.target.value }))} className="mt-1" />
+            ) : (
+              <Input value={values[q] ?? ""} maxLength={1000} onChange={(e) => setValues((v) => ({ ...v, [q]: e.target.value }))} className="mt-1" />
+            )}
+          </label>
+        ))}
+        <Button type="submit" variant="signal" disabled={busy || filled.length !== questions.length}>
+          Save and fill the form again
+        </Button>
+      </form>
+    </Panel>
   );
 }
 
