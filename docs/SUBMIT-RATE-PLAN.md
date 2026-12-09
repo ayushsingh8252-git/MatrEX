@@ -144,4 +144,30 @@ out. The nightly check and `browser.outcomesByAts` in the admin metrics show
 the real rate.
 
 ## Progress
-(updated after each phase)
+
+| Phase | Commit | What it changed | Measured after it |
+|---|---|---|---|
+| 1. Keka and filler coverage | `5812c13` | picture codes typed by the candidate in the live view; gender, address, PIN, state, skills, salary units, table layouts | form ready: 18% → 33% of jobs |
+| 2. Answer once, fill again | `a0b949d` | a hand-off lists the form's questions; answers are saved and the form is filled again; Apply clicked when a page shows only a newsletter box | Workable (12 jobs) now reaches its form |
+| 3. AI drafts | `368ffaa` | "why us / reason for change / your message" drafted from the profile and job, with consent, checked, shown for approval | no extra jobs on its own: every such question in the sample sits on an email-channel company or next to a factual question |
+| 4. MATRIX sends approved email | `542740f` | Send it for me over SMTP, to the published address only, once, Cc the candidate | 41 email-channel jobs (21%) no longer need the candidate's mail app |
+| 5. Measure again | `a8e93dd` | hidden file inputs in closed modals, slow Keka pages | see below |
+
+### Result (2026-12-10, same 199 jobs, 33 sites, dry run)
+
+| How the job is sent | Gender answered | Gender "prefer not to say" |
+|---|---|---|
+| Email, sent by MATRIX after approval | 21% | 21% |
+| Form filled and submitted by the browser after approval | 44% | 28% |
+| **Sent with nothing but approval** | **65%** | **49%** |
+| Form, after the candidate answers its questions once | 11% | 28% |
+| **Sent, counting one-time answers** | **76%** | **77%** |
+| No form found (Workday, Zignuts' contact page) | 6% | 5% |
+| Needs an account (AIS Technolabs) | 19% | 19% |
+
+Notes:
+- Keka has no "prefer not to say" option, so Keka jobs (Matrix Comsec 24, Prakash 9) need the candidate's gender, asked once.
+- Most Keka forms show a picture code: the candidate types it in the live view, so those submits take one more tap.
+- "Email, sent by MATRIX" needs `SMTP_URL` and `SMTP_FROM` in production; without them the candidate sends the approved email from Gmail in one tap.
+- Sites move between categories by about 5 points from run to run (slow pages, dropped TLS sessions on the test machine).
+- The ceiling without signing in to AIS Technolabs' ATS is 81%.
