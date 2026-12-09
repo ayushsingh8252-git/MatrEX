@@ -215,11 +215,22 @@ Answer them once in MATRIX: I save them for every form that asks, and fill this 
                     enc(d["to"].as_str().unwrap_or_default()),
                     enc(d["subject"].as_str().unwrap_or_default())
                 );
+                let to = escape(d["to"].as_str().unwrap_or_default());
+                if d["canSend"].as_bool() == Some(true) {
+                    return Some((
+                        format!(
+                            "📨 <b>Your turn</b>\nTap <b>Send it for me</b> and MATRIX emails it to <code>{to}</code> with your resume, from “your name via MATRIX”, with you in Cc and replies going to you.\nOr send it from Gmail yourself."
+                        ),
+                        Some(json!([
+                            [button("📤 Send it for me", format!("ag:mail:{run_id}"))],
+                            [url_button("Open Gmail", &gmail)],
+                            [button("✅ I've sent it myself", format!("ag:sent:{run_id}"))],
+                            stop()
+                        ])),
+                    ));
+                }
                 Some((
-                    format!(
-                        "📨 <b>Your turn</b>\nOpen Gmail, paste the email (tap it above to copy), attach your resume (sent below) and press Send.\n\nTo: <code>{}</code>",
-                        escape(d["to"].as_str().unwrap_or_default())
-                    ),
+                    format!("📨 <b>Your turn</b>\nOpen Gmail, paste the email (tap it above to copy), attach your resume (sent below) and press Send.\n\nTo: <code>{to}</code>"),
                     Some(json!([
                         [url_button("Open Gmail", &gmail)],
                         [button("✅ I've sent it", format!("ag:sent:{run_id}"))],
@@ -390,6 +401,7 @@ pub async fn on_callback(state: &AppState, bot: &Bot, query: &CallbackQuery, use
             "ok" => agent::approve_run(state, user_id, id, None, None).await.map(|_| ("Approved.", "✅ Approved")),
             "stop" => agent::cancel_run(state, user_id, id).await.map(|_| ("Stopped. Nothing was sent.", "Stopped")),
             "sent" => agent::confirm_run(state, user_id, id).await.map(|_| ("Recorded as sent.", "✅ Sent")),
+            "mail" => agent::send_run(state, user_id, id).await.map(|_| ("Sent.", "📤 Sent by MATRIX")),
             "cont" => agent::answer_run(state, user_id, id, "resume", "").await.map(|_| ("Continuing.", "✅ Resume received")),
             "fill" => agent::browser_fill_run(state, user_id, id).await.map(|_| ("Filling the form…", "🤖 MATRIX is filling it")),
             "sub" => agent::browser_submit_run(state, user_id, id).await.map(|_| ("Submitting…", "✅ Submit approved")),
@@ -543,6 +555,11 @@ mod tests {
         let kb = kb.unwrap().to_string();
         assert!(html.contains("careers@acme.in") && kb.contains("ag:sent:"));
         assert!(kb.contains("su=Application+for+Dev+-+A%26B"), "{kb}");
+        assert!(!kb.contains("ag:mail:"), "no Send it for me without a mail server");
+        let draft = json!({"to":"careers@acme.in","subject":"S","body":"Hi","canSend":true});
+        let (html, kb) = step_message(id, "email", &step("act", "You approved the email", None, None), Some(&draft), None, false).unwrap();
+        let kb = kb.unwrap().to_string();
+        assert!(html.contains("careers@acme.in") && kb.contains("ag:mail:") && kb.contains("ag:sent:"), "{kb}");
     }
 
     #[test]

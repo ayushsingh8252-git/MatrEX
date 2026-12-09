@@ -59,6 +59,11 @@ services:
       APP_URL: ${APP_URL:-http://localhost:5173}
       # Shared secret of the cloud browser worker; empty turns it off.
       WORKER_TOKEN: ${WORKER_TOKEN:-}
+      # Mail server for "Send it for me" on approved application emails, e.g.
+      # smtps://user:password@smtp.example.com, and the address they come
+      # from. Leave empty: candidates send the approved email themselves.
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       # Nightly dry-run check of real apply forms (hours between runs; 0 = off),
       # and the Telegram chat told when a form changed (optional).
       CANARY_HOURS: ${CANARY_HOURS:-24}

@@ -259,7 +259,7 @@ export default function AgentRunPage() {
             {questions.length > 0 && run.cloudBrowser && (
               <AnswerOnce questions={questions} busy={busy} onSave={(answers) => act(() => api.retryAgent(run.id, answers)).then(() => {})} />
             )}
-            <Handoff run={run} why={questions.length ? undefined : over?.detail} busy={busy} onConfirm={() => act(() => api.confirmAgent(run.id)).then(() => {})} />
+            <Handoff run={run} why={questions.length ? undefined : over?.detail} busy={busy} onConfirm={() => act(() => api.confirmAgent(run.id)).then(() => {})} onSend={() => act(() => api.sendAgent(run.id)).then(() => {})} />
           </>
         );
       }
@@ -677,11 +677,19 @@ function AnswerOnce({ questions, busy, onSave }: { questions: string[]; busy: bo
   );
 }
 
-function Handoff({ run, why, busy, onConfirm }: { run: Run; why?: string; busy: boolean; onConfirm: () => Promise<void> }) {
+function Handoff({ run, why, busy, onConfirm, onSend }: { run: Run; why?: string; busy: boolean; onConfirm: () => Promise<void>; onSend: () => Promise<void> }) {
   const d = run.draft;
   const email = isEmail(d);
   return (
-    <Panel tone="turn" title={email ? "Send it from your mailbox" : "Finish it on the company's page"} subtitle={why}>
+    <>
+    {email && run.canSend && (
+      <Panel tone="turn" title="Send it for me" subtitle={`MATRIX emails exactly what you approved to ${d.to}, with your resume attached. It comes from “your name via MATRIX”, with you in Cc, and replies go to you.`}>
+        <Button size="sm" variant="signal" disabled={busy} leftIcon={<Mail className="size-3.5" />} onClick={() => onSend().catch(() => {})}>
+          Send it for me
+        </Button>
+      </Panel>
+    )}
+    <Panel tone="turn" title={email ? (run.canSend ? "Or send it from your mailbox" : "Send it from your mailbox") : "Finish it on the company's page"} subtitle={why}>
       <ol className="space-y-3 text-[13.5px] text-ink-700">
         {email ? (
           <>
@@ -731,6 +739,7 @@ function Handoff({ run, why, busy, onConfirm }: { run: Run; why?: string; busy: 
         </Numbered>
       </ol>
     </Panel>
+    </>
   );
 }
 

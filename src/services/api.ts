@@ -158,6 +158,8 @@ export interface AgentRun {
   steps: AgentStep[];
   /** MATRIX's cloud browser can fill this form. */
   cloudBrowser: boolean;
+  /** MATRIX can send this approved email itself. */
+  canSend?: boolean;
 }
 
 export const AGENT_ACTIVE: AgentRunStatus[] = ["running", "needs_input", "awaiting_approval", "browser", "awaiting_submit", "handoff"];
@@ -298,6 +300,7 @@ export const api = {
   answerAgentMany: (id: string, answers: Record<string, string>) => http<AgentRun>("POST", `/me/agent/runs/${id}/answers`, { answers }),
   approveAgent: (id: string, draft?: { subject: string; body: string }) => http<AgentRun>("POST", `/me/agent/runs/${id}/approve`, draft ?? {}),
   confirmAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/confirm`),
+  sendAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/send`),
   /** Answers to the questions a form asked, saved for later forms; the browser fills it again. */
   retryAgent: (id: string, answers: { question: string; answer: string }[]) => http<AgentRun>("POST", `/me/agent/runs/${id}/retry`, { answers }),
   cancelAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/cancel`),

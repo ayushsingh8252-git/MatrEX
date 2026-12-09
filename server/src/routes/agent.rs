@@ -68,6 +68,8 @@ pub struct Run {
     pub steps: Vec<Step>,
     /// MATRIX's cloud browser can fill this form (Phase G).
     pub cloud_browser: bool,
+    /// MATRIX can send this approved email itself (SMTP is set up).
+    pub can_send: bool,
 }
 
 type RunRow = (Uuid, Uuid, String, String, String, Option<Value>, DateTime<Utc>, DateTime<Utc>);
@@ -86,6 +88,7 @@ pub async fn load_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResul
         row.ok_or_else(|| AppError::NotFound("Agent run not found".into()))?;
     Ok(Run {
         cloud_browser: channel == "page" && state.cloud_browser() && cloud_eligible(draft.as_ref()),
+        can_send: channel == "email" && state.mailer.is_some(),
         steps: steps_after(&state.db, id, 0).await?,
         id,
         application_id,
@@ -1056,6 +1059,7 @@ pub async fn approve_run(
         draft["subject"] = json!(subject);
         draft["body"] = json!(body);
         draft["edited"] = json!(edited);
+        draft["canSend"] = json!(state.mailer.is_some());
     }
     if !transition(&state.db, run_id, "awaiting_approval", "handoff").await? {
         return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
@@ -1066,7 +1070,14 @@ pub async fn approve_run(
         .execute(&state.db)
         .await?;
     let (title, detail) = if run.channel == "email" {
-        ("You approved the email", "Open it in your mail app, attach your resume and press Send. Then tell me it's sent.")
+        if state.mailer.is_some() {
+            (
+                "You approved the email",
+                "Tap Send it for me and MATRIX emails it with your resume attached, from “your name via MATRIX”, with you in Cc and replies going to you. Or open it in your mail app, attach your resume and press Send, then tell me it's sent.",
+            )
+        } else {
+            ("You approved the email", "Open it in your mail app, attach your resume and press Send. Then tell me it's sent.")
+        }
     } else {
         (
             "You approved the answers",
@@ -1075,6 +1086,99 @@ pub async fn approve_run(
     };
     add_step(&state.db, run_id, "act", title, Some(detail), None).await?;
     crate::audit::record(&state.db, user_id, "agent_approved", json!({ "runId": run_id, "channel": run.channel, "target": target(&run.channel, &draft) })).await?;
+    load_run(state, user_id, run_id).await
+}
+
+/// Emails MATRIX sends for one candidate in a day.
+const DAILY_EMAIL: i64 = 10;
+
+/// The candidate taps Send it for me on an approved email: MATRIX sends
+/// exactly the approved text, to the company's published address only, once.
+pub async fn send_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    let Some(mailer) = state.mailer.clone() else {
+        return Err(AppError::Conflict("MATRIX can't send email right now. Send it from your mail app.".into()));
+    };
+    if run.channel != "email" || run.status != "handoff" {
+        return Err(AppError::Conflict("Approve the email first.".into()));
+    }
+    let draft = run.draft.clone().unwrap_or_else(|| json!({}));
+    let (to, subject, body) =
+        (draft["to"].as_str().unwrap_or_default(), draft["subject"].as_str().unwrap_or_default(), draft["body"].as_str().unwrap_or_default());
+    // Only to the address the company publishes for applications today.
+    let published: Option<String> = sqlx::query_scalar(
+        "SELECT c.apply_email FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id WHERE a.id = $1",
+    )
+    .bind(run.application_id)
+    .fetch_optional(&state.db)
+    .await?
+    .flatten();
+    if to.is_empty() || subject.is_empty() || body.is_empty() || published.as_deref().map(str::trim) != Some(to.trim()) {
+        return Err(AppError::Conflict("The company's application address changed. Send it from your mail app after checking it.".into()));
+    }
+    if crate::audit::count_today(&state.db, user_id, "email_sent").await? >= DAILY_EMAIL {
+        crate::audit::record(&state.db, user_id, "limit_hit", json!({ "limit": "daily_email" })).await?;
+        return Err(AppError::TooManyRequests(format!("MATRIX sends {DAILY_EMAIL} emails a day for you. Send this one from your mail app.")));
+    }
+    let profile: Option<(String, String)> = sqlx::query_as("SELECT full_name, contact_email FROM candidate_profiles WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await?;
+    let (name, reply_to) = profile.unwrap_or_default();
+    if reply_to.trim().is_empty() {
+        return Err(AppError::Conflict("Add your contact email to your profile, so the company can reply to you.".into()));
+    }
+    let resume: Option<(String, String, String)> =
+        sqlx::query_as("SELECT original_name, content_type, storage_key FROM resumes WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_optional(&state.db)
+            .await?;
+    let attachment = match resume {
+        Some((file, kind, key)) => match tokio::fs::read(state.config.upload_dir.join(key)).await {
+            Ok(bytes) => Some((file, kind, bytes)),
+            Err(_) => None,
+        },
+        None => None,
+    };
+    let Some(attachment) = attachment else {
+        return Err(AppError::Conflict("Upload your resume first, so it goes with the email.".into()));
+    };
+    // Claim the send: one tap, one email, even if tapped twice at once.
+    let claimed: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE agent_runs SET draft = draft || '{\"sending\": true}'::jsonb \
+         WHERE id = $1 AND status = 'handoff' AND NOT (draft ? 'sending') RETURNING id",
+    )
+    .bind(run_id)
+    .fetch_optional(&state.db)
+    .await?;
+    if claimed.is_none() {
+        return Err(AppError::Conflict("This email is already being sent.".into()));
+    }
+    let out = crate::mailer::Outgoing { candidate_name: &name, candidate_email: &reply_to, to, subject, body, attachment: Some(attachment) };
+    if let Err(e) = mailer.send(&out).await {
+        tracing::warn!("application email failed: {e:#}");
+        sqlx::query("UPDATE agent_runs SET draft = draft - 'sending' WHERE id = $1").bind(run_id).execute(&state.db).await?;
+        crate::audit::record(&state.db, user_id, "email_failed", json!({ "runId": run_id, "target": to })).await?;
+        add_step(&state.db, run_id, "observe", "The email couldn't be sent", Some("Nothing was sent. Try again in a while, or send it from your mail app."), None)
+            .await?;
+        return Err(AppError::Conflict("The email couldn't be sent. Nothing was sent; try again later or send it from your mail app.".into()));
+    }
+    crate::audit::record(&state.db, user_id, "email_sent", json!({ "runId": run_id, "target": to })).await?;
+    sqlx::query("UPDATE agent_runs SET draft = (draft - 'sending') || '{\"sentBy\": \"matrix\"}'::jsonb WHERE id = $1")
+        .bind(run_id)
+        .execute(&state.db)
+        .await?;
+    transition(&state.db, run_id, "handoff", "done").await?;
+    let note = format!("MATRIX emailed your approved application to {to} with your resume, from “{} via MATRIX”, with you in Cc and replies going to you.", name.trim());
+    add_step(&state.db, run_id, "done", "Application sent", Some(&note), None).await?;
+    record_status(&state.db, run.application_id, "Submitted", &note).await?;
+    crate::audit::record(
+        &state.db,
+        user_id,
+        "application_sent",
+        json!({ "runId": run_id, "channel": "email", "by": "matrix_email", "target": to }),
+    )
+    .await?;
     load_run(state, user_id, run_id).await
 }
 
@@ -1480,6 +1584,10 @@ pub struct RetryAnswer {
 pub async fn retry(State(state): State<AppState>, user: AuthUser, Path(run_id): Path<Uuid>, Json(body): Json<RetryBody>) -> ApiResult<Json<Run>> {
     let answers: Vec<(String, String)> = body.answers.into_iter().take(10).map(|a| (a.question, a.answer)).collect();
     Ok(Json(retry_run(&state, user.id, run_id, &answers).await?))
+}
+
+pub async fn send(State(state): State<AppState>, user: AuthUser, Path(run_id): Path<Uuid>) -> ApiResult<Json<Run>> {
+    Ok(Json(send_run(&state, user.id, run_id).await?))
 }
 
 pub async fn browser_fill(State(state): State<AppState>, user: AuthUser, Path(run_id): Path<Uuid>) -> ApiResult<Json<Run>> {

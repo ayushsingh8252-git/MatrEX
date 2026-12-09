@@ -47,6 +47,7 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `ANTHROPIC_API_KEY` | API | unset. Text AI on the Claude API instead, used only when `GROQ_API_KEY` isn't set |
 | `ANTHROPIC_MODEL` | API | `claude-opus-5-5` |
 | `WORKER_TOKEN` | API, worker | unset. Shared secret (32+ characters) of the cloud browser worker; turns on "Fill it for me" |
+| `SMTP_URL`, `SMTP_FROM` | API | unset. Mail server and From address for "Send it for me": MATRIX emails an approved application to the company's published address, from "<name> via MATRIX", with the candidate in Reply-To and Cc and the resume attached; at most 10 a day per candidate |
 | `CANARY_HOURS` | API | 24. Hours between the nightly dry-run checks of real apply forms; 0 turns them off |
 | `CANARY_ALERT_CHAT_ID` | API | unset. Telegram chat told when a checked form stopped opening or lost fields (needs `TELEGRAM_BOT_TOKEN`) |
 | `WORKER_ALLOW_HOSTS` | worker | unset. Tests only: private hosts the browser may open, comma-separated |
@@ -83,6 +84,7 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `GET /me/agent/runs/{id}/live`, `POST /me/agent/runs/{id}/live/click`; `POST /me/agent/runs/{id}/answers` | live view of the browser during an "I'm not a robot" check, and the candidate's clicks on it; several missing answers at once |
 | `POST /worker/claim`, `GET/POST /worker/canary`, `/worker/runs/{id}/step`, `/look`, `/live`, `/submitting`, `/result` | for the cloud browser worker only (`WORKER_TOKEN`) |
 | `GET /ext/me`, `/ext/runs?url=`, `/ext/runs/{id}/fill`, `/ext/resume`; `POST /ext/runs/{id}/map`, `/report`, `/confirm` | for the browser extension only (`Authorization: Bearer mxe_…`); acts only on runs the candidate approved |
+| `POST /me/agent/runs/{id}/send`; `POST /me/agent/runs/{id}/retry` | MATRIX sends the approved email (needs `SMTP_URL`); answer a hand-off's questions once and fill the form again |
 | `GET /me/export`, `DELETE /me` | download all my data; delete the account (password required) |
 
 ### Telegram alerts

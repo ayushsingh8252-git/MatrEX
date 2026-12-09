@@ -13,6 +13,7 @@ mod config;
 mod crawler;
 mod error;
 mod llm;
+mod mailer;
 mod matching;
 mod models;
 mod resume_parse;
@@ -44,6 +45,8 @@ pub struct AppState {
     pub llm: Option<Arc<llm::Llm>>,
     /// Gemini, for reading the cloud browser's screenshots.
     pub vision: Option<Arc<llm::Vision>>,
+    /// Sends approved application emails, when SMTP_URL and SMTP_FROM are set.
+    pub mailer: Option<Arc<mailer::Mailer>>,
     /// When the cloud browser worker last asked for work (unix seconds).
     pub worker_seen: Arc<std::sync::atomic::AtomicI64>,
     /// Live views of the cloud browser during "I'm not a robot" checks.
@@ -116,6 +119,11 @@ async fn main() -> anyhow::Result<()> {
         Some(v) => tracing::info!("AI vision on (Gemini: {})", v.models.join(", ")),
         None => tracing::info!("AI vision off (GEMINI_API_KEY not set)"),
     }
+    let mailer = match (&config.smtp_url, &config.smtp_from) {
+        (Some(url), Some(from)) => Some(Arc::new(mailer::Mailer::new(url.expose(), from)?)),
+        _ => None,
+    };
+    tracing::info!("application email {}", if mailer.is_some() { "on (SMTP)" } else { "off (no SMTP_URL / SMTP_FROM): candidates send it themselves" });
     let state = AppState {
         db,
         config: Arc::new(config),
@@ -124,6 +132,7 @@ async fn main() -> anyhow::Result<()> {
         telegram,
         llm,
         vision,
+        mailer,
         worker_seen: Arc::new(std::sync::atomic::AtomicI64::new(0)),
         live: Arc::default(),
     };

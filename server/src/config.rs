@@ -74,6 +74,12 @@ pub struct Config {
     /// Shared secret of the cloud browser worker (Phase G), WORKER_TOKEN,
     /// at least 32 characters. Unset: the worker API is off.
     pub worker_token: Option<Secret>,
+    /// Mail server MATRIX sends approved application emails through
+    /// (SMTP_URL, e.g. smtps://user:pass@smtp.example.com). Unset: candidates
+    /// send the approved email from their own mail app.
+    pub smtp_url: Option<Secret>,
+    /// The address those emails come from (SMTP_FROM).
+    pub smtp_from: Option<String>,
     /// How often the cloud browser checks real apply forms (CANARY_HOURS,
     /// default 24; 0 turns the check off).
     pub canary_hours: u64,
@@ -211,6 +217,8 @@ impl Config {
                 .map(|v| v.trim().to_string())
                 .filter(|v| v.len() >= 32)
                 .map(Secret),
+            smtp_url: secret("SMTP_URL"),
+            smtp_from: text("SMTP_FROM"),
             canary_hours: var("CANARY_HOURS", "24").parse().unwrap_or(24),
             canary_alert_chat: text("CANARY_ALERT_CHAT_ID").and_then(|v| v.parse().ok()),
             telegram_api_base: std::env::var("TELEGRAM_API_BASE")

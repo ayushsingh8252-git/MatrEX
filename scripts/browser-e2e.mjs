@@ -20,6 +20,7 @@
  * here reaches the test database: COMPOSE_PROJECT_NAME=matrix-e2e.
  */
 import http from "node:http";
+import net from "node:net";
 import { execFileSync } from "node:child_process";
 
 const BASE = (process.argv[2] ?? "http://localhost:8080").replace(/\/$/, "");
@@ -156,6 +157,44 @@ const bot = http.createServer((req, res) => {
 });
 await new Promise((r) => bot.listen(8099, "0.0.0.0", r));
 
+/* ------------------------------------------- SMTP sink (port 2525) */
+// With SMTP_URL=smtp://host.docker.internal:2525 the API sends approved emails here.
+const mails = [];
+const smtp = net.createServer((sock) => {
+  let buf = "";
+  let mail = null;
+  let data = false;
+  sock.write("220 e2e-smtp ready\r\n");
+  sock.on("data", (chunk) => {
+    buf += chunk.toString("latin1");
+    for (;;) {
+      if (data) {
+        const end = buf.indexOf("\r\n.\r\n");
+        if (end < 0) return;
+        mail.data = buf.slice(0, end);
+        buf = buf.slice(end + 5);
+        data = false;
+        mails.push(mail);
+        sock.write("250 queued\r\n");
+        continue;
+      }
+      const nl = buf.indexOf("\r\n");
+      if (nl < 0) return;
+      const line = buf.slice(0, nl);
+      buf = buf.slice(nl + 2);
+      const cmd = line.slice(0, 4).toUpperCase();
+      if (cmd === "EHLO" || cmd === "HELO") sock.write("250-e2e-smtp\r\n250 8BITMIME\r\n");
+      else if (cmd === "MAIL") (mail = { from: line, rcpt: [] }), sock.write("250 ok\r\n");
+      else if (cmd === "RCPT") mail.rcpt.push(line), sock.write("250 ok\r\n");
+      else if (cmd === "DATA") (data = true), sock.write("354 go on\r\n");
+      else if (cmd === "QUIT") sock.end("221 bye\r\n");
+      else sock.write("250 ok\r\n");
+    }
+  });
+  sock.on("error", () => {});
+});
+await new Promise((r) => smtp.listen(2525, "0.0.0.0", r));
+
 /* ------------------------------------------- mock Claude (port 8098) */
 // Answer drafts get a written answer; anything else (label matching) gets none.
 const WHY_ANSWER =
@@ -246,6 +285,8 @@ try {
   company(`${CO}-embed`, "E2E Embedded Ltd");
   company(`${CO}-code`, "E2E Picture Code Ltd");
   company(`${CO}-why`, "E2E Why Ltd");
+  company(`${CO}-mail`, "E2E Mail Ltd");
+  psql(`UPDATE companies SET apply_email = 'careers@mail-e2e.example' WHERE id = '${CO}-mail'`);
   const ids = {
     happy: job(1, `${SITE}/jobs/1`),
     captcha: job(2, `${SITE}/apply/2`),
@@ -259,6 +300,7 @@ try {
     code: job(10, `${SITE}/apply/10`, `${CO}-code`),
     why: job(11, `${SITE}/apply/11`, `${CO}-why`),
     whyAi: job(12, `${SITE}/apply/11?again`, `${CO}-why`),
+    mail: job(13, `${SITE}/jobs/13`, `${CO}-mail`),
   };
 
   const email = `browser-${Date.now()}@example.com`;
@@ -448,6 +490,34 @@ try {
   ({ run } = await fillAndWait(run.id));
   check("private address refused", run.status === "handoff" && run.steps.some((s) => /doesn't open this address/.test(s.detail ?? "")), run.steps.at(-2)?.detail);
 
+  /* 6b. email: approved, then sent by MATRIX once, only to the published address */
+  ({ run } = await startRun(ids.mail));
+  check("email run waits for approval", run.channel === "email" && run.status === "awaiting_approval", `${run.channel} ${run.status}`);
+  r = await call("POST", `/api/me/agent/runs/${run.id}/send`);
+  check("can't send before approval", r.status === 409 && mails.length === 0, String(r.status));
+  r = await call("POST", `/api/me/agent/runs/${run.id}/approve`, { subject: "Application: Frontend Developer 13", body: "Hello,\n\nI would like to apply.\n\nAsha" });
+  check("approved email offers Send it for me", r.status === 200 && r.data.status === "handoff" && r.data.canSend === true, JSON.stringify(r.data).slice(0, 200));
+  psql(`UPDATE companies SET apply_email = 'someone-else@elsewhere.example' WHERE id = '${CO}-mail'`);
+  r = await call("POST", `/api/me/agent/runs/${run.id}/send`);
+  check("not sent when the published address changed", r.status === 409 && mails.length === 0, String(r.status));
+  psql(`UPDATE companies SET apply_email = 'careers@mail-e2e.example' WHERE id = '${CO}-mail'`);
+  r = await call("POST", `/api/me/agent/runs/${run.id}/send`);
+  check("sent by MATRIX: run done", r.status === 200 && r.data.status === "done", `${r.status} ${JSON.stringify(r.data).slice(0, 200)}`);
+  check("exactly one email", mails.length === 1, String(mails.length));
+  const m0 = mails[0] ?? { rcpt: [], data: "" };
+  const head = m0.data.split("\r\n\r\n")[0];
+  check(
+    "to the company, Cc the candidate",
+    m0.rcpt.length === 2 && m0.rcpt.some((x) => x.includes("careers@mail-e2e.example")) && m0.rcpt.some((x) => x.includes(email)),
+    JSON.stringify(m0.rcpt),
+  );
+  check("from the candidate via MATRIX, replies to the candidate", /From: "?Asha Patel via MATRIX"? <apply@matrix\.test>/.test(head) && /Reply-To:/.test(head) && head.includes(email), head);
+  check("the approved text and the resume", m0.data.includes("Application: Frontend Developer 13") && m0.data.includes("I would like to apply.") && m0.data.includes("Asha_CV.pdf"));
+  r = await call("POST", `/api/me/agent/runs/${run.id}/send`);
+  check("a sent email isn't sent again", r.status === 409 && mails.length === 1, String(r.status));
+  r = await call("GET", "/api/me/applications");
+  check("email application Submitted", r.data.find((a) => a.jobId === ids.mail)?.status === "Submitted", JSON.stringify(r.data.find((a) => a.jobId === ids.mail)));
+
   /* 7. worker API needs its token */
   check("worker API refuses without token", (await fetch(`${BASE}/api/worker/claim`, { method: "POST" })).status === 401);
 
@@ -484,6 +554,7 @@ try {
   site.close();
   bot.close();
   ai.close();
+  smtp.close();
 }
 
 console.log(`\n${passed}/${passed + failures.length} passed`);
