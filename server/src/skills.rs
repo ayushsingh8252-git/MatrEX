@@ -331,6 +331,21 @@ pub fn key(skill: &str) -> String {
     canonical(skill).to_lowercase()
 }
 
+/// A list of skills as stored: trimmed, in canonical spelling ("reactjs" →
+/// "React"), without empties or duplicates (compared by `key`), order kept.
+pub fn canonical_list<I, S>(items: I) -> Vec<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut seen = std::collections::HashSet::new();
+    items
+        .into_iter()
+        .map(|s| canonical(s.as_ref()))
+        .filter(|s| !s.is_empty() && seen.insert(s.to_lowercase()))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,5 +371,11 @@ mod tests {
         assert!(s.contains(&"Microcontrollers".to_string()));
         assert_eq!(canonical("reactjs"), "React");
         assert_eq!(key("Postgres"), "postgresql");
+    }
+
+    #[test]
+    fn canonical_list_dedupes_by_key() {
+        let l = canonical_list(["reactjs", " React ", "Postgres", "", "Some Niche Tool", "some niche tool"]);
+        assert_eq!(l, vec!["React", "PostgreSQL", "Some Niche Tool"]);
     }
 }

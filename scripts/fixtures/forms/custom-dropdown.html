@@ -1,0 +1,12 @@
+<!-- Pattern: React/Angular custom select (not a native <select>). Synthetic. -->
+<form>
+  <label for="name">Full name</label><input id="name" required>
+  <label id="np-label">Notice period</label>
+  <div role="combobox" aria-labelledby="np-label" aria-required="true" aria-expanded="false" tabindex="0" class="select__control">
+    <div class="select__placeholder">Select…</div>
+  </div>
+  <ul role="listbox" aria-labelledby="np-label" hidden>
+    <li role="option">Immediate</li><li role="option">30 days</li><li role="option">60 days</li>
+  </ul>
+  <button type="submit">Apply</button>
+</form>

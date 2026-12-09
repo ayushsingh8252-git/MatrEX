@@ -280,7 +280,8 @@ async fn snapshot(db: &sqlx::PgPool, user_id: Uuid, question: &str) -> ApiResult
     .await?;
 
     let now = Utc::now();
-    let facts = CandidateFacts::from_profile(&profile);
+    let facts = CandidateFacts::from_profile(&profile)
+        .with_resume_skills(&matching::resume_skills(db, user_id).await?);
     // Real listings only, unless this server has nothing but the samples.
     let live = jobs.iter().any(|j| j.verification == "live");
     let scored: Vec<(&JobRow, matching::MatchBreakdown)> = jobs

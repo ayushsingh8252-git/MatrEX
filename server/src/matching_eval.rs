@@ -1,0 +1,154 @@
+//! Offline quality check for the match score, run by `cargo test`.
+//!
+//! Scores the gold set in `eval/` (a snapshot of live jobs, each tagged by
+//! hand with a role family and seniority) for sample candidates, and reports
+//! how good each candidate's top 10 is. The test fails when quality drops
+//! below `floor` in `eval/profiles.json`, so a change to the score can't
+//! quietly make matches worse. See the report with:
+//!
+//! `cargo test match_quality -- --nocapture`
+
+use serde::Deserialize;
+
+use super::{score, CandidateFacts, JobFacts};
+use crate::skills;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GoldJob {
+    id: String,
+    title: String,
+    location: String,
+    work_mode: String,
+    experience: Option<(f64, f64)>,
+    skills: Vec<String>,
+    gold: String,
+}
+
+#[derive(Deserialize)]
+struct Profile {
+    name: String,
+    years: f64,
+    skills: Vec<String>,
+    roles: Vec<String>,
+    locations: Vec<String>,
+    good: Vec<String>,
+    ok: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Suite {
+    floor: f64,
+    profiles: Vec<Profile>,
+}
+
+/// 0 fresher, 1 junior/mid, 2 senior, 3 lead (the gold tags' scale).
+fn level(years: f64) -> i32 {
+    match years {
+        y if y < 1.0 => 0,
+        y if y < 4.0 => 1,
+        y if y < 8.0 => 2,
+        _ => 3,
+    }
+}
+
+/// 2 good, 1 ok, 0 bad: the lowest of family, seniority and city.
+fn grade(p: &Profile, j: &GoldJob) -> i32 {
+    let (family, lvl) = j.gold.split_once(':').expect("gold tag is family:level");
+    let lvl: i32 = lvl.parse().expect("gold level is a number");
+    let fam = if p.good.iter().any(|f| f == family) {
+        2
+    } else if p.ok.iter().any(|f| f == family) {
+        1
+    } else {
+        0
+    };
+    let sen = match (level(p.years) - lvl).abs() {
+        0 => 2,
+        1 => 1,
+        _ => 0,
+    };
+    let loc = j.location.to_lowercase();
+    let city = if j.work_mode == "Remote" || p.locations.iter().any(|c| loc.contains(&c.to_lowercase())) {
+        2
+    } else if loc.contains("not stated") {
+        1
+    } else {
+        0
+    };
+    fam.min(sen).min(city)
+}
+
+fn facts(p: &Profile) -> CandidateFacts {
+    CandidateFacts {
+        skills: p.skills.iter().map(|s| skills::key(s)).collect(),
+        years: p.years,
+        locations: p.locations.iter().map(|l| l.to_lowercase()).collect(),
+        roles: p.roles.iter().map(|r| r.to_lowercase()).collect(),
+    }
+}
+
+pub struct Report {
+    /// Mean over profiles of top-10 quality relative to the best possible top 10.
+    pub quality: f64,
+    pub bad_in_top10: usize,
+}
+
+pub fn run(print: bool) -> (Report, f64) {
+    let jobs: Vec<GoldJob> = serde_json::from_str(include_str!("../eval/jobs.json")).expect("eval/jobs.json");
+    let suite: Suite = serde_json::from_str(include_str!("../eval/profiles.json")).expect("eval/profiles.json");
+    let mut total = 0.0;
+    let mut bad_total = 0;
+    for p in &suite.profiles {
+        let c = facts(p);
+        let mut ranked: Vec<(i32, &GoldJob)> = jobs
+            .iter()
+            .map(|j| {
+                let m = score(
+                    &c,
+                    &JobFacts {
+                        title: &j.title,
+                        location: &j.location,
+                        work_mode: &j.work_mode,
+                        skills: &j.skills,
+                        experience: j.experience,
+                    },
+                );
+                (m.score, j)
+            })
+            .collect();
+        ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
+        let top: Vec<i32> = ranked.iter().take(10).map(|(_, j)| grade(p, j)).collect();
+        let got: i32 = top.iter().sum();
+        let mut best: Vec<i32> = jobs.iter().map(|j| grade(p, j)).collect();
+        best.sort_unstable_by(|a, b| b.cmp(a));
+        let ideal: i32 = best.iter().take(10).sum();
+        let q = if ideal == 0 { 1.0 } else { got as f64 / ideal as f64 };
+        let bad = top.iter().filter(|g| **g == 0).count();
+        total += q;
+        bad_total += bad;
+        if print {
+            println!("{:>5.1}%  bad in top 10: {bad:>2}  {}", q * 100.0, p.name);
+            for (s, j) in ranked.iter().take(10) {
+                println!("         {s:>3}  [{}] {} · {}", grade(p, j), j.title, j.location);
+            }
+        }
+    }
+    let quality = total / suite.profiles.len() as f64;
+    if print {
+        println!("overall {:.1}% (floor {:.1}%), {bad_total} bad jobs in all top 10s", quality * 100.0, suite.floor * 100.0);
+    }
+    (Report { quality, bad_in_top10: bad_total }, suite.floor)
+}
+
+#[test]
+fn match_quality() {
+    let (r, floor) = run(true);
+    assert!(
+        r.quality + 1e-9 >= floor,
+        "match quality {:.1}% fell below the floor {:.1}% ({} bad jobs in top 10s)",
+        r.quality * 100.0,
+        floor * 100.0,
+        r.bad_in_top10
+    );
+}

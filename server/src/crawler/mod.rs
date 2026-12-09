@@ -345,22 +345,24 @@ pub async fn create_alerts(db: &sqlx::PgPool, job_ids: &[String]) -> anyhow::Res
     .bind(job_ids)
     .fetch_all(db)
     .await?;
-    let users: Vec<(ProfileRow, i32)> = sqlx::query_as::<_, ProfileRowWithMin>(
+    let users: Vec<(ProfileRow, i32, Vec<String>)> = sqlx::query_as::<_, ProfileRowWithMin>(
         "SELECT p.user_id, p.full_name, p.contact_email, p.phone, p.headline, p.current_location, \
            p.preferred_locations, p.total_experience_years, p.role_title, p.current_company, p.expected_salary_lpa, \
-           p.skills, p.preferred_roles, p.education, s.min_match_for_alerts \
+           p.skills, p.preferred_roles, p.education, s.min_match_for_alerts, \
+           COALESCE(r.extracted_skills, '{}') AS resume_skills \
          FROM candidate_profiles p JOIN user_settings s ON s.user_id = p.user_id \
-         WHERE s.email_alerts AND cardinality(p.skills) > 0",
+         LEFT JOIN resumes r ON r.user_id = p.user_id \
+         WHERE s.email_alerts AND (cardinality(p.skills) > 0 OR cardinality(r.extracted_skills) > 0)",
     )
     .fetch_all(db)
     .await?
     .into_iter()
-    .map(|r| (r.profile, r.min_match_for_alerts))
+    .map(|r| (r.profile, r.min_match_for_alerts, r.resume_skills))
     .collect();
 
     let mut created = 0;
-    for (profile, min) in &users {
-        let facts = CandidateFacts::from_profile(profile);
+    for (profile, min, resume) in &users {
+        let facts = CandidateFacts::from_profile(profile).with_resume_skills(resume);
         for (id, title, location, work_mode, company, skills, emin, emax, stated, _company_id) in
             &jobs
         {
@@ -405,6 +407,7 @@ pub async fn create_alerts(db: &sqlx::PgPool, job_ids: &[String]) -> anyhow::Res
 struct ProfileRowWithMin {
     profile: ProfileRow,
     min_match_for_alerts: i32,
+    resume_skills: Vec<String>,
 }
 
 impl<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow> for ProfileRowWithMin {
@@ -413,6 +416,7 @@ impl<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow> for ProfileRowWithMin {
         Ok(Self {
             profile: ProfileRow::from_row(row)?,
             min_match_for_alerts: row.try_get("min_match_for_alerts")?,
+            resume_skills: row.try_get("resume_skills")?,
         })
     }
 }

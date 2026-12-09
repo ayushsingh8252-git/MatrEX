@@ -228,23 +228,22 @@ async fn candidate_skills(state: &AppState, user_id: Uuid) -> ApiResult<Vec<Stri
 }
 
 /// The candidate's skills (profile and resume) that the job asks for.
+/// Compared by canonical key, exactly as the match score compares them, so
+/// "ReactJS" on the profile counts for "React" on the job in both.
 async fn matched_skills(state: &AppState, user_id: Uuid, job: &JobCtx) -> ApiResult<Vec<String>> {
-    let mine: Vec<String> = sqlx::query_scalar(
-        "SELECT s FROM ( \
-           SELECT unnest(skills) AS s FROM candidate_profiles WHERE user_id = $1 \
-           UNION SELECT unnest(extracted_skills) FROM resumes WHERE user_id = $1) t",
-    )
-    .bind(user_id)
-    .fetch_all(&state.db)
-    .await?;
-    let mine: Vec<String> = mine.iter().map(|s| s.to_lowercase()).collect();
-    Ok(job
-        .skills
+    let mine = candidate_skills(state, user_id).await?;
+    Ok(skills_in_common(&mine, &job.skills))
+}
+
+/// The job's skills that `mine` covers (by canonical key), at most six.
+fn skills_in_common(mine: &[String], job_skills: &[String]) -> Vec<String> {
+    let mine: std::collections::HashSet<String> = mine.iter().map(|s| crate::skills::key(s)).collect();
+    job_skills
         .iter()
-        .filter(|s| mine.contains(&s.to_lowercase()))
+        .filter(|s| mine.contains(&crate::skills::key(s)))
         .take(6)
         .cloned()
-        .collect())
+        .collect()
 }
 
 /// Runs the agent from wherever its run currently is, until it needs the
@@ -1512,6 +1511,13 @@ async fn save_answer(state: &AppState, user_id: Uuid, key: &str, value: &str) ->
 #[cfg(test)]
 mod tests {
     use super::check_opening;
+
+    #[test]
+    fn common_skills_use_canonical_keys() {
+        let mine = vec!["ReactJS".to_string(), "postgres".to_string(), "nodejs".to_string()];
+        let job = vec!["React".to_string(), "PostgreSQL".to_string(), "Kafka".to_string()];
+        assert_eq!(super::skills_in_common(&mine, &job), vec!["React", "PostgreSQL"]);
+    }
 
     #[test]
     fn tidies_answers() {

@@ -102,6 +102,25 @@ pub async fn metrics(State(state): State<AppState>, headers: HeaderMap, Query(q)
             "fills": count(format!("SELECT count(*) FROM audit_log WHERE at > {since} AND action = 'browser_fill'")).await?,
             "submitApprovals": count(format!("SELECT count(*) FROM audit_log WHERE at > {since} AND action = 'browser_submit_approved'")).await?,
             "handoffs": by(format!("SELECT detail->>'reason', count(*) FROM audit_log WHERE at > {since} AND action = 'browser_handoff' GROUP BY 1 ORDER BY 2 DESC LIMIT 10")).await?,
+            // Where the cloud browser ends, per applicant-tracking system:
+            // "Keka · submitted", "Company site · handoff: captcha", …
+            "outcomesByAts": by(format!(
+                "SELECT COALESCE(r.draft->>'ats', 'unknown') || ' · ' || CASE \
+                   WHEN a.action = 'application_sent' THEN 'submitted' \
+                   WHEN a.action = 'browser_fill' THEN 'fill started' \
+                   ELSE 'handoff: ' || COALESCE(a.detail->>'reason', 'other') END, count(*) \
+                 FROM audit_log a JOIN agent_runs r ON r.id::text = a.detail->>'runId' \
+                 WHERE a.at > {since} AND (a.action IN ('browser_fill', 'browser_handoff') \
+                   OR (a.action = 'application_sent' AND a.detail->>'by' = 'browser')) \
+                 GROUP BY 1 ORDER BY 2 DESC LIMIT 40"
+            ))
+            .await?,
+            "filledFormsByAts": by(format!(
+                "SELECT COALESCE(r.draft->>'ats', 'unknown'), count(DISTINCT r.id) FROM agent_steps s \
+                   JOIN agent_runs r ON r.id = s.run_id \
+                 WHERE r.created_at > {since} AND s.kind = 'approval' AND s.data->>'gate' = 'submit' GROUP BY 1"
+            ))
+            .await?,
         },
         "extension": {
             "connectedUsers": count("SELECT count(*) FROM extension_tokens".into()).await?,

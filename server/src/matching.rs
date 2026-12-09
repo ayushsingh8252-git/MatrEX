@@ -51,6 +51,22 @@ impl CandidateFacts {
             roles: p.preferred_roles.iter().map(|r| r.to_lowercase()).collect(),
         }
     }
+
+    /// Adds skills found on the resume. The agent's drafts may name any skill
+    /// from the profile or the resume, so the score counts the same set.
+    pub fn with_resume_skills(mut self, resume: &[String]) -> Self {
+        self.skills.extend(resume.iter().map(|s| skills::key(s)));
+        self
+    }
+}
+
+/// Skills read from the candidate's resume (empty without one).
+pub async fn resume_skills(db: &sqlx::PgPool, user_id: uuid::Uuid) -> sqlx::Result<Vec<String>> {
+    Ok(sqlx::query_scalar("SELECT extracted_skills FROM resumes WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_optional(db)
+        .await?
+        .unwrap_or_default())
 }
 
 pub fn score(c: &CandidateFacts, job: &JobFacts) -> MatchBreakdown {
@@ -103,6 +119,10 @@ pub fn score(c: &CandidateFacts, job: &JobFacts) -> MatchBreakdown {
         experience_fit,
     }
 }
+
+#[cfg(test)]
+#[path = "matching_eval.rs"]
+mod eval;
 
 #[cfg(test)]
 mod tests {

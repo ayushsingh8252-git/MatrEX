@@ -1,0 +1,60 @@
+# Matching and auto-apply: improvement plan and progress
+
+Where matching and the application agent really stand, what each phase
+fixes, and the numbers that prove it. Each phase is pushed to `main` when its
+checks pass.
+
+## How we measure
+
+| What | How | Command |
+|---|---|---|
+| Match quality | Top-10 quality for 8 sample candidates against a hand-tagged snapshot of 210 live jobs (`server/eval/`). 100% means each top 10 is as good as the catalog allows. The test fails below `floor`. | `cargo test match_quality -- --nocapture` |
+| Form filling | The filler run against saved apply-form patterns (`scripts/fixtures/forms/`). Known gaps are listed, not failed. | `node scripts/fill-fixtures.mjs` |
+| Live outcomes | `GET /api/admin/metrics`: `browser.outcomesByAts` (fill started, submitted, handoff reason, per applicant-tracking system) and `browser.filledFormsByAts`. | `curl -H "x-admin-token: …" https://…/api/admin/metrics` |
+
+The gold set is a seed: tags were assigned by reading each listing, not from
+real outcomes. Once candidates save, apply and hear back, those signals should
+replace it.
+
+## Baseline (2026-12-09)
+
+- **Match quality: 49.8%**, with 35 irrelevant jobs across the eight top 10s.
+  The worst cases: QA engineer 25%, recruiter 23.5%.
+- **Form filling: 5 known gaps** in 4 fixtures (consent checkboxes, date
+  fields, custom dropdowns, and total experience written into a per-skill
+  question).
+- Live catalog: 15% of jobs have no skills, 34% only 1–2, 30% no experience.
+  Company-page boilerplate leaks into jobs (one company's sales jobs list
+  PHP/MySQL and "6–30 years"). "Networking" and "LLMs" tag sales and HR roles.
+
+## Phases
+
+### Phase 0: measure, and fix the skill mismatch ✅
+- Gold set and quality test for the match score; floor 49%.
+- Form-filler fixture harness.
+- Admin metrics: cloud-browser outcomes and filled forms per ATS.
+- Skills are stored in canonical spelling (web and Telegram), so "ReactJS"
+  and "React" are one skill everywhere.
+- The match score now counts resume skills too, the same set the agent's
+  drafts may name. Before, a web candidate's resume skills could appear in
+  drafts but not count in scores or alerts.
+- The agent's "skills you have" compares by canonical key, as the score
+  does.
+
+### Phase 1: deterministic matching fixes (target 65%+)
+Location fit for on-site jobs, seniority from the title, rare skills weigh
+more, skill terms that match ordinary words need context, and the job
+crawler stops taking skills and experience from company-page boilerplate.
+
+### Phase 2: form filling (target: all current gaps closed)
+Consent checkboxes, date fields, custom dropdowns, no total experience in
+per-skill questions, form iframes, and AI label matching in the cloud
+browser.
+
+### Phase 3: semantic matching and feedback
+Related roles and skills count (a "MERN" job for a React developer), plus
+candidate feedback (not interested) that lowers similar jobs.
+
+### Phase 4: lasting
+Nightly fill-only canary per ATS, with an alert when a form changes; more
+career pages covered.

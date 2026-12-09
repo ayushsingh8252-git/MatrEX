@@ -583,8 +583,8 @@ fn parse_skills(text: &str) -> Vec<String> {
     text.split([',', ';', '\n', '|'])
         .map(|s| s.trim().trim_matches(|c: char| c == '.' || c == '-' || c == '•').trim())
         .filter(|s| (1..=40).contains(&s.chars().count()))
+        .map(crate::skills::canonical)
         .filter(|s| seen.insert(s.to_lowercase()))
-        .map(str::to_string)
         .take(MAX_SKILLS)
         .collect()
 }
@@ -1054,11 +1054,8 @@ pub async fn on_callback(state: &AppState, bot: &Bot, query: &CallbackQuery) -> 
             }
             let found = strings(&chat.data["skills"]);
             let mut skills = profile(&state.db, user_id).await?.skills;
-            for s in found {
-                if !skills.iter().any(|x| x.eq_ignore_ascii_case(&s)) {
-                    skills.push(s);
-                }
-            }
+            skills.extend(found);
+            let mut skills = crate::skills::canonical_list(skills);
             skills.truncate(MAX_SKILLS);
             save_skills(state, user_id, &skills).await?;
             let _ = bot.answer_callback(&query.id, Some("Skills saved")).await;
@@ -1235,7 +1232,7 @@ mod tests {
     fn skills_parse() {
         assert_eq!(
             parse_skills("React, node.js; SQL\n react ,, "),
-            vec!["React".to_string(), "node.js".to_string(), "SQL".to_string()]
+            vec!["React".to_string(), "Node.js".to_string(), "SQL".to_string()]
         );
         assert!(parse_skills(" , ; ").is_empty());
     }

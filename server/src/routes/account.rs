@@ -107,7 +107,8 @@ pub async fn put_profile(
     user: AuthUser,
     Json(p): Json<ProfileInput>,
 ) -> ApiResult<Json<Candidate>> {
-    let skills = clean_list(p.skills);
+    // Stored in canonical spelling, so every comparison sees the same names.
+    let skills = crate::skills::canonical_list(clean_list(p.skills));
     let roles = clean_list(p.preferred_roles);
     let locations = clean_list(p.preferred_locations);
     let education: Vec<Education> = p

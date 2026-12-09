@@ -1,0 +1,78 @@
+{
+  "about": "Gold set for the match score. jobs.json is a snapshot of the live catalog (2026-12-09); each job's `gold` tag (role family : seniority 0 fresher, 1 junior/mid, 2 senior, 3 lead) was assigned by reading the listing, independently of the score. A job is good (2), ok (1) or bad (0) for a profile: the lowest of its family, seniority and city grades. Replace with real feedback (saved, applied, interviewed) once there is enough of it.",
+  "floor": 0.49,
+  "profiles": [
+    {
+      "name": "Frontend React developer, 3 years, Ahmedabad",
+      "years": 3,
+      "skills": ["React", "TypeScript", "JavaScript", "HTML", "CSS", "Redux", "Next.js", "Git", "REST APIs"],
+      "roles": ["Frontend Developer", "React Developer"],
+      "locations": ["Ahmedabad"],
+      "good": ["frontend"],
+      "ok": ["fullstack", "node", "design"]
+    },
+    {
+      "name": "AI/ML engineer, 2 years, Vadodara or Ahmedabad",
+      "years": 2,
+      "skills": ["Python", "Machine Learning", "Deep Learning", "LLMs", "RAG", "LangChain", "FastAPI", "PostgreSQL", "Docker", "NLP"],
+      "roles": ["AI Engineer", "ML Engineer"],
+      "locations": ["Vadodara", "Ahmedabad"],
+      "good": ["data_ai"],
+      "ok": ["python", "data_eng", "fullstack"]
+    },
+    {
+      "name": "IT sales BDE, 2 years, Ahmedabad",
+      "years": 2,
+      "skills": ["Lead Generation", "CRM", "IT Sales", "Salesforce", "Excel"],
+      "roles": ["Business Development Executive"],
+      "locations": ["Ahmedabad"],
+      "good": ["sales"],
+      "ok": ["marketing"]
+    },
+    {
+      "name": "IT recruiter, 1.5 years, Ahmedabad",
+      "years": 1.5,
+      "skills": ["Recruitment", "Excel", "Stakeholder Management"],
+      "roles": ["Recruiter", "Talent Acquisition"],
+      "locations": ["Ahmedabad"],
+      "good": ["hr"],
+      "ok": ["ops"]
+    },
+    {
+      "name": "DevOps engineer, 5 years, Vadodara / Ahmedabad / Gandhinagar",
+      "years": 5,
+      "skills": ["AWS", "Azure", "Docker", "Kubernetes", "Terraform", "CI/CD", "Linux", "Python", "Bash"],
+      "roles": ["DevOps Engineer", "Cloud Engineer"],
+      "locations": ["Vadodara", "Ahmedabad", "Gandhinagar"],
+      "good": ["devops"],
+      "ok": ["support", "data_eng"]
+    },
+    {
+      "name": "Java fresher, Ahmedabad or Gandhinagar",
+      "years": 0,
+      "skills": ["Java", "Spring Boot", "SQL", "MySQL", "Git", "HTML"],
+      "roles": ["Java Developer", "Software Engineer"],
+      "locations": ["Ahmedabad", "Gandhinagar"],
+      "good": ["java"],
+      "ok": ["fullstack", "node", "python", "php", "dotnet", "qa", "support"]
+    },
+    {
+      "name": "QA automation engineer, 3 years, Vadodara",
+      "years": 3,
+      "skills": ["Selenium", "Java", "TestNG", "Test Automation", "Manual Testing", "API Testing", "Postman", "Jira"],
+      "roles": ["QA Engineer", "Test Engineer"],
+      "locations": ["Vadodara"],
+      "good": ["qa"],
+      "ok": ["support", "ba"]
+    },
+    {
+      "name": "Digital marketer, 2 years, Ahmedabad",
+      "years": 2,
+      "skills": ["SEO", "Google Analytics", "Social Media Marketing", "Content Writing"],
+      "roles": ["Digital Marketing Executive", "SEO Executive"],
+      "locations": ["Ahmedabad"],
+      "good": ["marketing"],
+      "ok": ["content", "sales"]
+    }
+  ]
+}

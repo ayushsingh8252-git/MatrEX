@@ -1,0 +1,16 @@
+<!-- Pattern: Angular ATS form (Keka-style): labels are sibling divs, not <label for>. Synthetic. -->
+<form>
+  <div class="form-group"><div class="field-label">First Name *</div><input type="text" formcontrolname="firstName" required></div>
+  <div class="form-group"><div class="field-label">Last Name *</div><input type="text" formcontrolname="lastName" required></div>
+  <div class="form-group"><div class="field-label">Email *</div><input type="email" formcontrolname="email" required></div>
+  <div class="form-group"><div class="field-label">Mobile Number *</div><input type="tel" formcontrolname="phone" required></div>
+  <div class="form-group"><div class="field-label">Total Experience (in years) *</div><input type="number" formcontrolname="exp" required></div>
+  <div class="form-group"><div class="field-label">Current CTC *</div><input type="text" formcontrolname="ctc" required></div>
+  <div class="form-group"><div class="field-label">Expected CTC *</div><input type="text" formcontrolname="ectc" required></div>
+  <div class="form-group"><div class="field-label">Notice Period *</div>
+    <select formcontrolname="notice" required><option value="">Select</option><option>Immediate</option><option>15 Days</option><option>30 Days</option><option>60 Days</option><option>90 Days</option></select></div>
+  <div class="form-group"><div class="field-label">Date of Birth *</div><input type="date" formcontrolname="dob" required></div>
+  <div class="form-group"><div class="field-label">How many years of experience do you have with React? *</div><input type="text" formcontrolname="q1" required></div>
+  <div class="form-group"><div class="field-label">Resume *</div><input type="file" formcontrolname="resume" required></div>
+  <button type="submit">Submit Application</button>
+</form>

@@ -1,0 +1,3381 @@
+[
+ {
+  "id": "live-zignuts-d53ee29ee31f",
+  "title": "UI/UX Designer",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   30
+  ],
+  "skills": [
+   "HTML",
+   "CSS",
+   "Figma",
+   "Adobe XD",
+   "Photoshop",
+   "Illustrator",
+   "UI Design",
+   "UX Research",
+   "Wireframing",
+   "Agile"
+  ],
+  "gold": "design:1"
+ },
+ {
+  "id": "live-zignuts-fa15d4e48b7d",
+  "title": "IT Business Analyst",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   30
+  ],
+  "skills": [
+   "Wireframing",
+   "Agile",
+   "Jira",
+   "Business Analysis",
+   "Requirements"
+  ],
+  "gold": "ba:1"
+ },
+ {
+  "id": "live-zignuts-1ac59fd11fbf",
+  "title": "AI-Powered Mobile Developers",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   5
+  ],
+  "skills": [
+   "Java",
+   "Kotlin",
+   "Swift",
+   "Dart",
+   "React",
+   "Redux",
+   "CSS",
+   "Tailwind CSS",
+   "GraphQL",
+   "REST APIs",
+   "Microservices",
+   "Flutter",
+   "React Native",
+   "Android",
+   "iOS"
+  ],
+  "gold": "mobile:1"
+ },
+ {
+  "id": "live-zignuts-1269a656e747",
+  "title": "Business Development Manager",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Lead Generation",
+   "CRM",
+   "IT Sales"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-zignuts-eef94e40f8ce",
+  "title": "Devops Engineer",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Python",
+   "Bash",
+   "PowerShell",
+   "Node.js",
+   "PostgreSQL",
+   "MySQL",
+   "MongoDB",
+   "Redis",
+   "Elasticsearch",
+   "AWS",
+   "Azure",
+   "GCP",
+   "Docker",
+   "Kubernetes",
+   "Terraform"
+  ],
+  "gold": "devops:1"
+ },
+ {
+  "id": "live-zignuts-099c9b010559",
+  "title": "Business Development Executive",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   3
+  ],
+  "skills": [
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-zignuts-515a9fed4461",
+  "title": "DevOps Lead",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   6,
+   10
+  ],
+  "skills": [
+   "Python",
+   "Bash",
+   "PowerShell",
+   "Node.js",
+   "PostgreSQL",
+   "MySQL",
+   "MongoDB",
+   "Redis",
+   "AWS",
+   "Azure",
+   "GCP",
+   "Docker",
+   "Kubernetes",
+   "Terraform",
+   "CI/CD"
+  ],
+  "gold": "devops:3"
+ },
+ {
+  "id": "live-zignuts-51926ee7bed2",
+  "title": "Quality Analyst Automation",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "JavaScript",
+   "Python",
+   "Java",
+   "SQL",
+   "Docker",
+   "Kubernetes",
+   "CI/CD",
+   "Selenium",
+   "JMeter",
+   "Postman",
+   "Test Automation",
+   "API Testing",
+   "Agile",
+   "Jira"
+  ],
+  "gold": "qa:1"
+ },
+ {
+  "id": "live-zignuts-b1890c59e87e",
+  "title": "AI-Powered Software Development Engineer",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   5
+  ],
+  "skills": [
+   "JavaScript",
+   "TypeScript",
+   "Python",
+   "PHP",
+   "React",
+   "Next.js",
+   "Vue.js",
+   "HTML",
+   "CSS",
+   "Node.js",
+   "Express",
+   "NestJS",
+   "Django",
+   "FastAPI",
+   "Laravel"
+  ],
+  "gold": "fullstack:1"
+ },
+ {
+  "id": "live-yudiz-5d01bbf9159d",
+  "title": "Business Development Lead",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "CRM"
+  ],
+  "gold": "sales:3"
+ },
+ {
+  "id": "live-yudiz-d01879a3b691",
+  "title": "Sales Intern",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Lead Generation"
+  ],
+  "gold": "sales:0"
+ },
+ {
+  "id": "live-yudiz-81c3dd95b283",
+  "title": "Business Development Executive",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   30
+  ],
+  "skills": [
+   "Salesforce",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-wovv-6b60e95e9645",
+  "title": "Projects Co-ordinator – Healthcare Research and Insights",
+  "location": "Location not stated",
+  "workMode": "Remote",
+  "experience": [
+   3,
+   4
+  ],
+  "skills": [
+   "SharePoint",
+   "Project Management",
+   "Recruitment"
+  ],
+  "gold": "ops:1"
+ },
+ {
+  "id": "live-wovv-df594f778dad",
+  "title": "Senior Business Analyst (Mobile App, Loyalty, Malls, Retail industry)",
+  "location": "Vadodara / Chennai / Mumbai",
+  "workMode": "Remote",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "Excel",
+   "Business Analysis",
+   "Requirements"
+  ],
+  "gold": "ba:2"
+ },
+ {
+  "id": "live-wovv-67e1263899a6",
+  "title": "Research Executive – Quantitative",
+  "location": "Location not stated",
+  "workMode": "Remote",
+  "experience": [
+   3,
+   4
+  ],
+  "skills": [],
+  "gold": "ops:1"
+ },
+ {
+  "id": "live-wovv-7c9f9f58568a",
+  "title": "Senior Business Analyst (Retail, Mobile App, Loyalty, Shopping Malls industry)",
+  "location": "Vadodara",
+  "workMode": "Remote",
+  "experience": [
+   6,
+   30
+  ],
+  "skills": [
+   "Excel",
+   "Business Analysis",
+   "Requirements"
+  ],
+  "gold": "ba:2"
+ },
+ {
+  "id": "live-wovv-3961efba6072",
+  "title": "Sales Intern (India)",
+  "location": "Location not stated",
+  "workMode": "Remote",
+  "experience": [
+   0,
+   1
+  ],
+  "skills": [
+   "Networking",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:0"
+ },
+ {
+  "id": "live-wovv-aa91712f1a63",
+  "title": "PowerPoint Designer",
+  "location": "Vadodara / Chennai / Mumbai",
+  "workMode": "Remote",
+  "experience": [
+   4,
+   30
+  ],
+  "skills": [
+   "Figma",
+   "Adobe XD",
+   "Photoshop",
+   "Illustrator",
+   "Project Management"
+  ],
+  "gold": "design:2"
+ },
+ {
+  "id": "live-websmith-b816b68d3783",
+  "title": "Dot Net Developer Job Opening",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "dotnet:1"
+ },
+ {
+  "id": "live-websmith-85d4df0b416f",
+  "title": "AI Engineer – LLM-Powered Document Intelligence System",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "LLMs"
+  ],
+  "gold": "data_ai:1"
+ },
+ {
+  "id": "live-webosmotic-7c935c2c9112",
+  "title": "Business Development Executive (BDE)",
+  "location": "Surat",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "CRM",
+   "IT Sales"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-tatvasoft-df243f4a18e9",
+  "title": "Java Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   5
+  ],
+  "skills": [
+   "Java",
+   "Spring Boot",
+   "REST APIs",
+   "Kafka",
+   "PostgreSQL",
+   "MySQL",
+   "Redis",
+   "AWS",
+   "Azure",
+   "GCP",
+   "Docker",
+   "CI/CD",
+   "Git",
+   "Agile"
+  ],
+  "gold": "java:1"
+ },
+ {
+  "id": "live-tatvasoft-679ae186a5bf",
+  "title": "Business Development Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   6
+  ],
+  "skills": [],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-synoverge-8f57f57c067e",
+  "title": "D365 Functional Consultant (Finance Fresher)",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   1
+  ],
+  "skills": [
+   "Dynamics 365",
+   "Requirements"
+  ],
+  "gold": "erp:0"
+ },
+ {
+  "id": "live-synoverge-6602f9bb7ed2",
+  "title": "Functional Consultant D365 F&O - Finance",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   3
+  ],
+  "skills": [
+   "Power BI",
+   "Dynamics 365",
+   "Requirements"
+  ],
+  "gold": "erp:1"
+ },
+ {
+  "id": "live-synoverge-c6ef462bc50d",
+  "title": "Microsoft Sales Consultant",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   10
+  ],
+  "skills": [
+   "Azure",
+   "Networking",
+   "Dynamics 365",
+   "CRM"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-synoverge-6a1b89d602c3",
+  "title": "Sr. Functional Consultant D365 F&O- Finance",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   7,
+   30
+  ],
+  "skills": [
+   "Dynamics 365",
+   "Stakeholder Management"
+  ],
+  "gold": "erp:2"
+ },
+ {
+  "id": "live-svaapta-8c755fb09c4a",
+  "title": "Sr. HR Executive",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Recruitment"
+  ],
+  "gold": "hr:2"
+ },
+ {
+  "id": "live-svaapta-171ba083c0ea",
+  "title": "Customer Support Executive",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   1
+  ],
+  "skills": [
+   "Salesforce",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "support:0"
+ },
+ {
+  "id": "live-svaapta-9f0ea4df1bdf",
+  "title": "Sr. Laravel + WordPress Developer",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   5
+  ],
+  "skills": [
+   "JavaScript",
+   "PHP",
+   "SQL",
+   "HTML",
+   "CSS",
+   "Laravel",
+   "WordPress",
+   "Git"
+  ],
+  "gold": "php:2"
+ },
+ {
+  "id": "live-svaapta-89013cf49950",
+  "title": "Sr. Technical Lead (Laravel)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   7
+  ],
+  "skills": [
+   "PHP",
+   "jQuery",
+   "Laravel",
+   "WordPress",
+   "MySQL"
+  ],
+  "gold": "php:3"
+ },
+ {
+  "id": "live-svaapta-a58837a16534",
+  "title": "Digital Marketing Excutive",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "SEO",
+   "Google Analytics",
+   "Social Media Marketing",
+   "Lead Generation"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-svaapta-960b508438d6",
+  "title": "IT Support Engineer- Linux",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Linux",
+   "Networking"
+  ],
+  "gold": "support:1"
+ },
+ {
+  "id": "live-svaapta-932b2de91ff8",
+  "title": "BBA Intern-Marketing",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "marketing:0"
+ },
+ {
+  "id": "live-svaapta-de75a9820fe7",
+  "title": "Job Description – Interns Batch - 2027",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "ops:0"
+ },
+ {
+  "id": "live-sufalam-cf1a172b358e",
+  "title": "Senior MERN Stack Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "JavaScript",
+   "React",
+   "HTML",
+   "CSS",
+   "Node.js",
+   "Express",
+   "REST APIs",
+   "PostgreSQL",
+   "MySQL",
+   "MongoDB",
+   "AWS",
+   "Azure",
+   "GCP",
+   "CI/CD",
+   "Git"
+  ],
+  "gold": "fullstack:2"
+ },
+ {
+  "id": "live-sufalam-1b893e99c93c",
+  "title": "React Js Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   30
+  ],
+  "skills": [
+   "JavaScript",
+   "React",
+   "Redux",
+   "HTML",
+   "CSS",
+   "Jest",
+   "UI Design",
+   "Project Management"
+  ],
+  "gold": "frontend:1"
+ },
+ {
+  "id": "live-sufalam-1b0ffb6f08bc",
+  "title": "Odoo Sales Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "Salesforce",
+   "CRM"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-sufalam-fbf0a7b3cd0e",
+  "title": "Odoo Functional Consultant",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "Agile",
+   "Project Management"
+  ],
+  "gold": "erp:1"
+ },
+ {
+  "id": "live-sufalam-30073a64d7d7",
+  "title": "Business Development Executive - Cold Calling",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "Salesforce",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-sufalam-831a84c67517",
+  "title": "Senior Python Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "Python",
+   "FastAPI",
+   "REST APIs",
+   "PostgreSQL",
+   "MySQL",
+   "AWS",
+   "Azure",
+   "GCP",
+   "Docker",
+   "CI/CD",
+   "Git",
+   "Test Automation"
+  ],
+  "gold": "python:2"
+ },
+ {
+  "id": "live-sufalam-df48d7d27ccd",
+  "title": "Node Js Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   30
+  ],
+  "skills": [
+   "JavaScript",
+   "HTML",
+   "CSS",
+   "Node.js"
+  ],
+  "gold": "node:1"
+ },
+ {
+  "id": "live-sufalam-3c1bc3cfe3e9",
+  "title": "Lead Generation Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Lead Generation"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-sufalam-0b7f79f04eb5",
+  "title": "International Business Development Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   30
+  ],
+  "skills": [],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-spaculus-cdc38bb09712",
+  "title": "Sr. Business Development Manager (Sr. BDM), Assistant General Manager – Sales (AGM), Minimum 4 years of experience (in International I.T. services sales only)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   30
+  ],
+  "skills": [
+   "Networking",
+   "Lead Generation"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-spaculus-b5b5628baa16",
+  "title": "Business development executive",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Networking",
+   "Lead Generation"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-seaflux-b97725138a52",
+  "title": "Quality Assurance",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "Manual Testing",
+   "Agile"
+  ],
+  "gold": "qa:1"
+ },
+ {
+  "id": "live-seaflux-0749362b8a89",
+  "title": "Software Engineer (MERN Stack)",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "JavaScript",
+   "React",
+   "HTML",
+   "CSS",
+   "Node.js",
+   "Express",
+   "REST APIs",
+   "MongoDB",
+   "AWS",
+   "Azure",
+   "Git",
+   "Agile"
+  ],
+  "gold": "fullstack:1"
+ },
+ {
+  "id": "live-seaflux-bdaa58320980",
+  "title": "Marketing Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "SEO",
+   "Social Media Marketing",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-seaflux-585548ac3ef1",
+  "title": "Business Development Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "Networking",
+   "CRM",
+   "IT Sales"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-rlogical-5c326407070b",
+  "title": "Business Development Manager",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   6,
+   30
+  ],
+  "skills": [
+   "PHP",
+   "MySQL",
+   "Networking",
+   "Project Management",
+   "CRM"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-rlogical-08295c961654",
+  "title": "Technical Content writer",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   6,
+   30
+  ],
+  "skills": [
+   "PHP",
+   "MySQL",
+   "Project Management",
+   "SEO"
+  ],
+  "gold": "content:1"
+ },
+ {
+  "id": "live-rlogical-eee8d36aedd9",
+  "title": "Technical Project Manager",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   6,
+   30
+  ],
+  "skills": [
+   "PHP",
+   "MySQL",
+   "Agile",
+   "Project Management"
+  ],
+  "gold": "pm:2"
+ },
+ {
+  "id": "live-rlogical-6f23368e4519",
+  "title": "Business Development Executive – Fresher",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   6,
+   30
+  ],
+  "skills": [
+   "PHP",
+   "MySQL",
+   "Project Management",
+   "CRM"
+  ],
+  "gold": "sales:0"
+ },
+ {
+  "id": "live-rlogical-74285fc18377",
+  "title": "SEO Executive",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   6,
+   30
+  ],
+  "skills": [
+   "PHP",
+   "HTML",
+   "WordPress",
+   "MySQL",
+   "Project Management",
+   "SEO",
+   "Google Analytics"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-pavans-group-3b87b2b5f69c",
+  "title": "SEO Specialist",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   6
+  ],
+  "skills": [
+   "SEO"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-pavans-group-d4695264822c",
+  "title": "Digital Marketing Intern",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   0
+  ],
+  "skills": [],
+  "gold": "marketing:0"
+ },
+ {
+  "id": "live-pavans-group-4c53ea096a08",
+  "title": "QA Analyst",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   4
+  ],
+  "skills": [],
+  "gold": "qa:1"
+ },
+ {
+  "id": "live-pavans-group-cbdf309b751e",
+  "title": "Business Development Executive",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-openxcell-de46fc61e05d",
+  "title": "Director of Product Management",
+  "location": "Location not stated",
+  "workMode": "Remote",
+  "experience": null,
+  "skills": [],
+  "gold": "pm:3"
+ },
+ {
+  "id": "live-inferenz-b83e4546a263",
+  "title": "Business Development Manager",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-inferenz-7db95ca7f433",
+  "title": "Marketing Lead",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "marketing:3"
+ },
+ {
+  "id": "live-inferenz-2dc9a56b9ad0",
+  "title": "Lead Data Engineer (Snowflake / Databricks)",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Databricks",
+   "Snowflake"
+  ],
+  "gold": "data_eng:3"
+ },
+ {
+  "id": "live-inferenz-f1a560aa8ea9",
+  "title": "Senior Data Engineer (Snowflake / Databricks)",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Databricks",
+   "Snowflake"
+  ],
+  "gold": "data_eng:2"
+ },
+ {
+  "id": "live-drc-systems-a01fa854079b",
+  "title": "Business Development Executive",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   3
+  ],
+  "skills": [
+   "Networking",
+   "Stakeholder Management",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-drc-systems-ac0a9991131c",
+  "title": "Business Development Executive - US Shift",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   3
+  ],
+  "skills": [],
+  "gold": "sales:0"
+ },
+ {
+  "id": "live-drc-systems-8116f673afe1",
+  "title": "Sr. Executive - Sales",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "CRM"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-drc-systems-b17d7daefeae",
+  "title": "Business Analyst",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   5
+  ],
+  "skills": [
+   "Azure",
+   "CI/CD",
+   "Agile",
+   "Jira",
+   "Business Analysis",
+   "Requirements",
+   "Stakeholder Management"
+  ],
+  "gold": "ba:1"
+ },
+ {
+  "id": "live-drc-systems-0bc5f345f9e7",
+  "title": "Executive – Sales (SaaS Solutions)",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   5
+  ],
+  "skills": [
+   "Networking",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-drc-systems-7f51286a41bd",
+  "title": "Product Manager – HRMS & HR Technology",
+  "location": "Gandhinagar",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   5
+  ],
+  "skills": [
+   "SQL",
+   "Figma",
+   "UI Design",
+   "Wireframing",
+   "Agile",
+   "Jira",
+   "Requirements",
+   "Stakeholder Management",
+   "Recruitment"
+  ],
+  "gold": "pm:1"
+ },
+ {
+  "id": "live-drc-systems-e845ff46c937",
+  "title": "Product Implementation & Support Engineer",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   30
+  ],
+  "skills": [],
+  "gold": "support:1"
+ },
+ {
+  "id": "live-codezeros-b3f2017c28df",
+  "title": "Junior Content Writer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "WordPress",
+   "SEO",
+   "Social Media Marketing",
+   "Content Writing"
+  ],
+  "gold": "content:0"
+ },
+ {
+  "id": "live-codezeros-9abefacb97c2",
+  "title": "Junior Business Development Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   2
+  ],
+  "skills": [
+   "Lead Generation"
+  ],
+  "gold": "sales:0"
+ },
+ {
+  "id": "live-codezeros-9c8483466184",
+  "title": "Business Development Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   5
+  ],
+  "skills": [
+   "Networking",
+   "Lead Generation",
+   "CRM",
+   "IT Sales"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-codezeros-1a07f38799f0",
+  "title": "Talent Acquisition Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   1
+  ],
+  "skills": [
+   "Networking",
+   "Social Media Marketing",
+   "Lead Generation",
+   "Recruitment"
+  ],
+  "gold": "hr:0"
+ },
+ {
+  "id": "live-codezeros-4dcc69a12ca9",
+  "title": "Social Media Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Google Analytics",
+   "Social Media Marketing"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-codezeros-502b9cb576ae",
+  "title": "Senior Data Scientist",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Python",
+   "Microservices",
+   "Machine Learning",
+   "Deep Learning",
+   "LLMs",
+   "RAG",
+   "LangChain",
+   "Prompt Engineering",
+   "Vector Databases",
+   "PyTorch",
+   "TensorFlow",
+   "scikit-learn",
+   "OpenCV",
+   "NLP",
+   "Spark"
+  ],
+  "gold": "data_ai:2"
+ },
+ {
+  "id": "live-codezeros-9b6916a06d61",
+  "title": "Senior Business Analyst",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   7
+  ],
+  "skills": [
+   "UI Design",
+   "Wireframing",
+   "Agile",
+   "Business Analysis",
+   "Requirements",
+   "Stakeholder Management",
+   "CRM"
+  ],
+  "gold": "ba:2"
+ },
+ {
+  "id": "live-codezeros-6537c104997e",
+  "title": "Senior DevOps Engineer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Python",
+   "Bash",
+   "PowerShell",
+   "Microservices",
+   "AWS",
+   "Azure",
+   "GCP",
+   "Docker",
+   "Kubernetes",
+   "Terraform",
+   "Ansible",
+   "CI/CD",
+   "Linux",
+   "Networking",
+   "Project Management"
+  ],
+  "gold": "devops:2"
+ },
+ {
+  "id": "live-bytes-technolab-9d5204ad8916",
+  "title": "Content Writer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   3
+  ],
+  "skills": [
+   "LLMs",
+   "SEO",
+   "Social Media Marketing"
+  ],
+  "gold": "content:1"
+ },
+ {
+  "id": "live-bytes-technolab-05013fba8330",
+  "title": "Senior AI/ML Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   7
+  ],
+  "skills": [
+   "Python",
+   "Machine Learning",
+   "Deep Learning",
+   "LLMs",
+   "RAG",
+   "LangChain",
+   "LangGraph",
+   "Vector Databases",
+   "PyTorch",
+   "NLP",
+   "Docker",
+   "Social Media Marketing"
+  ],
+  "gold": "data_ai:2"
+ },
+ {
+  "id": "live-bytes-technolab-c5c23e5d7874",
+  "title": "HubSpot Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   4
+  ],
+  "skills": [
+   "JavaScript",
+   "React",
+   "HTML",
+   "CSS",
+   "REST APIs",
+   "LLMs",
+   "Salesforce",
+   "SEO",
+   "Social Media Marketing",
+   "CRM"
+  ],
+  "gold": "frontend:1"
+ },
+ {
+  "id": "live-bytes-technolab-d01f9c580902",
+  "title": "Talent Acquisition Specialist",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   5
+  ],
+  "skills": [
+   "LLMs",
+   "Social Media Marketing",
+   "Recruitment"
+  ],
+  "gold": "hr:1"
+ },
+ {
+  "id": "live-bytes-technolab-bf2730d749de",
+  "title": "Sales Head | North America",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   10,
+   30
+  ],
+  "skills": [
+   "LLMs",
+   "Networking",
+   "Social Media Marketing",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:3"
+ },
+ {
+  "id": "live-bytes-technolab-ea8605447154",
+  "title": "Graphic Designer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   3
+  ],
+  "skills": [
+   "LLMs",
+   "Figma",
+   "Photoshop",
+   "Illustrator",
+   "Social Media Marketing"
+  ],
+  "gold": "design:1"
+ },
+ {
+  "id": "live-apexon-cec7b9f2a967",
+  "title": "HR Operations Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   5
+  ],
+  "skills": [
+   "Power BI",
+   "Excel",
+   "Project Management",
+   "Stakeholder Management",
+   "Recruitment"
+  ],
+  "gold": "hr:1"
+ },
+ {
+  "id": "live-apexon-17e1bd25366f",
+  "title": "Sr. Executive- Compliance",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   5
+  ],
+  "skills": [
+   "Recruitment"
+  ],
+  "gold": "ops:1"
+ },
+ {
+  "id": "live-albiorix-575ee52ef54a",
+  "title": "Content Writer - Software Development Company | Albiorix Technology",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   30
+  ],
+  "skills": [
+   "WordPress",
+   "LLMs",
+   "SEO",
+   "Content Writing",
+   "Lead Generation"
+  ],
+  "gold": "content:1"
+ },
+ {
+  "id": "live-matrix-comsec-7ebafed9c072",
+  "title": "Engineer/Sr. Engineer - Process",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   5
+  ],
+  "skills": [
+   "Machine Learning",
+   "IoT"
+  ],
+  "gold": "mech:1"
+ },
+ {
+  "id": "live-mastercard-fd91d8f20f96",
+  "title": "Senior Software Engineer-1",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Java",
+   "SQL",
+   "Spring Boot",
+   "Microservices",
+   "Kafka",
+   "PostgreSQL",
+   "Oracle",
+   "AWS",
+   "Azure",
+   "CI/CD",
+   "Git",
+   "Agile"
+  ],
+  "gold": "java:2"
+ },
+ {
+  "id": "live-biztech-2480a27200b0",
+  "title": "Business Development Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   2
+  ],
+  "skills": [
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-matrix-comsec-90e2c8461e55",
+  "title": "Officer/Engineer - Domestic Sales (Vertical Sales)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-brilworks-d183c3c3b9ef",
+  "title": "Business Development Executive (Field Sales)",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   3
+  ],
+  "skills": [
+   "Excel",
+   "Lead Generation",
+   "CRM",
+   "IT Sales"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-matrix-comsec-fff18e828203",
+  "title": "Procurement",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "Excel",
+   "SAP"
+  ],
+  "gold": "ops:1"
+ },
+ {
+  "id": "live-civica-e8b7d0cbe7c5",
+  "title": "COGS Requisition & Controls Assistant",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "finance:1"
+ },
+ {
+  "id": "live-matrix-comsec-1039f540943e",
+  "title": "Team Leader – Quality",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "Excel",
+   "SAP"
+  ],
+  "gold": "ops:1"
+ },
+ {
+  "id": "live-mastercard-4ca4dd63f5e6",
+  "title": "Principal AI Engineer",
+  "location": "Vadodara / Gurgaon",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Machine Learning",
+   "LLMs",
+   "RAG",
+   "Vector Databases",
+   "Spark",
+   "Monitoring"
+  ],
+  "gold": "data_ai:3"
+ },
+ {
+  "id": "live-civica-b55eb01e3a29",
+  "title": "Senior Functional Consultant Netsuite",
+  "location": "Vadodara",
+  "workMode": "Remote",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Requirements",
+   "Stakeholder Management"
+  ],
+  "gold": "erp:2"
+ },
+ {
+  "id": "live-civica-b0432e646725",
+  "title": "Senior Group Accountant",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "finance:2"
+ },
+ {
+  "id": "live-civica-fa4db109560b",
+  "title": "Salesforce Lead Engineer",
+  "location": "Vadodara",
+  "workMode": "Remote",
+  "experience": [
+   7,
+   30
+  ],
+  "skills": [
+   "CI/CD",
+   "Salesforce",
+   "Agile",
+   "Stakeholder Management"
+  ],
+  "gold": "erp:3"
+ },
+ {
+  "id": "live-civica-9f776256e417",
+  "title": "Group Accountant",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Excel"
+  ],
+  "gold": "finance:1"
+ },
+ {
+  "id": "live-civica-6211b5ad28e4",
+  "title": "Revenue Lifecycle Finance Assistant",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "finance:1"
+ },
+ {
+  "id": "live-civica-83712cea0739",
+  "title": "Revenue Assurance Manager",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   12,
+   30
+  ],
+  "skills": [
+   "Power BI"
+  ],
+  "gold": "finance:3"
+ },
+ {
+  "id": "live-matrix-comsec-6b1122b060ba",
+  "title": "Engineer/Senior Software Engineer - Embedded (Platform)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "C",
+   "Linux",
+   "Networking",
+   "Embedded Systems",
+   "Embedded Linux"
+  ],
+  "gold": "embedded:1"
+ },
+ {
+  "id": "live-ecosmob-14909c5af9af",
+  "title": "L2 Support Engineer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "Android",
+   "iOS",
+   "Linux",
+   "Jira"
+  ],
+  "gold": "support:1"
+ },
+ {
+  "id": "live-technource-9ad9fd305e4e",
+  "title": "Project Coordinator",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   2
+  ],
+  "skills": [],
+  "gold": "pm:1"
+ },
+ {
+  "id": "live-technource-acee5fb72efd",
+  "title": "AI/ML Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "Python",
+   "Machine Learning",
+   "Deep Learning",
+   "OpenCV",
+   "NLP"
+  ],
+  "gold": "data_ai:1"
+ },
+ {
+  "id": "live-atyantik-31f1b918e045",
+  "title": "Senior Technical Project Manager",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "pm:2"
+ },
+ {
+  "id": "live-ecosmob-0f12102d36ec",
+  "title": "Customer Support Engineer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   3
+  ],
+  "skills": [
+   "Excel",
+   "CRM"
+  ],
+  "gold": "support:1"
+ },
+ {
+  "id": "live-atyantik-dd6fd33b2d17",
+  "title": "Talent Acquisition Specialist",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Recruitment"
+  ],
+  "gold": "hr:1"
+ },
+ {
+  "id": "live-atyantik-7ffccb9d8b49",
+  "title": "Senior Business Analyst - L3",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Business Analysis"
+  ],
+  "gold": "ba:2"
+ },
+ {
+  "id": "live-civica-46f56f36bafc",
+  "title": "Finance Systems Analyst",
+  "location": "Vadodara",
+  "workMode": "Remote",
+  "experience": null,
+  "skills": [
+   "Requirements"
+  ],
+  "gold": "ba:1"
+ },
+ {
+  "id": "live-matrix-comsec-99938d5a9a55",
+  "title": "Country Sales Associate",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "Stakeholder Management",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-matrix-comsec-7427ac6d4760",
+  "title": "Product Manager",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "Embedded Systems"
+  ],
+  "gold": "pm:1"
+ },
+ {
+  "id": "live-aecor-digital-1f1a887ebdbf",
+  "title": "Devops Engineer",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   1
+  ],
+  "skills": [
+   "Python",
+   "Bash",
+   "AWS",
+   "Azure",
+   "Docker",
+   "Kubernetes",
+   "Terraform",
+   "CI/CD",
+   "Linux",
+   "Git",
+   "Monitoring",
+   "Networking"
+  ],
+  "gold": "devops:0"
+ },
+ {
+  "id": "live-ais-technolabs-7caf663d5622",
+  "title": "Senior Business Development Manger",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Project Management",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-ecosmob-5869172d1a85",
+  "title": "Customer Success Manager",
+  "location": "Ahmedabad",
+  "workMode": "Hybrid",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "SEO",
+   "CRM"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-ais-technolabs-c5394fa1c310",
+  "title": "Business Development Executive (BDE) – IT Services",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Networking",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-matrix-comsec-53ad4abfaa92",
+  "title": "Officer/Engineer - International Sales",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   10
+  ],
+  "skills": [
+   "Excel"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-matrix-comsec-92de5658a3e0",
+  "title": "Sales Officer",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-matrix-comsec-736bc1422aca",
+  "title": "Social Media Marketing Specialist",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   6
+  ],
+  "skills": [
+   "Networking",
+   "Social Media Marketing"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-matrix-comsec-b521934ff518",
+  "title": "Vendor Development Engineer (SCM)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [],
+  "gold": "ops:1"
+ },
+ {
+  "id": "live-matrix-comsec-a11452e3859d",
+  "title": "Software Verification Engineer - (System Testing Engineer)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   3
+  ],
+  "skills": [
+   "Networking",
+   "Selenium",
+   "Test Automation",
+   "Manual Testing"
+  ],
+  "gold": "qa:0"
+ },
+ {
+  "id": "live-matrix-comsec-eb011ac0b853",
+  "title": "Draftsman - Mechanical (MCAD)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   3
+  ],
+  "skills": [],
+  "gold": "mech:0"
+ },
+ {
+  "id": "live-matrix-comsec-9223f2e335d5",
+  "title": "Sales Officer (International)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-matrix-comsec-a9f80b4eaba3",
+  "title": "Hardware Design Engineer - PCB/ CAD",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "PCB Design"
+  ],
+  "gold": "hw:1"
+ },
+ {
+  "id": "live-ais-technolabs-07ebd704cc35",
+  "title": "Account Manager – Domestic Sales (India)",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "UI Design",
+   "SEO",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-civica-b4c619ecaec3",
+  "title": "Sales Operations Analyst",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "SQL",
+   "Power BI",
+   "Tableau",
+   "Excel",
+   "Salesforce",
+   "CRM"
+  ],
+  "gold": "ba:1"
+ },
+ {
+  "id": "live-ais-technolabs-86257c0119ba",
+  "title": "Account Manager – Global Sales",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "UI Design",
+   "SEO",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-civica-dfa87dd557a0",
+  "title": "Billing Assurance Assistant",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [],
+  "gold": "finance:1"
+ },
+ {
+  "id": "live-ais-technolabs-7c6abaae987c",
+  "title": "Account Executive – Global Sales",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "UI Design",
+   "SEO",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-aubergine-432a6a453584",
+  "title": "Marketing Manager - B2B Demand Generation (SEO, Paid Ads, HubSpot)",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   6,
+   8
+  ],
+  "skills": [
+   "Lead Generation",
+   "SEO",
+   "CRM",
+   "Demand Generation",
+   "B2B Marketing",
+   "Marketing Automation",
+   "Google Ads / LinkedIn Ads",
+   "Social Media Marketing"
+  ],
+  "gold": "marketing:2"
+ },
+ {
+  "id": "live-matrix-comsec-8d22daf45d94",
+  "title": "Cloud Engineer",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   3
+  ],
+  "skills": [
+   "Python",
+   "Bash",
+   "PowerShell",
+   "AWS",
+   "Docker",
+   "Kubernetes",
+   "Terraform",
+   "CI/CD",
+   "Linux",
+   "Git",
+   "Networking"
+  ],
+  "gold": "devops:1"
+ },
+ {
+  "id": "live-matrix-comsec-9d09e7c1a0dd",
+  "title": "Lead / Principal – Digital Workplace & IT Service Management",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   8
+  ],
+  "skills": [
+   "PowerShell",
+   "Linux",
+   "ITSM",
+   "Agile",
+   "Jira",
+   "Project Management",
+   "Stakeholder Management"
+  ],
+  "gold": "devops:3"
+ },
+ {
+  "id": "live-technource-936ff58e8e1f",
+  "title": "Senior UI/UX & Web Designer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   5
+  ],
+  "skills": [
+   "React",
+   "Next.js",
+   "Figma",
+   "UI Design"
+  ],
+  "gold": "design:1"
+ },
+ {
+  "id": "live-matrix-comsec-4c6c1a2aef0d",
+  "title": "Principal Cloud Engineer",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   6,
+   12
+  ],
+  "skills": [
+   "Microservices",
+   "AWS",
+   "Azure",
+   "GCP",
+   "Docker",
+   "Kubernetes",
+   "Terraform",
+   "Ansible",
+   "CI/CD",
+   "Git",
+   "Monitoring",
+   "Networking"
+  ],
+  "gold": "devops:3"
+ },
+ {
+  "id": "live-prakash-software-6373947f83d0",
+  "title": "Azure DevOps / Azure Cloud Engineer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "SQL",
+   "PowerShell",
+   "AWS",
+   "Azure",
+   "Docker",
+   "Kubernetes",
+   "Terraform",
+   "CI/CD",
+   "Linux",
+   "Git",
+   "Monitoring",
+   "Networking"
+  ],
+  "gold": "devops:1"
+ },
+ {
+  "id": "live-civica-7c5be27b4628",
+  "title": "Security Operations Centre Team Leader",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Python",
+   "PowerShell"
+  ],
+  "gold": "devops:2"
+ },
+ {
+  "id": "live-ecosmob-196c0d82f7e2",
+  "title": "Team Lead - Solution Analyst",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   10,
+   30
+  ],
+  "skills": [
+   "AWS",
+   "Azure",
+   "GCP",
+   "Docker",
+   "Kubernetes",
+   "Terraform",
+   "Ansible",
+   "CI/CD",
+   "Networking",
+   "Agile",
+   "Jira",
+   "Business Analysis",
+   "Requirements",
+   "Stakeholder Management"
+  ],
+  "gold": "ba:3"
+ },
+ {
+  "id": "live-technource-9e5803680150",
+  "title": "QA Engineer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   3
+  ],
+  "skills": [],
+  "gold": "qa:1"
+ },
+ {
+  "id": "live-technource-97d624d6120e",
+  "title": "Fresher/Intern Business Development Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   1
+  ],
+  "skills": [
+   "IT Sales"
+  ],
+  "gold": "sales:0"
+ },
+ {
+  "id": "live-ais-technolabs-454cd7e6b266",
+  "title": "Delivery Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Recruitment"
+  ],
+  "gold": "pm:2"
+ },
+ {
+  "id": "live-aecor-digital-f462008ab205",
+  "title": "Senior Mobile Developer",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Java",
+   "Kotlin",
+   "Swift",
+   "React",
+   ".NET",
+   "GraphQL",
+   "Flutter",
+   "React Native",
+   "Android",
+   "iOS",
+   "CI/CD",
+   "Git"
+  ],
+  "gold": "mobile:2"
+ },
+ {
+  "id": "live-aubergine-9a14c0c4cce9",
+  "title": "Sr. Golang Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   6,
+   7
+  ],
+  "skills": [
+   "Golang",
+   "SQL",
+   "React",
+   "Redux",
+   "Django",
+   "GraphQL",
+   "REST APIs",
+   "Microservices",
+   "Kafka",
+   "PostgreSQL",
+   "Redis",
+   "AWS",
+   "Azure",
+   "GCP",
+   "Docker"
+  ],
+  "gold": "go:2"
+ },
+ {
+  "id": "live-ais-technolabs-4662f859ca25",
+  "title": "IT System Administrator",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Linux"
+  ],
+  "gold": "support:1"
+ },
+ {
+  "id": "live-aubergine-fbb2256d426d",
+  "title": "QA Engineer I/II",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   5
+  ],
+  "skills": [
+   "Android",
+   "iOS",
+   "CI/CD",
+   "Selenium",
+   "Playwright",
+   "Cypress",
+   "Appium",
+   "JMeter",
+   "Postman",
+   "REST Assured",
+   "API Testing",
+   "IoT",
+   "Agile"
+  ],
+  "gold": "qa:1"
+ },
+ {
+  "id": "live-aubergine-d4023a15aa0d",
+  "title": "Sr. QA Engineer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Android",
+   "iOS",
+   "CI/CD",
+   "Selenium",
+   "Playwright",
+   "Cypress",
+   "Appium",
+   "JMeter",
+   "Postman",
+   "REST Assured",
+   "API Testing",
+   "IoT",
+   "Agile"
+  ],
+  "gold": "qa:2"
+ },
+ {
+  "id": "live-allata-e0163f3083dd",
+  "title": "Software Test Engineer (Automation + AI)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   5
+  ],
+  "skills": [
+   "JavaScript",
+   "TypeScript",
+   "Java",
+   "SQL",
+   "REST APIs",
+   "RAG",
+   "Vector Databases",
+   "AWS",
+   "Azure",
+   "Docker",
+   "CI/CD",
+   "Git",
+   "Selenium",
+   "Playwright",
+   "Cypress"
+  ],
+  "gold": "qa:1"
+ },
+ {
+  "id": "live-civica-c1bc1123a9b7",
+  "title": "Modern Workplace Engineer",
+  "location": "Vadodara",
+  "workMode": "Remote",
+  "experience": null,
+  "skills": [
+   "PowerShell",
+   "SharePoint"
+  ],
+  "gold": "support:1"
+ },
+ {
+  "id": "live-ais-technolabs-42d281a36c92",
+  "title": "PPC Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   3
+  ],
+  "skills": [],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-ais-technolabs-47c66df497ec",
+  "title": "U.S. B2B Growth & ABM Specialist",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Salesforce",
+   "CRM"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-ais-technolabs-f8014258b0e6",
+  "title": "Sr. SALES DEVELOPMENT REPRESENTATIVE (SDR)",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-ais-technolabs-737b773b34e9",
+  "title": "Business devlopment (Appiontment settler)",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-matrix-comsec-5c939bd6665a",
+  "title": "Engineer/Senior Engineer - Mechanical Design",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   30
+  ],
+  "skills": [],
+  "gold": "mech:1"
+ },
+ {
+  "id": "live-matrix-comsec-b66dd11d6ab0",
+  "title": "Engineer/Sr. Engineer - Hardware Design (Schematic)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   5
+  ],
+  "skills": [
+   "Microcontrollers"
+  ],
+  "gold": "hw:1"
+ },
+ {
+  "id": "live-matrix-comsec-58a712ba89f2",
+  "title": "Tech Lead - Embedded Software (Platform)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "C++",
+   "C",
+   "Linux",
+   "Networking",
+   "Embedded Systems",
+   "Embedded Linux",
+   "IoT"
+  ],
+  "gold": "embedded:3"
+ },
+ {
+  "id": "live-matrix-comsec-a82be81b25f4",
+  "title": "SME - Mechanical Design",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [],
+  "gold": "mech:2"
+ },
+ {
+  "id": "live-matrix-comsec-9579d56bdef5",
+  "title": "Tech Lead - Embedded Software (Application)",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "C++",
+   "C",
+   "Linux",
+   "Networking",
+   "Embedded Systems",
+   "Embedded Linux",
+   "IoT"
+  ],
+  "gold": "embedded:3"
+ },
+ {
+  "id": "live-aubergine-ab03c96f64f0",
+  "title": "Senior AI Evaluation & Reliability Engineer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   8,
+   10
+  ],
+  "skills": [
+   "TypeScript",
+   "Python",
+   "LLMs",
+   "RAG",
+   "Vector Databases",
+   "CI/CD",
+   "Git",
+   "Monitoring",
+   "Test Automation"
+  ],
+  "gold": "data_ai:3"
+ },
+ {
+  "id": "live-ais-technolabs-b26891528afc",
+  "title": "Sales Training Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   1
+  ],
+  "skills": [
+   "CRM"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-prakash-software-280f0f6345de",
+  "title": ".Net Full Stack",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   30
+  ],
+  "skills": [
+   "C#",
+   "SQL",
+   "React",
+   "Angular",
+   "Vue.js",
+   ".NET",
+   ".NET Core",
+   "REST APIs",
+   "LLMs",
+   "Prompt Engineering",
+   "Azure",
+   "Docker",
+   "CI/CD",
+   "Git",
+   "Test Automation"
+  ],
+  "gold": "dotnet:2"
+ },
+ {
+  "id": "live-matrix-comsec-0a844ee517e8",
+  "title": "Product Marketing Manager",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Angular",
+   ".NET",
+   ".NET Core",
+   "Machine Learning",
+   "Deep Learning",
+   "OpenCV",
+   "Linux",
+   "Agile",
+   "Stakeholder Management",
+   "Lead Generation"
+  ],
+  "gold": "marketing:2"
+ },
+ {
+  "id": "live-ais-technolabs-a94179db10e9",
+  "title": "Social Media Specialist",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Social Media Marketing",
+   "Lead Generation"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-ais-technolabs-7bc5215c1246",
+  "title": "Business Development - Alliance",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Networking",
+   "Lead Generation",
+   "CRM",
+   "Recruitment"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-ais-technolabs-42eabe01d9af",
+  "title": "CRM Expert",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "CRM"
+  ],
+  "gold": "erp:1"
+ },
+ {
+  "id": "live-ais-technolabs-19f4de9778a9",
+  "title": "Senior DevOps Engineer – AI Infrastructure & Automation",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "AWS",
+   "Docker",
+   "Kubernetes",
+   "Terraform",
+   "Ansible",
+   "CI/CD",
+   "Linux",
+   "Nginx",
+   "Git",
+   "Networking"
+  ],
+  "gold": "devops:2"
+ },
+ {
+  "id": "live-prakash-software-780cae61d73a",
+  "title": "Power Platform Developer",
+  "location": "Ahmedabad / Vadodara / Indore",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "JavaScript",
+   "C#",
+   "Power BI",
+   "Power Apps",
+   "Power Automate",
+   "SharePoint",
+   "Dynamics 365",
+   "Agile"
+  ],
+  "gold": "erp:1"
+ },
+ {
+  "id": "live-prakash-software-129b26572e75",
+  "title": "Microsoft Azure Infra Specialist",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Azure",
+   "Salesforce",
+   "CRM"
+  ],
+  "gold": "devops:2"
+ },
+ {
+  "id": "live-ais-technolabs-6710d4fa6522",
+  "title": "Sales Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "IT Sales",
+   "Recruitment"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-ais-technolabs-c39ae155a41a",
+  "title": "Social Media Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Google Analytics",
+   "Social Media Marketing"
+  ],
+  "gold": "marketing:2"
+ },
+ {
+  "id": "live-ais-technolabs-e362ec402f0f",
+  "title": "IT System Admin",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "AWS",
+   "Azure",
+   "Linux"
+  ],
+  "gold": "support:1"
+ },
+ {
+  "id": "live-ais-technolabs-a6232b87a054",
+  "title": "BDM-Digital Marketing",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-technource-98d194b597de",
+  "title": "Business Development Executive – IT Sales",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   0,
+   3
+  ],
+  "skills": [
+   "IT Sales"
+  ],
+  "gold": "sales:0"
+ },
+ {
+  "id": "live-ais-technolabs-28973c166def",
+  "title": "Recruitment Specialist – Leadership Hiring",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Recruitment"
+  ],
+  "gold": "hr:2"
+ },
+ {
+  "id": "live-ais-technolabs-1efc1f91dbd6",
+  "title": "Business Development Executive (Creative Agency) – Closing Profile",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "UI Design"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-ais-technolabs-d12a1e6a583f",
+  "title": "AI Expert",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   6
+  ],
+  "skills": [
+   "Node.js"
+  ],
+  "gold": "data_ai:1"
+ },
+ {
+  "id": "live-ais-technolabs-e0ced6ee1c85",
+  "title": "Business Development Manager (Closure)",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "Lead Generation"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-technource-fd0cf25c8c4b",
+  "title": "Sr BDE/BDE",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   3
+  ],
+  "skills": [
+   "Lead Generation"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-prakash-software-bdeda8a0402c",
+  "title": "SharePoint Developer",
+  "location": "Ahmedabad / Vadodara / Indore",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   30
+  ],
+  "skills": [
+   "JavaScript",
+   "TypeScript",
+   "PowerShell",
+   "React",
+   "HTML",
+   "CSS",
+   "REST APIs",
+   "Azure",
+   "UI Design",
+   "Power Apps",
+   "Power Automate",
+   "SharePoint",
+   "Agile"
+  ],
+  "gold": "erp:2"
+ },
+ {
+  "id": "live-prakash-software-cb03d0dea4a5",
+  "title": "Business Development Executive",
+  "location": "Ahmedabad / Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "Networking",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-prakash-software-ecf96ba597f9",
+  "title": "D365 Business Central Technical Consultant",
+  "location": "Ahmedabad / Vadodara / Indore",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "SQL",
+   "Power BI",
+   "SQL Server",
+   "Azure",
+   "CI/CD",
+   "Git",
+   "Power Apps",
+   "Power Automate",
+   "Dynamics 365"
+  ],
+  "gold": "erp:1"
+ },
+ {
+  "id": "live-prakash-software-fc01ca1b8886",
+  "title": "Junior Graphic & Video Editor",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Photoshop",
+   "Video Editing",
+   "Social Media Marketing"
+  ],
+  "gold": "design:0"
+ },
+ {
+  "id": "live-prakash-software-728aa8b39091",
+  "title": "D365 Business Central Functional Consultant",
+  "location": "Ahmedabad / Vadodara / Indore",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Power BI",
+   "Power Apps",
+   "Power Automate",
+   "Dynamics 365",
+   "Requirements",
+   "Project Management"
+  ],
+  "gold": "erp:2"
+ },
+ {
+  "id": "live-ecosmob-e0c4c35a6408",
+  "title": "Sr. AI/ML Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   5
+  ],
+  "skills": [
+   "Python",
+   "C++",
+   "SQL",
+   "Django",
+   "Flask",
+   "REST APIs",
+   "Machine Learning",
+   "Deep Learning",
+   "LLMs",
+   "RAG",
+   "PyTorch",
+   "TensorFlow",
+   "scikit-learn",
+   "Pandas",
+   "NumPy"
+  ],
+  "gold": "data_ai:1"
+ },
+ {
+  "id": "live-ais-technolabs-33129906c0e6",
+  "title": "Business Development Manager (Alliances)",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   5,
+   30
+  ],
+  "skills": [
+   "Networking",
+   "Lead Generation"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-ais-technolabs-43df4d886454",
+  "title": "SEO / GEO / AEO Specialist",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   30
+  ],
+  "skills": [
+   "SEO",
+   "Google Analytics"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-ais-technolabs-f7951fb4c158",
+  "title": "Business Development Manager (BDM) Creative agency",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   6,
+   30
+  ],
+  "skills": [
+   "SEO",
+   "Google Analytics",
+   "Social Media Marketing",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-ais-technolabs-403a07064dcc",
+  "title": "GTM Expert (Market Strategy & Lead Intelligence)",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   3
+  ],
+  "skills": [
+   "Lead Generation"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-ecosmob-0d2fa16a989b",
+  "title": "HR Trainee",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "hr:0"
+ },
+ {
+  "id": "live-ais-technolabs-4e06b413bd84",
+  "title": "Project Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "pm:2"
+ },
+ {
+  "id": "live-ais-technolabs-fa7fadf424c5",
+  "title": "Product Sales Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   5
+  ],
+  "skills": [
+   "Networking",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-ais-technolabs-71762dac10f3",
+  "title": "Node JS Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "JavaScript",
+   "Java",
+   "PHP",
+   "React",
+   "Angular",
+   "HTML",
+   "CSS",
+   "Node.js",
+   "Express",
+   "MySQL",
+   "MongoDB",
+   "Git",
+   "Test Automation"
+  ],
+  "gold": "node:1"
+ },
+ {
+  "id": "live-ais-technolabs-c267a5013ee3",
+  "title": "Team Lead - Talent Acquisition",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Stakeholder Management",
+   "Recruitment"
+  ],
+  "gold": "hr:3"
+ },
+ {
+  "id": "live-ais-technolabs-4afaf31155ff",
+  "title": "Recruitment Delivery Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Networking",
+   "Social Media Marketing",
+   "Recruitment"
+  ],
+  "gold": "hr:2"
+ },
+ {
+  "id": "live-ais-technolabs-8b7619b261dc",
+  "title": "Performance Marketer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Social Media Marketing"
+  ],
+  "gold": "marketing:1"
+ },
+ {
+  "id": "live-ais-technolabs-0c3ffa7bc69d",
+  "title": "Non Tech Recruiter",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "Networking",
+   "Social Media Marketing",
+   "Recruitment"
+  ],
+  "gold": "hr:1"
+ },
+ {
+  "id": "live-ais-technolabs-7bc8d939f921",
+  "title": "IT Recruiter",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   1.5,
+   30
+  ],
+  "skills": [
+   "Social Media Marketing"
+  ],
+  "gold": "hr:1"
+ },
+ {
+  "id": "live-ais-technolabs-960c0cfc1802",
+  "title": "Digital Marketing Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "SEO",
+   "Social Media Marketing",
+   "Lead Generation"
+  ],
+  "gold": "marketing:2"
+ },
+ {
+  "id": "live-ais-technolabs-752f2eabf8ab",
+  "title": "Business Development Manager",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [],
+  "gold": "sales:2"
+ },
+ {
+  "id": "live-zealous-system-592e510f091f",
+  "title": "Business Analyst",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   30
+  ],
+  "skills": [
+   "Wireframing",
+   "Business Analysis",
+   "Requirements"
+  ],
+  "gold": "ba:1"
+ },
+ {
+  "id": "live-apexon-31a22ec55e95",
+  "title": "HR Operations Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   5
+  ],
+  "skills": [
+   "Power BI",
+   "Excel",
+   "Project Management",
+   "Stakeholder Management",
+   "Recruitment"
+  ],
+  "gold": "hr:1"
+ },
+ {
+  "id": "live-apexon-92f99ced32c5",
+  "title": "Sr. Executive- Compliance",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   5
+  ],
+  "skills": [
+   "Recruitment"
+  ],
+  "gold": "ops:1"
+ },
+ {
+  "id": "live-apexon-4f724597ee37",
+  "title": "Full Stack Developer",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "Python",
+   "React",
+   "Angular",
+   "FastAPI",
+   "LLMs",
+   "RAG",
+   "LangChain",
+   "LangGraph",
+   "Vector Databases",
+   "AWS",
+   "Azure",
+   "Docker",
+   "CI/CD",
+   "Git",
+   "IoT"
+  ],
+  "gold": "fullstack:1"
+ },
+ {
+  "id": "live-apexon-5a870b068bbb",
+  "title": "Sr. Executive- Compliance",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   5
+  ],
+  "skills": [
+   "Recruitment"
+  ],
+  "gold": "ops:1"
+ },
+ {
+  "id": "live-apexon-5dc541c90a7d",
+  "title": "HR Operations Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   5
+  ],
+  "skills": [
+   "Power BI",
+   "Excel",
+   "Project Management",
+   "Stakeholder Management",
+   "Recruitment"
+  ],
+  "gold": "hr:1"
+ },
+ {
+  "id": "live-apexon-5d668599ae16",
+  "title": "HR Operations Executive",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   3,
+   5
+  ],
+  "skills": [
+   "Power BI",
+   "Excel",
+   "Project Management",
+   "Stakeholder Management",
+   "Recruitment"
+  ],
+  "gold": "hr:1"
+ },
+ {
+  "id": "live-apexon-6f91878344bb",
+  "title": "Sr. Executive- Compliance",
+  "location": "Ahmedabad",
+  "workMode": "On-site",
+  "experience": [
+   4,
+   5
+  ],
+  "skills": [
+   "Recruitment"
+  ],
+  "gold": "ops:1"
+ },
+ {
+  "id": "live-zealous-system-640208df7ad6",
+  "title": "Business Development Executive",
+  "location": "Location not stated",
+  "workMode": "On-site",
+  "experience": [
+   1,
+   30
+  ],
+  "skills": [
+   "Networking",
+   "Social Media Marketing",
+   "Lead Generation",
+   "CRM"
+  ],
+  "gold": "sales:1"
+ },
+ {
+  "id": "live-matrix-comsec-72b367e343fb",
+  "title": "Deputy – Demand Forecast",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": [
+   2,
+   4
+  ],
+  "skills": [
+   "Excel",
+   "SAP"
+  ],
+  "gold": "ops:1"
+ },
+ {
+  "id": "live-civica-9343d2929d2d",
+  "title": "CIC Application Support Analyst",
+  "location": "Vadodara",
+  "workMode": "On-site",
+  "experience": null,
+  "skills": [
+   "SQL",
+   "SQL Server"
+  ],
+  "gold": "support:1"
+ }
+]

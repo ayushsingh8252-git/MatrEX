@@ -16,7 +16,8 @@ const ALIASES: Record<string, string> = {
   "ts": "typescript",
   "js": "javascript",
   "postgres": "postgresql",
-  ".net": ".net core",
+  "dotnet": ".net",
+  "asp.net": ".net",
   "rest": "rest apis",
   "rest api": "rest apis",
 };

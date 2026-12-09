@@ -100,7 +100,8 @@ pub async fn score_open_jobs(
     .bind(user_id)
     .fetch_one(db)
     .await?;
-    let facts = CandidateFacts::from_profile(&profile);
+    let facts = CandidateFacts::from_profile(&profile)
+        .with_resume_skills(&matching::resume_skills(db, user_id).await?);
     let jobs: Vec<MatchJobRow> = sqlx::query_as(
         "SELECT id, title, location, work_mode, skills, experience_min, experience_max, experience_stated          FROM jobs WHERE status = 'open'",
     )
