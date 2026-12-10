@@ -381,9 +381,16 @@ async fn advance(state: &AppState, run_id: Uuid) -> ApiResult<()> {
         add_step(db, run_id, "think", "Writing your application", Some(&think), None).await?;
         tokio::time::sleep(PACE).await;
         ensure_running(db, run_id).await?;
-        match ai {
-            Some(ai) => ai_email(state, &ai, run_id, user_id, &pack, &job, &matched, &to).await?,
-            None => {
+        let letter = super::cover_letter::body_for(db, user_id, app_id).await?;
+        match (letter, ai) {
+            (Some(letter), _) => {
+                // The candidate's cover letter is the email's opening.
+                let d = email_draft(&pack, &job, &matched, &to, Some(&crate::cover_letter::middle(&letter)));
+                add_step(db, run_id, "draft", "Email draft (from your cover letter)", None, Some(d.clone())).await?;
+                d
+            }
+            (None, Some(ai)) => ai_email(state, &ai, run_id, user_id, &pack, &job, &matched, &to).await?,
+            (None, None) => {
                 let d = email_draft(&pack, &job, &matched, &to, None);
                 add_step(db, run_id, "draft", "Email draft", None, Some(d.clone())).await?;
                 d

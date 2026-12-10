@@ -32,6 +32,21 @@ fn para(text: &str, bold: bool, size: u32, space_before: u32, indent: Option<(u3
     )
 }
 
+/// A letter: name and contact line, then one paragraph per block of text.
+pub fn letter(name: &str, contact: &str, text: &str) -> anyhow::Result<Vec<u8>> {
+    let mut body = String::new();
+    body.push_str(&para(name, true, 28, 0, None));
+    if !contact.is_empty() {
+        body.push_str(&para(contact, false, 20, 0, None));
+    }
+    for (i, block) in text.split("\n\n").enumerate() {
+        for (j, line) in block.lines().enumerate() {
+            body.push_str(&para(line, false, 22, if j == 0 { if i == 0 { 360 } else { 200 } } else { 0 }, None));
+        }
+    }
+    package(&body)
+}
+
 /// The document: name, a contact line, an optional headline, then sections.
 pub fn build(name: &str, contact: &str, headline: &str, sections: &[Section]) -> anyhow::Result<Vec<u8>> {
     let mut body = String::new();
@@ -58,6 +73,11 @@ pub fn build(name: &str, contact: &str, headline: &str, sections: &[Section]) ->
             }
         }
     }
+    package(&body)
+}
+
+/// Wraps paragraphs into a .docx file.
+fn package(body: &str) -> anyhow::Result<Vec<u8>> {
     let document = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
          <w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{body}\

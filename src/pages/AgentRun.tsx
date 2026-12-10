@@ -32,6 +32,7 @@ import { ErrorState, Skeleton } from "@/components/ui/Feedback";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { cn } from "@/lib/cn";
 import { TailorSection } from "@/components/applications/TailorSection";
+import { CoverLetterSection } from "@/components/applications/CoverLetterSection";
 import {
   api,
   ApiError,
@@ -199,6 +200,7 @@ export default function AgentRunPage() {
           >
             <Answers draft={run.draft} />
             <TailorSection applicationId={run.applicationId} />
+            <CoverLetterSection applicationId={run.applicationId} channel="page" />
             <div className="mt-4 flex flex-wrap gap-2">
               {run.cloudBrowser ? (
                 <>

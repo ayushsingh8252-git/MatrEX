@@ -349,6 +349,12 @@ export const api = {
     http<TailoredResume>("PUT", `/me/applications/${applicationId}/tailor/choose`, { chosen }),
   tailoredFileUrl: (applicationId: string) => `${API_BASE_URL}/api/me/applications/${applicationId}/tailor/file`,
 
+  getCoverLetter: (applicationId: string) => http<CoverLetter>("GET", `/me/applications/${applicationId}/cover-letter`),
+  writeCoverLetter: (applicationId: string, ai: boolean) => http<CoverLetter>("POST", `/me/applications/${applicationId}/cover-letter`, { ai }),
+  editCoverLetter: (applicationId: string, body: string) => http<CoverLetter>("PUT", `/me/applications/${applicationId}/cover-letter`, { body }),
+  removeCoverLetter: (applicationId: string) => http<{ removed: boolean }>("DELETE", `/me/applications/${applicationId}/cover-letter`),
+  coverLetterFileUrl: (applicationId: string) => `${API_BASE_URL}/api/me/applications/${applicationId}/cover-letter/file`,
+
   /* ---- memory and new features ---- */
   getMemory: () => http<MemoryState>("GET", "/me/memory"),
   forgetMemory: (id: string) => http<MemoryState>("DELETE", `/me/memory/${id}`),
@@ -380,6 +386,14 @@ export const api = {
   assistantStatus: () => http<AssistantStatus>("GET", "/me/assistant"),
   assistantChat,
 };
+
+export interface CoverLetter {
+  applicationId: string;
+  body: string;
+  ai: boolean;
+  edited: boolean;
+  updatedAt: string;
+}
 
 export type HideReason = "role" | "location" | "salary" | "company" | "seniority" | "other";
 

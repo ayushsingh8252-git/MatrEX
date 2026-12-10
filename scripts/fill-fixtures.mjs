@@ -49,6 +49,10 @@ const FIELDS = [
 const OVERRIDES = {
   "salary-monthly.html": { gender: "Prefer not to say" },
 };
+/** Per-fixture answers added to the ones above (e.g. an approved cover letter). */
+const EXTRA = {
+  "cover-letter.html": [{ key: "cover_letter", label: "Cover letter", value: "Dear Hiring Team at Acme,\n\nI'm applying for the Frontend Developer role.\n\nRegards,\nAsha Patel" }],
+};
 const RESUME = { name: "resume.pdf", type: "application/pdf", base64: Buffer.from("%PDF-1.4 test").toString("base64") };
 
 const filledKeys = (r) => new Set(r.filled.map((f) => f.key));
@@ -139,6 +143,10 @@ const FIXTURES = {
     ["nationality and headline", (r, d) => value(d, "#nat") === "Indian" && value(d, "#hl") === "Frontend developer building React apps"],
     ["the resume file name box gets the file's name", (r, d) => value(d, "#rf") === "resume.pdf"],
   ],
+  "cover-letter.html": [
+    ["fills the cover letter the candidate approved", (r, d) => value(d, "#cover").startsWith("Dear Hiring Team at Acme") && filledKeys(r).has("cover_letter")],
+    ["never puts the letter into another question", (r, d) => value(d, "#why") === ""],
+  ],
   "custom-dropdown.html": [
     ["fills the full name", has("full_name")],
     ["answers or reports the custom notice-period dropdown", (r) => filledKeys(r).has("notice_period") || r.requiredLeft.some((l) => /notice/i.test(l))],
@@ -173,7 +181,7 @@ async function run(file, dryRun = false) {
   const fill = w.eval(`(${fillSrc.slice(fillSrc.search(/async function matrixFill/))})`);
   let result;
   try {
-    const fields = FIELDS.map((f) => (OVERRIDES[file]?.[f.key] ? { ...f, value: OVERRIDES[file][f.key] } : f));
+    const fields = [...FIELDS.map((f) => (OVERRIDES[file]?.[f.key] ? { ...f, value: OVERRIDES[file][f.key] } : f)), ...(EXTRA[file] ?? [])];
     result = await fill({ fields, resume: dryRun ? undefined : RESUME, dryRun: !!dryRun, dropdownWaitMs: 300 });
   } catch (e) {
     result = { error: e.message, filled: [], left: [], requiredLeft: [], unmatched: [], resume: false };

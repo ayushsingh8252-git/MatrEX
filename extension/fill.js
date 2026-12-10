@@ -116,6 +116,8 @@ export async function matrixFill(input) {
     ["highest_qualification", /highest (qualification|education|degree)|^(educational )?qualification$|^education( qualification)?$|^degree$/],
     ["nationality", /nationality/],
     ["headline", /^(profile |professional )?headline$/],
+    // Only when the candidate approved a cover letter for this application.
+    ["cover_letter", /^(your )?cover(ing)? ?letter( text)?$|^motivation(al)? letter$|^paste (your )?cover letter/],
     ["resume_name", /(resume|cv) file ?name/],
     ["native_place", /native|home ?town|place of origin/],
     ["pin_code", /pin ?code|postal ?code|zip ?code|^pin$|^zip$/],

@@ -16,6 +16,7 @@ pub(crate) mod tailor;
 mod telegram;
 pub(crate) mod worker;
 pub(crate) mod canary;
+pub(crate) mod cover_letter;
 
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -172,6 +173,11 @@ pub fn router(state: AppState) -> Router {
             get(tailor::get_tailored).post(tailor::make_tailored),
         )
         .route("/me/applications/{id}/tailor/choose", put(tailor::choose))
+        .route(
+            "/me/applications/{id}/cover-letter",
+            get(cover_letter::get).post(cover_letter::write).put(cover_letter::edit).delete(cover_letter::remove),
+        )
+        .route("/me/applications/{id}/cover-letter/file", get(cover_letter::download))
         .route("/me/applications/{id}/tailor/file", get(tailor::download))
         .layer(DefaultBodyLimit::max(JSON_LIMIT));
 

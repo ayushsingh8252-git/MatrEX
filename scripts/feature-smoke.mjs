@@ -224,7 +224,35 @@ async function phase2() {
   await call("DELETE", `/me/hidden/${hideMe.id}`);
 }
 
-const PHASES = { 0: phase0, 1: phase1, 2: phase2 };
+async function phase3() {
+  const id = ctx.app.id;
+  const none = await call("GET", `/me/applications/${id}/cover-letter`);
+  check("cover letter: none yet", none.status === 404, none.status);
+  const prof = (await call("GET", "/me/profile")).data;
+  const w = await call("POST", `/me/applications/${id}/cover-letter`, { ai: false });
+  const company = (await call("GET", `/companies/${ctx.job.companyId}`)).data.name;
+  check("cover letter: written", w.status === 200 && w.data.body.startsWith(`Dear Hiring Team at ${company},`) && w.data.body.trim().endsWith(prof.fullName), w.data);
+  check("cover letter: template, not AI", w.data.ai === false && w.data.edited === false, w.data);
+  check("cover letter: names the role", w.data.body.includes(ctx.job.title), w.data.body);
+  const pack = (await call("GET", `/me/applications/${id}/pack`)).data;
+  check("pack: carries the letter for forms", pack.fields.some((f) => f.key === "cover_letter" && f.value === w.data.body), pack.fields.map((f) => f.key));
+  const empty = await call("PUT", `/me/applications/${id}/cover-letter`, { body: "   " });
+  check("cover letter: empty edit refused", empty.status === 400 || empty.status === 422, empty.status);
+  const e = await call("PUT", `/me/applications/${id}/cover-letter`, { body: w.data.body + "\n\nP.S. Happy to share more." });
+  check("cover letter: edited", e.data.edited === true && e.data.body.includes("P.S."), e.data);
+  const file = await call("GET", `/me/applications/${id}/cover-letter/file`);
+  check("cover letter: docx download", file.status === 200 && Buffer.isBuffer(file.data) && file.data.subarray(0, 2).toString() === "PK", file.type);
+  const audit = (await call("GET", "/me/audit")).data;
+  check("audit: letter recorded", audit.some((x) => x.action === "cover_letter_written"), audit.map((x) => x.action));
+  globalThis.EXPORT_KEYS = [...(globalThis.EXPORT_KEYS ?? []), "coverLetters"];
+  // Removing it takes it out of the pack.
+  await call("DELETE", `/me/applications/${id}/cover-letter`);
+  const pack2 = (await call("GET", `/me/applications/${id}/pack`)).data;
+  check("cover letter: removed from the pack", !pack2.fields.some((f) => f.key === "cover_letter"), pack2.fields.map((f) => f.key));
+  await call("POST", `/me/applications/${id}/cover-letter`, { ai: false });
+}
+
+const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3 };
 
 (async () => {
   const up = await call("POST", "/auth/signup", { fullName: "Feature Smoke", email, password });

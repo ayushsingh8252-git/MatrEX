@@ -420,6 +420,16 @@ pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<
         source: "job",
         required: false,
     });
+    // The approved cover letter, for a form's "Cover letter" box.
+    if let Some(letter) = super::cover_letter::body_for(&state.db, user_id, id).await? {
+        fields.push(PackField {
+            key: "cover_letter".to_string(),
+            label: "Cover letter".to_string(),
+            value: Some(letter),
+            source: "letter",
+            required: false,
+        });
+    }
     // The candidate's own saved questions: a form asking the same question
     // gets their answer.
     for (key, question, answer) in bank.iter().filter(|r| r.0.starts_with("c_")) {

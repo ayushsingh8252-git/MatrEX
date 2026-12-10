@@ -10,6 +10,7 @@ mod ats;
 mod audit;
 mod auth;
 mod config;
+mod cover_letter;
 mod crawler;
 mod docx;
 mod error;

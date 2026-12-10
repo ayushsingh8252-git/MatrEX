@@ -4,6 +4,7 @@ import type { ApplicationPack } from "@/services/api";
 import { Skeleton } from "@/components/ui/Feedback";
 import { cn } from "@/lib/cn";
 import { TailorSection } from "./TailorSection";
+import { CoverLetterSection } from "./CoverLetterSection";
 
 /**
  * The details an application form would be filled with, taken from your
@@ -54,7 +55,7 @@ export function ApplicationPackPanel({ pack, error }: { pack?: ApplicationPack; 
             {pack.resumeAttached ? "Uploaded" : "Not uploaded"}
           </dd>
         </div>
-        {pack.fields.map((f) => (
+        {pack.fields.filter((f) => f.key !== "cover_letter").map((f) => (
           <div key={f.key} className="flex items-start justify-between gap-3 px-3 py-2">
             <dt className="text-ink-500">{f.label}</dt>
             <dd className={cn("max-w-[60%] text-right font-medium break-words", f.value ? "text-ink-900" : f.required ? "text-amber-700" : "text-ink-400")}>
@@ -65,6 +66,7 @@ export function ApplicationPackPanel({ pack, error }: { pack?: ApplicationPack; 
       </dl>
 
       {pack.resumeAttached && <TailorSection applicationId={pack.applicationId} />}
+      <CoverLetterSection applicationId={pack.applicationId} channel={pack.channel === "email" ? "email" : "page"} />
 
       <p className="mt-3 flex items-center gap-1 text-[12px] text-ink-500">
         <ExternalLink className="size-3.5" />

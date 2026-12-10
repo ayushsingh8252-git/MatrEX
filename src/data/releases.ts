@@ -18,6 +18,13 @@ export const BADGE_DAYS = 14;
 
 export const RELEASES: Release[] = [
   {
+    id: "cover-letter",
+    title: "Cover letters",
+    body: "In an application's package: a short letter from your own facts. It opens your email or fills the form's cover letter box.",
+    to: "/applications",
+    date: "2026-12-10",
+  },
+  {
     id: "smarter-matches",
     title: "Matches that know your pay and your taste",
     body: "Scores now weigh pay against your expected salary, and (if you allow it) learn from jobs you hide, with a reason you can see.",

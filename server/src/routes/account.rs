@@ -539,6 +539,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "browserExtension": super::extension::load_status(&state, user.id).await?,
         "memory": crate::memory::all(&state.db, user.id).await?,
         "resume": super::tailor::export(&state, user.id).await?,
+        "coverLetters": super::cover_letter::export(&state, user.id).await?,
         "featuresSeen": sqlx::query_scalar::<_, String>("SELECT feature FROM feature_seen WHERE user_id = $1")
             .bind(user.id)
             .fetch_all(&state.db)
