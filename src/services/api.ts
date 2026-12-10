@@ -355,6 +355,15 @@ export const api = {
   removeCoverLetter: (applicationId: string) => http<{ removed: boolean }>("DELETE", `/me/applications/${applicationId}/cover-letter`),
   coverLetterFileUrl: (applicationId: string) => `${API_BASE_URL}/api/me/applications/${applicationId}/cover-letter/file`,
 
+  /* ---- follow-ups, interviews, next step ---- */
+  listFollowUps: () => http<FollowUp[]>("GET", "/me/followups"),
+  followUpDraft: (id: string) => http<FollowUpDraft>("GET", `/me/followups/${id}/draft`),
+  sendFollowUp: (id: string, subject: string, body: string) => http<{ sent: boolean; to: string }>("POST", `/me/followups/${id}/send`, { subject, body }),
+  skipFollowUp: (id: string) => http<{ skipped: boolean }>("POST", `/me/followups/${id}/skip`),
+  setInterview: (applicationId: string, at: string | null, note: string) =>
+    http<{ interviewAt: string | null; interviewNote: string | null }>("PUT", `/me/applications/${applicationId}/interview`, { at, note }),
+  nextStep: () => http<NextStep | null>("GET", "/me/next-step"),
+
   /* ---- memory and new features ---- */
   getMemory: () => http<MemoryState>("GET", "/me/memory"),
   forgetMemory: (id: string) => http<MemoryState>("DELETE", `/me/memory/${id}`),
@@ -394,6 +403,30 @@ export interface CoverLetter {
   edited: boolean;
   updatedAt: string;
 }
+
+export interface FollowUp {
+  id: string;
+  applicationId: string;
+  seq: number;
+  dueAt: string;
+  due: boolean;
+  jobTitle: string;
+  company: string;
+  appliedAt: string;
+  channel: "email" | "page";
+  to: string | null;
+}
+
+export interface FollowUpDraft {
+  subject: string;
+  body: string;
+  to: string | null;
+  canSend: boolean;
+}
+
+export type NextStep =
+  | { kind: "interview"; applicationId: string; at: string; jobTitle: string; company: string }
+  | { kind: "followup"; followupId: string; applicationId: string; jobTitle: string; company: string; appliedAt: string };
 
 export type HideReason = "role" | "location" | "salary" | "company" | "seniority" | "other";
 

@@ -269,6 +269,10 @@ pub struct Application {
     pub timeline: Vec<ApplicationEvent>,
     /// Records created by real accounts are not demo data.
     pub is_demo: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interview_at: Option<DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interview_note: Option<String>,
 }
 
 /* --------------------------------------------------------------- settings */

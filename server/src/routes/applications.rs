@@ -25,10 +25,12 @@ type AppRow = (
     DateTime<Utc>,
     DateTime<Utc>,
     Option<DateTime<Utc>>,
+    Option<DateTime<Utc>>,
+    Option<String>,
 );
 
 const APP_SELECT: &str =
-    "SELECT a.id, a.job_id, j.company_id, a.status, a.created_at, a.updated_at, a.applied_at \
+    "SELECT a.id, a.job_id, j.company_id, a.status, a.created_at, a.updated_at, a.applied_at, a.interview_at, a.interview_note \
      FROM applications a JOIN jobs j ON j.id = a.job_id";
 
 async fn attach_events(state: &AppState, rows: Vec<AppRow>) -> ApiResult<Vec<Application>> {
@@ -42,7 +44,9 @@ async fn attach_events(state: &AppState, rows: Vec<AppRow>) -> ApiResult<Vec<App
     Ok(rows
         .into_iter()
         .map(
-            |(id, job_id, company_id, status, created_at, updated_at, applied_at)| Application {
+            |(id, job_id, company_id, status, created_at, updated_at, applied_at, interview_at, interview_note)| Application {
+                interview_at,
+                interview_note,
                 timeline: events
                     .iter()
                     .filter(|e| e.0 == id)
@@ -221,6 +225,7 @@ pub async fn update(
         .await?;
     }
     tx.commit().await?;
+    crate::followups::ensure(&state.db, Some(id)).await?;
     Ok(Json(load_one(&state, user.id, id).await?))
 }
 
@@ -547,6 +552,7 @@ pub async fn record_status(
         .await?;
     }
     tx.commit().await?;
+    crate::followups::ensure(db, Some(application_id)).await?;
     Ok(())
 }
 

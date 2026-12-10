@@ -447,7 +447,8 @@ pub async fn on_callback(state: &AppState, bot: &Bot, query: &CallbackQuery, use
     Ok(())
 }
 
-/// A week after submitting (up to three times), asks whether the company replied.
+/// When a follow-up is due (7 and 14 days after applying), asks whether the
+/// company replied; the day before an interview, reminds the candidate.
 pub async fn followup_loop(state: AppState, bot: Arc<Bot>) {
     tokio::time::sleep(Duration::from_secs(60)).await;
     loop {
@@ -459,19 +460,22 @@ pub async fn followup_loop(state: AppState, bot: Arc<Bot>) {
 }
 
 async fn followups_once(state: &AppState, bot: &Bot) -> anyhow::Result<()> {
-    let due: Vec<(Uuid, i64, String, String)> = sqlx::query_as(
-        "SELECT a.id, l.chat_id, j.title, c.name FROM applications a \
+    crate::followups::ensure(&state.db, None).await?;
+    let due: Vec<(Uuid, Uuid, i64, String, String)> = sqlx::query_as(&format!(
+        "SELECT f.id, a.id, l.chat_id, j.title, c.name FROM followups f \
+           JOIN applications a ON a.id = f.application_id \
            JOIN telegram_links l ON l.user_id = a.user_id \
            JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id \
-         WHERE a.status = 'Submitted' AND a.applied_at IS NOT NULL \
-           AND l.blocked_at IS NULL AND l.alerts_enabled \
-           AND a.telegram_followups < 3 \
-           AND a.applied_at < now() - (a.telegram_followups + 1) * interval '7 days' \
+         WHERE f.status = 'due' AND f.due_at <= now() AND f.telegram_asked_at IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM followups p WHERE p.application_id = f.application_id AND p.seq < f.seq \
+                             AND p.status = 'due' AND p.telegram_asked_at IS NULL) \
+           AND a.status IN {} AND l.blocked_at IS NULL AND l.alerts_enabled \
          LIMIT 50",
-    )
+        crate::followups::ACTIVE_STATUSES
+    ))
     .fetch_all(&state.db)
     .await?;
-    for (app_id, chat_id, title, company) in due {
+    for (followup_id, app_id, chat_id, title, company) in due {
         let (html, keyboard) = followup_message(app_id, &title, &company);
         match bot.send_message(chat_id, &html, Some(keyboard)).await {
             Ok(_) | Err(TgError::Blocked) => {}
@@ -481,10 +485,38 @@ async fn followups_once(state: &AppState, bot: &Bot) -> anyhow::Result<()> {
                 continue;
             }
         }
+        sqlx::query("UPDATE followups SET telegram_asked_at = now() WHERE id = $1").bind(followup_id).execute(&state.db).await?;
         sqlx::query("UPDATE applications SET telegram_followups = telegram_followups + 1, last_followup_at = now() WHERE id = $1")
             .bind(app_id)
             .execute(&state.db)
             .await?;
+    }
+    // Interviews in the next 24 hours, reminded once.
+    let soon: Vec<(Uuid, i64, String, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "SELECT a.id, l.chat_id, j.title, c.name, a.interview_at FROM applications a \
+           JOIN telegram_links l ON l.user_id = a.user_id \
+           JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id \
+         WHERE a.status = 'Interview' AND a.interview_at BETWEEN now() AND now() + interval '24 hours' \
+           AND a.interview_reminded_at IS NULL AND l.blocked_at IS NULL AND l.alerts_enabled LIMIT 50",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    for (app_id, chat_id, title, company, at) in soon {
+        let html = format!(
+            "🗓 Interview with <b>{}</b> for <b>{}</b>: {} (India time). Good luck!",
+            escape(&company),
+            escape(&title),
+            crate::followups::ist(at)
+        );
+        match bot.send_message(chat_id, &html, None).await {
+            Ok(_) | Err(TgError::Blocked) => {}
+            Err(TgError::RetryAfter(_)) => return Ok(()),
+            Err(e) => {
+                tracing::warn!("telegram: interview reminder not sent: {e}");
+                continue;
+            }
+        }
+        sqlx::query("UPDATE applications SET interview_reminded_at = now() WHERE id = $1").bind(app_id).execute(&state.db).await?;
     }
     Ok(())
 }

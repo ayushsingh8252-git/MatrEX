@@ -17,6 +17,7 @@ mod telegram;
 pub(crate) mod worker;
 pub(crate) mod canary;
 pub(crate) mod cover_letter;
+mod followups;
 
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -178,6 +179,12 @@ pub fn router(state: AppState) -> Router {
             get(cover_letter::get).post(cover_letter::write).put(cover_letter::edit).delete(cover_letter::remove),
         )
         .route("/me/applications/{id}/cover-letter/file", get(cover_letter::download))
+        .route("/me/applications/{id}/interview", put(followups::interview))
+        .route("/me/followups", get(followups::list))
+        .route("/me/followups/{id}/draft", get(followups::draft))
+        .route("/me/followups/{id}/send", post(followups::send))
+        .route("/me/followups/{id}/skip", post(followups::skip))
+        .route("/me/next-step", get(followups::next_step))
         .route("/me/applications/{id}/tailor/file", get(tailor::download))
         .layer(DefaultBodyLimit::max(JSON_LIMIT));
 

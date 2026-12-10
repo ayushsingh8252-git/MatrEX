@@ -9,6 +9,7 @@ import { APPLICATION_STATUSES, PIPELINE } from "@/data/applications";
 import { PageHeader } from "@/components/layout/AppLayout";
 import { StatusBadge } from "@/components/applications/StatusBadge";
 import { ApplicationPackPanel } from "@/components/applications/ApplicationPackPanel";
+import { FollowUpSection } from "@/components/applications/FollowUpSection";
 import { api, ApiError, AGENT_ACTIVE, type AgentRun, type ApplicationPack } from "@/services/api";
 import { useStartAgent } from "@/components/jobs/useStartAgent";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
@@ -308,6 +309,8 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
       </dl>
 
       {showPack && <ApplicationPackPanel pack={pack} error={packError} />}
+
+      <FollowUpSection app={app} />
 
       {/* actions */}
       <div className="space-y-2 border-b border-ink-100 p-5">

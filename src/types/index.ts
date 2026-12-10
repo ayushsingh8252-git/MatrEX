@@ -175,6 +175,9 @@ export interface Application {
   createdAt: string;
   updatedAt: string;
   appliedAt?: string;
+  /** Interview date and note the candidate entered. */
+  interviewAt?: string;
+  interviewNote?: string;
   timeline: ApplicationEvent[];
   /** Always true in Phase 1 — no real application has been sent. */
   isDemo: boolean;

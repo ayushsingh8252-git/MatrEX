@@ -6,6 +6,7 @@
  * Usage: node scripts/feature-smoke.mjs [baseUrl]   (default http://localhost:8080)
  */
 import { crc32 } from "node:zlib";
+import { execFileSync } from "node:child_process";
 
 const BASE = (process.argv[2] ?? "http://localhost:8080").replace(/\/$/, "");
 let cookie = "";
@@ -252,7 +253,65 @@ async function phase3() {
   await call("POST", `/me/applications/${id}/cover-letter`, { ai: false });
 }
 
-const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3 };
+/** Optional: a postgres container to backdate rows in (time can't be faked through the API). */
+function sql(q) {
+  const c = process.env.FT_DB_CONTAINER;
+  if (!c) return null;
+  return execFileSync("docker", ["exec", c, "psql", "-U", "matrix", "-d", "matrix", "-tAc", q], { encoding: "utf8" }).trim();
+}
+
+async function phase4() {
+  const id = ctx.app.id;
+  const sub = await call("PATCH", `/me/applications/${id}`, { status: "Submitted" });
+  check("followups: application submitted", sub.status === 200 && sub.data.appliedAt, sub.data);
+  let list = (await call("GET", "/me/followups")).data;
+  const mine = list.filter((f) => f.applicationId === id);
+  check("followups: first one scheduled a week out", mine.length === 1 && mine[0].seq === 1 && mine[0].due === false && mine[0].channel === "page", mine);
+  const days = (new Date(mine[0].dueAt) - new Date(sub.data.appliedAt)) / 864e5;
+  check("followups: due 7 days after applying", Math.abs(days - 7) < 0.01, days);
+  const ns0 = (await call("GET", "/me/next-step")).data;
+  check("next step: nothing yet", ns0 === null, ns0);
+
+  if (sql("SELECT 1") === "1") {
+    sql(`UPDATE applications SET applied_at = now() - interval '8 days' WHERE id = '${id}'`);
+    sql(`UPDATE followups SET due_at = now() - interval '1 day' WHERE application_id = '${id}'`);
+    const ns = (await call("GET", "/me/next-step")).data;
+    check("next step: follow-up due", ns?.kind === "followup" && ns.applicationId === id, ns);
+    const d = await call("GET", `/me/followups/${mine[0].id}/draft`);
+    const company = (await call("GET", `/companies/${ctx.job.companyId}`)).data.name;
+    check("followups: draft names role and company", d.status === 200 && d.data.subject.includes(ctx.job.title) && d.data.body.includes(company), d.data);
+    check("followups: draft makes nothing up", !/\[|\{|https?:/.test(d.data.body), d.data.body);
+    check("followups: no email channel, can't send", d.data.canSend === false && d.data.to === null, d.data);
+    const send = await call("POST", `/me/followups/${mine[0].id}/send`, { subject: d.data.subject, body: d.data.body });
+    check("followups: send refused without an email address", send.status === 409, send.status);
+    const skip = await call("POST", `/me/followups/${mine[0].id}/skip`);
+    check("followups: skipped", skip.status === 200, skip.data);
+    const again = await call("POST", `/me/followups/${mine[0].id}/skip`);
+    check("followups: skip only once", again.status === 404, again.status);
+    // Skipping the first schedules the second.
+    list = (await call("GET", "/me/followups")).data.filter((f) => f.applicationId === id);
+    check("followups: second one scheduled", list.length === 1 && list[0].seq === 2, list);
+  } else {
+    console.log("  (FT_DB_CONTAINER not set: skipping due follow-up checks)");
+  }
+
+  const at = new Date(Date.now() + 2 * 864e5).toISOString();
+  const iv = await call("PUT", `/me/applications/${id}/interview`, { at, note: "Round 1, video" });
+  check("interview: saved", iv.status === 200 && iv.data.interviewNote === "Round 1, video", iv.data);
+  const app = (await call("GET", "/me/applications")).data.find((a) => a.id === id);
+  check("interview: application moved to Interview", app.status === "Interview" && app.interviewAt && app.interviewNote === "Round 1, video", app);
+  const ns2 = (await call("GET", "/me/next-step")).data;
+  check("next step: interview first", ns2?.kind === "interview" && ns2.applicationId === id, ns2);
+  const fl = (await call("GET", "/me/followups")).data.filter((f) => f.applicationId === id);
+  check("followups: none while interviewing", fl.length === 0, fl);
+  const long = await call("PUT", `/me/applications/${id}/interview`, { at, note: "x".repeat(301) });
+  check("interview: long note refused", long.status === 400 || long.status === 422, long.status);
+  const other = await call("PUT", `/me/applications/00000000-0000-0000-0000-000000000000/interview`, { at });
+  check("interview: someone else's application refused", other.status === 404, other.status);
+  globalThis.EXPORT_KEYS = [...(globalThis.EXPORT_KEYS ?? []), "followups"];
+}
+
+const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4 };
 
 (async () => {
   const up = await call("POST", "/auth/signup", { fullName: "Feature Smoke", email, password });

@@ -18,6 +18,13 @@ export const BADGE_DAYS = 14;
 
 export const RELEASES: Release[] = [
   {
+    id: "followups",
+    title: "Follow-ups and interview dates",
+    body: "A week after you apply, MATRIX drafts a polite follow-up for you to send or copy. Add interview dates and get a reminder the day before.",
+    to: "/applications",
+    date: "2026-12-10",
+  },
+  {
     id: "cover-letter",
     title: "Cover letters",
     body: "In an application's package: a short letter from your own facts. It opens your email or fills the form's cover letter box.",

@@ -11,6 +11,7 @@ import { formatRelative } from "@/lib/date";
 import { PIPELINE } from "@/data/applications";
 import { JobCard, JobCardSkeleton } from "@/components/jobs/JobCard";
 import { DiscoveryChart } from "@/components/dashboard/DiscoveryChart";
+import { NextStepCard } from "@/components/dashboard/NextStepCard";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { MatchRing } from "@/components/ui/MatchRing";
 import { ButtonLink } from "@/components/ui/Button";
@@ -91,6 +92,8 @@ export default function Dashboard() {
           </ButtonLink>
         </Card>
       </div>
+
+      <NextStepCard />
 
       {/* stats */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

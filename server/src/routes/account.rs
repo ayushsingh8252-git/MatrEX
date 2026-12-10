@@ -540,6 +540,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "memory": crate::memory::all(&state.db, user.id).await?,
         "resume": super::tailor::export(&state, user.id).await?,
         "coverLetters": super::cover_letter::export(&state, user.id).await?,
+        "followups": super::followups::export(&state, user.id).await?,
         "featuresSeen": sqlx::query_scalar::<_, String>("SELECT feature FROM feature_seen WHERE user_id = $1")
             .bind(user.id)
             .fetch_all(&state.db)
