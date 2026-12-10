@@ -171,3 +171,21 @@ Notes:
 - "Email, sent by MATRIX" needs `SMTP_URL` and `SMTP_FROM` in production; without them the candidate sends the approved email from Gmail in one tap.
 - Sites move between categories by about 5 points from run to run (slow pages, dropped TLS sessions on the test machine).
 - The ceiling without signing in to AIS Technolabs' ATS is 81%.
+
+### Phase 6: account sites, assisted (`013584c`)
+
+Workday, iCIMS and AIS Careers need the candidate's own account, so MATRIX's browser never applies there and MATRIX never signs in or handles passwords. Instead the candidate signs in, and the extension fills each page ("Fill page 2, 3…"); the candidate presses Next and Submit. AIS Careers applies with the candidate's AIS profile: set up once (the extension fills the profile page), then each AIS job is one "Sign in & Apply".
+
+The filler also got wider: dropdowns whose options load late (Workday), work-experience entries, Lever's radio and checkbox questions (skill boxes ticked only for the candidate's exact skills), education levels, experience in years and months, nationality, headline.
+
+| How the job is sent (gender answered, 2026-12-10) | Share |
+|---|---|
+| Email, sent by MATRIX after approval | 21% |
+| Form filled and submitted by the browser after approval | 47% |
+| **Sent with nothing but approval** | **68%** |
+| Form, after the candidate answers its questions once | 8% |
+| Account site, the candidate signs in and the extension fills each page | 20% |
+| **Covered (sent, or assisted page by page)** | **95%** |
+| No form found (Zignuts' contact page) | 5% |
+
+Eight sites timed out on the test machine's network during this run; their result is taken from the run before. The account-site forms sit behind a login, so they are covered by fixtures (`workday-style.html`) and the extension e2e, not by the live probe.
