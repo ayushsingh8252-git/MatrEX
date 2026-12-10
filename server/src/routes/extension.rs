@@ -222,10 +222,8 @@ pub struct FillField {
 pub async fn fill(State(state): State<AppState>, user: ExtUser, Path(run_id): Path<Uuid>) -> ApiResult<Json<Fill>> {
     let run = approved_run(&state, user.id, run_id).await?;
     let pack = build_pack(&state, user.id, run.application_id).await?;
-    let resume: Option<String> = sqlx::query_scalar("SELECT original_name FROM resumes WHERE user_id = $1")
-        .bind(user.id)
-        .fetch_optional(&state.db)
-        .await?;
+    // The tailored resume's name when the candidate chose it for this application.
+    let resume = super::tailor::file_for(&state, user.id, Some(run.application_id)).await?.map(|(name, _, _)| name);
     Ok(Json(Fill {
         run_id,
         apply_url: pack.apply_url.clone(),
@@ -240,8 +238,32 @@ pub async fn fill(State(state): State<AppState>, user: ExtUser, Path(run_id): Pa
     }))
 }
 
-pub async fn resume(State(state): State<AppState>, user: ExtUser) -> ApiResult<Response> {
-    super::resume::file_response(&state, user.id).await
+#[derive(Deserialize)]
+pub struct ResumeQuery {
+    run: Option<Uuid>,
+}
+
+/// The resume to attach: for `?run=`, the one chosen for that application
+/// (tailored or uploaded); otherwise the uploaded file.
+pub async fn resume(State(state): State<AppState>, user: ExtUser, Query(q): Query<ResumeQuery>) -> ApiResult<Response> {
+    use axum::response::IntoResponse;
+    let Some(run_id) = q.run else {
+        return super::resume::file_response(&state, user.id).await;
+    };
+    let run = approved_run(&state, user.id, run_id).await?;
+    let (name, kind, bytes) = super::tailor::file_for(&state, user.id, Some(run.application_id))
+        .await?
+        .ok_or_else(|| AppError::NotFound("No resume uploaded".into()))?;
+    let ascii: String = name.chars().map(|c| if c.is_ascii_graphic() || c == ' ' { c } else { '_' }).collect();
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, kind),
+            (axum::http::header::CONTENT_DISPOSITION, format!("attachment; filename=\"{ascii}\"")),
+            (axum::http::header::CACHE_CONTROL, "private, no-store".to_string()),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 #[derive(Deserialize)]

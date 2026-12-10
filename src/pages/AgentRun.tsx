@@ -31,6 +31,7 @@ import { Input, Textarea } from "@/components/ui/Form";
 import { ErrorState, Skeleton } from "@/components/ui/Feedback";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { cn } from "@/lib/cn";
+import { TailorSection } from "@/components/applications/TailorSection";
 import {
   api,
   ApiError,
@@ -184,6 +185,7 @@ export default function AgentRunPage() {
         run.channel === "email" && email ? (
           <Panel tone="turn" title="Check your email" subtitle={`It goes to ${email.to}. Edit anything, then approve. Nothing has been sent.`}>
             <EmailEditor key={email.body.length} draft={email} busy={busy} onOpen={approveAndOpen} onApprove={(d) => act(() => api.approveAgent(run.id, d)).then(() => {})} />
+            <TailorSection applicationId={run.applicationId} />
           </Panel>
         ) : isPage(run.draft) ? (
           <Panel
@@ -196,6 +198,7 @@ export default function AgentRunPage() {
             }
           >
             <Answers draft={run.draft} />
+            <TailorSection applicationId={run.applicationId} />
             <div className="mt-4 flex flex-wrap gap-2">
               {run.cloudBrowser ? (
                 <>

@@ -18,6 +18,20 @@ export const BADGE_DAYS = 14;
 
 export const RELEASES: Release[] = [
   {
+    id: "tailor",
+    title: "Resumes tailored to each job",
+    body: "In an application's package: your own lines, picked and ordered for the job. Nothing invented; you choose whether to send it.",
+    to: "/applications",
+    date: "2026-12-10",
+  },
+  {
+    id: "resume-check",
+    title: "Resume check",
+    body: "On your Resume page: will applicant-tracking systems read your resume, and what to fix.",
+    to: "/profile#resume-check",
+    date: "2026-12-10",
+  },
+  {
     id: "memory",
     title: "See what MATRIX remembers",
     body: "Everything MATRIX keeps about you, in one place in Settings. Delete any of it, any time.",

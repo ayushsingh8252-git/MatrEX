@@ -27,8 +27,9 @@ export function client(base, token) {
     me: () => json(call("GET", "/ext/me")),
     runs: (url) => json(call("GET", `/ext/runs?url=${encodeURIComponent(url || "")}`)),
     plan: (id) => json(call("GET", `/ext/runs/${id}/fill`)),
-    async resume() {
-      const r = await call("GET", "/ext/resume");
+    async resume(runId) {
+      // The resume chosen for this application: tailored, or the uploaded one.
+      const r = await call("GET", runId ? `/ext/resume?run=${encodeURIComponent(runId)}` : "/ext/resume");
       const bytes = new Uint8Array(await r.arrayBuffer());
       return { type: r.headers.get("content-type") || "application/pdf", base64: toBase64(bytes) };
     },
@@ -52,7 +53,7 @@ function toBase64(bytes) {
  */
 export async function fillTab(api, runId, tabUrl, inject, step = 1) {
   const plan = await api.plan(runId);
-  const resume = plan.resume ? { name: plan.resume, ...(await api.resume()) } : null;
+  const resume = plan.resume ? { name: plan.resume, ...(await api.resume(runId)) } : null;
   const first = await inject({ fields: plan.fields, resume });
   let filled = first.filled;
   let left = first.left;

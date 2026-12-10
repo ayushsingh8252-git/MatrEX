@@ -262,7 +262,7 @@ two New badges live at once, so the app never looks covered in badges.
 | Phase | Commit | Result |
 |---|---|---|
 | 0 | see git log | `user_facts`, two new consents (off by default), memory routes, shared `factcheck`, New badges + What's new, Memory card. Server tests 85/85, API smoke 101/101, feature smoke 14/14. |
-| 1 | | |
+| 1 | see git log | Structured resume (consent, no contact lines), rule-based tailoring + optional AI rephrasing checked line by line, ATS-friendly DOCX, chosen resume used by email send, cloud browser and extension; resume check (rules, nothing stored). Server tests 92/92, feature smoke 34/34, API smoke 101/101. PDF output deferred: DOCX is accepted by every ATS we target. |
 | 2 | | |
 | 3 | | |
 | 4 | | |

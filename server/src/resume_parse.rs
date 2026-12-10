@@ -1,5 +1,6 @@
 //! Reads the text of an uploaded resume and finds the skills it mentions.
-//! Only the skill names are stored; the resume text is discarded.
+//! Only the skill names are stored; the text itself is kept only when the
+//! candidate turns on "keep my resume text" (see `resume_doc`).
 
 use std::{
     io::{Cursor, Read},
@@ -16,12 +17,18 @@ pub struct Parsed {
 
 const MAX_XML: u64 = 8 * 1024 * 1024;
 
-fn docx_text(bytes: &[u8]) -> anyhow::Result<String> {
+/// The raw `word/document.xml` of a DOCX (for layout checks).
+pub fn docx_xml(bytes: &[u8]) -> anyhow::Result<String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes))?;
     let mut xml = String::new();
     zip.by_name("word/document.xml")?
         .take(MAX_XML) // guard against zip bombs
         .read_to_string(&mut xml)?;
+    Ok(xml)
+}
+
+pub(crate) fn docx_text(bytes: &[u8]) -> anyhow::Result<String> {
+    let xml = docx_xml(bytes)?;
     let xml = xml
         .replace("</w:p>", "\n")
         .replace("<w:tab/>", " ")
@@ -53,37 +60,39 @@ fn extract_text(bytes: &[u8], content_type: &str) -> anyhow::Result<Option<Strin
     }
 }
 
-/// Parses off the async runtime, with a time limit and panic isolation
-/// (PDF parsers can panic on malformed files).
-pub async fn parse(bytes: Vec<u8>, content_type: String) -> Parsed {
+/// What reading a file's text gave.
+pub enum Text {
+    Read(String),
+    /// A format MATRIX doesn't read (legacy .doc).
+    Unsupported,
+    /// Unreadable, or no text layer (a scanned PDF).
+    Failed,
+}
+
+/// Reads the text off the async runtime, with a time limit and panic
+/// isolation (PDF parsers can panic on malformed files).
+pub async fn read_text(bytes: Vec<u8>, content_type: String) -> Text {
     let job = tokio::task::spawn_blocking(move || {
         std::panic::catch_unwind(|| extract_text(&bytes, &content_type))
     });
-    let failed = Parsed {
-        status: "failed",
-        skills: Vec::new(),
-    };
     match tokio::time::timeout(Duration::from_secs(15), job).await {
-        Ok(Ok(Ok(Ok(Some(text))))) => {
-            if text.trim().len() < 20 {
-                // scanned image PDFs have no text layer
-                return failed;
-            }
-            Parsed {
-                status: "parsed",
-                skills: skills::extract(&text),
-            }
-        }
-        Ok(Ok(Ok(Ok(None)))) => Parsed {
-            status: "unsupported",
-            skills: Vec::new(),
-        },
+        // scanned image PDFs have no text layer
+        Ok(Ok(Ok(Ok(Some(text))))) if text.trim().len() >= 20 => Text::Read(text),
+        Ok(Ok(Ok(Ok(None)))) => Text::Unsupported,
         other => {
             if let Ok(Ok(Ok(Err(e)))) = &other {
                 tracing::info!("resume parse failed: {e:#}");
             }
-            failed
+            Text::Failed
         }
+    }
+}
+
+pub async fn parse(bytes: Vec<u8>, content_type: String) -> Parsed {
+    match read_text(bytes, content_type).await {
+        Text::Read(text) => Parsed { status: "parsed", skills: skills::extract(&text) },
+        Text::Unsupported => Parsed { status: "unsupported", skills: Vec::new() },
+        Text::Failed => Parsed { status: "failed", skills: Vec::new() },
     }
 }
 

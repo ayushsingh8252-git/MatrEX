@@ -266,6 +266,9 @@ pub async fn put_settings(
     if before.keep_resume_text != s.keep_resume_text {
         let action = if s.keep_resume_text { "resume_text_consent_given" } else { "resume_text_consent_withdrawn" };
         crate::audit::record(&state.db, user.id, action, json!({})).await?;
+        if !s.keep_resume_text {
+            super::tailor::forget_text(&state, user.id).await?;
+        }
     }
     Ok(Json(load_settings(&state, user.id).await?))
 }
@@ -507,6 +510,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "telegram": super::telegram::load_status(&state, user.id).await?,
         "browserExtension": super::extension::load_status(&state, user.id).await?,
         "memory": crate::memory::all(&state.db, user.id).await?,
+        "resume": super::tailor::export(&state, user.id).await?,
         "featuresSeen": sqlx::query_scalar::<_, String>("SELECT feature FROM feature_seen WHERE user_id = $1")
             .bind(user.id)
             .fetch_all(&state.db)

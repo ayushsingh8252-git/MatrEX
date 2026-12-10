@@ -41,8 +41,10 @@ export function useIsNew(feature: string): boolean {
       listeners.delete(l);
     };
   }, []);
-  const release = RELEASES.find((r) => r.id === feature);
-  return !!release && isFresh(release) && seen !== null && !seen.has(feature);
+  // At most two badges at once: the two newest features not yet seen.
+  if (seen === null) return false;
+  const live = RELEASES.filter((r) => isFresh(r) && !seen!.has(r.id)).slice(0, 2);
+  return live.some((r) => r.id === feature);
 }
 
 /** Releases still inside their badge window, for "What's new". */

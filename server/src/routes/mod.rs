@@ -12,6 +12,7 @@ mod stats;
 pub(crate) mod extension;
 pub(crate) mod discovery;
 pub(crate) mod resume;
+pub(crate) mod tailor;
 mod telegram;
 pub(crate) mod worker;
 pub(crate) mod canary;
@@ -163,6 +164,14 @@ pub fn router(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(resume::MAX_BYTES + 64 * 1024)),
         )
         .route("/me/resume/file", get(resume::download))
+        .route("/me/resume/check", get(tailor::check))
+        .route("/me/resume/document", get(tailor::get_document).put(tailor::put_document))
+        .route(
+            "/me/applications/{id}/tailor",
+            get(tailor::get_tailored).post(tailor::make_tailored),
+        )
+        .route("/me/applications/{id}/tailor/choose", put(tailor::choose))
+        .route("/me/applications/{id}/tailor/file", get(tailor::download))
         .layer(DefaultBodyLimit::max(JSON_LIMIT));
 
     Router::new().nest("/api", api).with_state(state)

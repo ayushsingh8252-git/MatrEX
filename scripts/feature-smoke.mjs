@@ -5,6 +5,8 @@
  *
  * Usage: node scripts/feature-smoke.mjs [baseUrl]   (default http://localhost:8080)
  */
+import { crc32 } from "node:zlib";
+
 const BASE = (process.argv[2] ?? "http://localhost:8080").replace(/\/$/, "");
 let cookie = "";
 let passed = 0;
@@ -13,19 +15,54 @@ const failures = [];
 async function call(method, path, json) {
   const headers = {};
   if (cookie) headers.cookie = cookie;
-  if (json !== undefined) headers["content-type"] = "application/json";
-  const res = await fetch(BASE + "/api" + path, { method, headers, body: json === undefined ? undefined : JSON.stringify(json) });
+  const form = json instanceof FormData;
+  if (json !== undefined && !form) headers["content-type"] = "application/json";
+  const res = await fetch(BASE + "/api" + path, { method, headers, body: json === undefined ? undefined : form ? json : JSON.stringify(json) });
   const set = res.headers.get("set-cookie");
   if (set) cookie = set.split(";")[0].endsWith("=") ? "" : set.split(";")[0];
   const type = res.headers.get("content-type") ?? "";
-  const data = type.includes("json") ? await res.json() : await res.text();
-  return { status: res.status, data };
+  const data = type.includes("json") ? await res.json() : type.includes("officedocument") ? Buffer.from(await res.arrayBuffer()) : await res.text();
+  return { status: res.status, data, type };
 }
 
 function check(name, cond, detail = "") {
   if (cond) passed++;
   else failures.push(`${name}${detail ? ` — ${typeof detail === "string" ? detail : JSON.stringify(detail).slice(0, 300)}` : ""}`);
 }
+
+/** A minimal .docx (stored zip): one paragraph per line. */
+function makeDocx(lines) {
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const name = Buffer.from("word/document.xml");
+  const body = lines.map((l) => `<w:p><w:r><w:t>${esc(l)}</w:t></w:r></w:p>`).join("");
+  const data = Buffer.from(`<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`);
+  const crc = crc32(data);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6);
+  central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24);
+  central.writeUInt16LE(name.length, 28);
+  const cdOffset = local.length + name.length + data.length;
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length + name.length, 12); end.writeUInt32LE(cdOffset, 16);
+  return new Blob([Buffer.concat([local, name, data, central, name, end])]);
+}
+
+const CV = [
+  "Feature Smoke", "ft@example.com | +91 98765 43210", "Backend developer",
+  "Summary", "Backend developer with 3 years of experience building web services.",
+  "Experience", "Software Engineer · Acme", "2022 – Present",
+  "• Organised team offsites", "• Built REST APIs in Java and Spring Boot for 40 clients", "• Wrote SQL reports in MySQL",
+  "• Ran weekly demos", "• Set up CI pipelines with Jenkins and Docker",
+  "Education", "B.Tech Computer Engineering, GTU, 2021",
+  "Skills", "Java, Spring Boot, MySQL, Docker, Jenkins",
+];
+
+/** Shared between phases: the application used for tailoring. */
+const ctx = {};
 
 const email = `ft-${Date.now()}@example.com`;
 const password = "feature-smoke-pass-1";
@@ -69,7 +106,74 @@ async function exportAndDelete() {
   check("account deleted", del.status === 204, del.status);
 }
 
-const PHASES = { 0: phase0 };
+async function phase1() {
+  const prof = (await call("GET", "/me/profile")).data;
+  const put = await call("PUT", "/me/profile", { ...prof, contactEmail: "ft@example.com", phone: "+91 98765 43210", currentLocation: "Ahmedabad", currentRole: "Backend developer", totalExperienceYears: 3, skills: ["Java"] });
+  check("profile saved", put.status === 200, put.data);
+  const form = new FormData();
+  form.append("file", makeDocx(CV), "cv.docx");
+  const up = await call("POST", "/me/resume", form);
+  check("resume uploaded", up.status === 200 && up.data.resume, up.data);
+
+  const rc = await call("GET", "/me/resume/check");
+  check("resume check: score and checks", rc.status === 200 && rc.data.score > 0 && rc.data.checks.length >= 8, rc.data);
+  check("resume check: failed checks first", rc.data.checks?.[0]?.ok === false || rc.data.checks.every((c) => c.ok), rc.data.checks);
+
+  const d0 = await call("GET", "/me/resume/document");
+  check("resume text: off, nothing kept", d0.data.consent === false && d0.data.sections === null, d0.data);
+
+  const jobs = (await call("GET", "/jobs")).data;
+  const job = jobs.find((j) => j.skills.some((s) => ["Java", "Spring Boot", "MySQL", "Docker"].includes(s))) ?? jobs[0];
+  const app = await call("POST", "/me/applications", { jobId: job.id });
+  check("application created", app.status === 201 || app.status === 200, app.data);
+  ctx.app = app.data;
+  ctx.job = job;
+  const t0 = await call("POST", `/me/applications/${app.data.id}/tailor`, { ai: false });
+  check("tailor refused without consent", t0.status === 409, t0.status);
+
+  const s = (await call("GET", "/me/settings")).data;
+  await call("PUT", "/me/settings", { ...s, keepResumeText: true });
+  const d1 = await call("GET", "/me/resume/document");
+  const kinds = (d1.data.sections ?? []).map((x) => x.kind);
+  check("resume text: sections read", d1.data.consent && ["summary", "experience", "education", "skills"].every((k) => kinds.includes(k)), kinds);
+  const flat = JSON.stringify(d1.data.sections);
+  check("resume text: no contact details kept", !flat.includes("ft@example.com") && !flat.includes("98765"), flat.slice(0, 200));
+
+  const bad = structuredClone(d1.data.sections);
+  bad[0].entries[0].bullets[0].text = "Write to me at me@example.com";
+  const pb = await call("PUT", "/me/resume/document", { sections: bad });
+  check("resume text: contact line refused", pb.status === 400, pb.status);
+
+  const t1 = await call("POST", `/me/applications/${app.data.id}/tailor`, { ai: false });
+  check("tailored", t1.status === 200 && t1.data.content.sections.length > 0 && t1.data.chosen === false, t1.data);
+  const source = d1.data.sections.flatMap((x) => x.entries.flatMap((e) => e.bullets.map((b) => b.text)));
+  const lines = t1.data.content.sections.filter((x) => x.kind !== "skills").flatMap((x) => x.entries.flatMap((e) => e.lines));
+  check("tailored: every line is the candidate's own", lines.every((l) => source.includes(l.text)), lines.map((l) => l.text));
+  const skillsLine = t1.data.content.sections.find((x) => x.kind === "skills")?.entries[0]?.lines[0]?.text ?? "";
+  // Every skill on the line comes from the resume's own text (or the profile).
+  const cvText = CV.join(" ").toLowerCase();
+  const jobOnly = ctx.job.skills.filter((x) => !cvText.includes(x.toLowerCase().split("/")[0].split(" ")[0]));
+  check("tailored: skills line adds nothing", skillsLine.split(", ").every((x) => cvText.includes(x.toLowerCase().split("/")[0].split(" ")[0])), skillsLine);
+  check("tailored: job-only skills not added", jobOnly.every((x) => !skillsLine.includes(x)), { jobOnly, skillsLine });
+
+  const ch = await call("PUT", `/me/applications/${app.data.id}/tailor/choose`, { chosen: true });
+  check("tailored: chosen", ch.data.chosen === true, ch.data);
+  const file = await call("GET", `/me/applications/${app.data.id}/tailor/file`);
+  check("tailored: docx download", file.status === 200 && Buffer.isBuffer(file.data) && file.data.subarray(0, 2).toString() === "PK", file.type);
+
+  const audit = (await call("GET", "/me/audit")).data;
+  check("audit: tailoring recorded", audit.some((e) => e.action === "resume_tailored"), audit.map((e) => e.action));
+
+  // Withdrawing consent deletes the text and the tailored resumes.
+  await call("PUT", "/me/settings", { ...s, keepResumeText: false });
+  const gone = await call("GET", `/me/applications/${app.data.id}/tailor`);
+  check("consent off: tailored resume deleted", gone.status === 404, gone.status);
+  const d2 = await call("GET", "/me/resume/document");
+  check("consent off: text deleted", d2.data.sections === null, d2.data);
+  globalThis.EXPORT_KEYS = [...(globalThis.EXPORT_KEYS ?? []), "resume"];
+}
+
+const PHASES = { 0: phase0, 1: phase1 };
 
 (async () => {
   const up = await call("POST", "/auth/signup", { fullName: "Feature Smoke", email, password });

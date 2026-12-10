@@ -335,6 +335,16 @@ export const api = {
   getAudit: () => http<AuditEntry[]>("GET", "/me/audit"),
   updateSettings: (s: Settings) => http<Settings>("PUT", "/me/settings", s),
 
+  /* ---- resume check, resume text, tailored resumes ---- */
+  resumeCheck: () => http<ResumeCheck>("GET", "/me/resume/check"),
+  getResumeDocument: () => http<ResumeDocument>("GET", "/me/resume/document"),
+  saveResumeDocument: (sections: ResumeSection[]) => http<ResumeDocument>("PUT", "/me/resume/document", { sections }),
+  getTailored: (applicationId: string) => http<TailoredResume>("GET", `/me/applications/${applicationId}/tailor`),
+  tailorResume: (applicationId: string, ai: boolean) => http<TailoredResume>("POST", `/me/applications/${applicationId}/tailor`, { ai }),
+  chooseTailored: (applicationId: string, chosen: boolean) =>
+    http<TailoredResume>("PUT", `/me/applications/${applicationId}/tailor/choose`, { chosen }),
+  tailoredFileUrl: (applicationId: string) => `${API_BASE_URL}/api/me/applications/${applicationId}/tailor/file`,
+
   /* ---- memory and new features ---- */
   getMemory: () => http<MemoryState>("GET", "/me/memory"),
   forgetMemory: (id: string) => http<MemoryState>("DELETE", `/me/memory/${id}`),
@@ -366,6 +376,60 @@ export const api = {
   assistantStatus: () => http<AssistantStatus>("GET", "/me/assistant"),
   assistantChat,
 };
+
+export interface ResumeCheckItem {
+  id: string;
+  ok: boolean;
+  title: string;
+  fix?: string;
+}
+
+export interface ResumeCheck {
+  score: number;
+  checks: ResumeCheckItem[];
+  missingKeywords: string[];
+}
+
+export interface ResumeBullet {
+  id: string;
+  text: string;
+}
+
+export interface ResumeSection {
+  id: string;
+  kind: string;
+  title: string;
+  entries: { id: string; heading: string; bullets: ResumeBullet[] }[];
+}
+
+export interface ResumeDocument {
+  consent: boolean;
+  sections: ResumeSection[] | null;
+  parsedAt: string | null;
+  editedAt: string | null;
+}
+
+export interface TailoredLine {
+  id: string;
+  text: string;
+  original?: string;
+  ai: boolean;
+  shows: string[];
+}
+
+export interface TailoredResume {
+  applicationId: string;
+  content: {
+    sections: { id: string; kind: string; title: string; entries: { id: string; heading: string; lines: TailoredLine[]; dropped: number }[] }[];
+    matched: string[];
+    missing: string[];
+    moved: number;
+    dropped: number;
+  };
+  aiLines: number;
+  chosen: boolean;
+  createdAt: string;
+}
 
 export interface MemoryFact {
   id: string;

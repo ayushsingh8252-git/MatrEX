@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, ExternalLink, FileText } from "lucide-react"
 import type { ApplicationPack } from "@/services/api";
 import { Skeleton } from "@/components/ui/Feedback";
 import { cn } from "@/lib/cn";
+import { TailorSection } from "./TailorSection";
 
 /**
  * The details an application form would be filled with, taken from your
@@ -62,6 +63,8 @@ export function ApplicationPackPanel({ pack, error }: { pack?: ApplicationPack; 
           </div>
         ))}
       </dl>
+
+      {pack.resumeAttached && <TailorSection applicationId={pack.applicationId} />}
 
       <p className="mt-3 flex items-center gap-1 text-[12px] text-ink-500">
         <ExternalLink className="size-3.5" />

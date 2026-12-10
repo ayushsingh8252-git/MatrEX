@@ -13,6 +13,8 @@ import { MatchRing } from "@/components/ui/MatchRing";
 import { ProgressBar } from "@/components/ui/Feedback";
 import { TagInput } from "@/components/profile/TagInput";
 import { ResumeUpload } from "@/components/profile/ResumeUpload";
+import { ResumeCheckCard } from "@/components/profile/ResumeCheckCard";
+import { ResumeTextCard } from "@/components/profile/ResumeTextCard";
 import { initials } from "@/components/layout/Sidebar";
 import { cn } from "@/lib/cn";
 
@@ -321,6 +323,13 @@ export default function Profile() {
               />
             </div>
           </Card>
+
+          {candidate.resume && (
+            <>
+              <ResumeCheckCard resumeKey={candidate.resume.uploadedAt} />
+              <ResumeTextCard resumeKey={candidate.resume.uploadedAt} />
+            </>
+          )}
 
           {candidate.resume && (
             <Card>

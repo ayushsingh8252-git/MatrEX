@@ -1135,18 +1135,8 @@ pub async fn send_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResul
     if reply_to.trim().is_empty() {
         return Err(AppError::Conflict("Add your contact email to your profile, so the company can reply to you.".into()));
     }
-    let resume: Option<(String, String, String)> =
-        sqlx::query_as("SELECT original_name, content_type, storage_key FROM resumes WHERE user_id = $1")
-            .bind(user_id)
-            .fetch_optional(&state.db)
-            .await?;
-    let attachment = match resume {
-        Some((file, kind, key)) => match tokio::fs::read(state.config.upload_dir.join(key)).await {
-            Ok(bytes) => Some((file, kind, bytes)),
-            Err(_) => None,
-        },
-        None => None,
-    };
+    // The tailored resume when the candidate chose it, otherwise their upload.
+    let attachment = super::tailor::file_for(state, user_id, Some(run.application_id)).await?;
     let Some(attachment) = attachment else {
         return Err(AppError::Conflict("Upload your resume first, so it goes with the email.".into()));
     };

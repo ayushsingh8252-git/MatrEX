@@ -143,6 +143,8 @@ pub async fn store(
     if let Some(old) = previous {
         let _ = tokio::fs::remove_file(state.config.upload_dir.join(old)).await;
     }
+    // The sections are read again from the new file on next use.
+    sqlx::query("DELETE FROM resume_documents WHERE user_id = $1").bind(user_id).execute(&state.db).await?;
 
     let parsed = crate::resume_parse::parse(bytes, content_type.to_string()).await;
     sqlx::query("UPDATE resumes SET parse_status = $2, extracted_skills = $3 WHERE user_id = $1")
@@ -210,6 +212,8 @@ pub async fn delete_file_for(state: &AppState, user_id: Uuid) -> ApiResult<bool>
     if let Some(key) = &key {
         let _ = tokio::fs::remove_file(state.config.upload_dir.join(key)).await;
     }
+    // Everything made from the resume goes with it.
+    super::tailor::forget_text(state, user_id).await?;
     Ok(key.is_some())
 }
 

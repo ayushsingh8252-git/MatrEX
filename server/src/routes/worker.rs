@@ -113,22 +113,14 @@ pub async fn claim(State(state): State<AppState>, _w: Worker) -> ApiResult<Respo
     };
 
     let pack = build_pack(&state, user_id, application_id).await?;
-    let resume: Option<(String, String, String)> =
-        sqlx::query_as("SELECT original_name, content_type, storage_key FROM resumes WHERE user_id = $1")
-            .bind(user_id)
-            .fetch_optional(db)
-            .await?;
-    let resume = match resume {
-        Some((name, content_type, key)) => match tokio::fs::read(state.config.upload_dir.join(key)).await {
-            Ok(bytes) => Some(json!({
-                "name": name,
-                "type": content_type,
-                "base64": base64::engine::general_purpose::STANDARD.encode(bytes),
-            })),
-            Err(_) => None,
-        },
-        None => None,
-    };
+    // The tailored resume when the candidate chose it, otherwise their upload.
+    let resume = super::tailor::file_for(&state, user_id, Some(application_id)).await?.map(|(name, content_type, bytes)| {
+        json!({
+            "name": name,
+            "type": content_type,
+            "base64": base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
+    });
     Ok(Json(json!({
         "runId": run_id,
         "task": task,
