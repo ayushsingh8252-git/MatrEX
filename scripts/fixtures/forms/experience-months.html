@@ -1,0 +1,41 @@
+<!-- Keka-style experience in years and months, plus education level,
+     nationality, headline and a "resume file name" box. -->
+<form>
+  <div class="form-group">
+    <label>Work Experience (Years)</label>
+    <select name="expYears">
+      <option value="">Select</option>
+      <option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label>Work Experience (Months)</label>
+    <select name="expMonths">
+      <option value="">Select</option>
+      <option>0</option><option>1</option><option>2</option><option>3</option><option>6</option><option>9</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="hq">Highest Qualification *</label>
+    <select id="hq" name="hq" required>
+      <option value="">Select</option>
+      <option>10th</option><option>12th</option><option>Diploma</option><option>Post Graduate</option><option>Graduate</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="nat">Nationality</label>
+    <input id="nat" name="nationality" type="text" />
+  </div>
+  <div class="form-group">
+    <label for="hl">Headline</label>
+    <input id="hl" name="headline" type="text" />
+  </div>
+  <div class="form-group">
+    <label for="rf">Resume File Name *</label>
+    <input id="rf" name="resumeFileName" type="text" required />
+  </div>
+  <div class="form-group">
+    <label for="cv">Resume *</label>
+    <input id="cv" name="cv" type="file" required />
+  </div>
+</form>

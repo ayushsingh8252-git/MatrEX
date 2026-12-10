@@ -97,7 +97,7 @@ const KEKA = `
   const d = page(KEKA);
   let submitted = false;
   d.querySelector("form").addEventListener("submit", () => (submitted = true));
-  const r = matrixFill({ fields: FIELDS, resume: RESUME });
+  const r = await matrixFill({ fields: FIELDS, resume: RESUME });
   const val = (label) => [...d.querySelectorAll(".form-group")].find((g) => g.querySelector("label").textContent.startsWith(label)).querySelector("input, select").value;
   check("keka: name, email, phone", val("Full Name") === "Asha Patel" && val("Email") === "asha@example.com" && val("Mobile Number") === "+91 98765 43210");
   check("keka: number field gets the number only", val("Total Experience") === "2", val("Total Experience"));
@@ -114,7 +114,7 @@ const KEKA = `
   check("keka: nothing submitted", !submitted);
 
   // second pass with Claude's mapping fills only the mapped label
-  const r2 = matrixFill({ fields: FIELDS, mapping: { "Joining time required": "notice_period" } });
+  const r2 = await matrixFill({ fields: FIELDS, mapping: { "Joining time required": "notice_period" } });
   check("mapped label filled from the approved answer", val("Joining time required") === "30 days" && r2.filled.length === 1 && r2.filled[0].how === "ai");
   check("second pass leaves filled fields alone", val("Full Name") === "Asha Patel" && !r2.left.includes("Full Name"));
 }
@@ -137,7 +137,7 @@ const KEKA = `
     <label for="ref">Referrer name</label><input id="ref">`);
   const events = [];
   d.body.addEventListener("input", (e) => events.push(e.target.name || e.target.id));
-  const r = matrixFill({ fields: FIELDS, resume: null });
+  const r = await matrixFill({ fields: FIELDS, resume: null });
   const q = (s) => d.querySelector(s);
   check("react: first and last name split", q("#fn").value === "Asha" && q("#ln").value === "Patel");
   check("react: input events fired for frameworks", events.includes("first_name") && events.includes("last_name"));
@@ -155,7 +155,7 @@ const KEKA = `
 // 1c. expected CTC is filled only from the candidate's own saved value
 {
   const d = page(`<label for="e">Expected CTC</label><input id="e"><label for="c">Current CTC</label><input id="c">`);
-  matrixFill({ fields: [...FIELDS, { key: "expected_ctc", label: "Expected CTC", value: "9 LPA" }] });
+  await matrixFill({ fields: [...FIELDS, { key: "expected_ctc", label: "Expected CTC", value: "9 LPA" }] });
   check("expected CTC from the profile's own value", d.querySelector("#e").value === "9 LPA" && d.querySelector("#c").value === "6");
 }
 
@@ -287,6 +287,12 @@ try {
     bogus = e;
   }
   check("unknown keys in a report are ignored", !bogus.steps?.some((s) => /password/i.test(s.title)));
+
+  // a multi-page form (Workday): the candidate pressed Next, the popup fills page 2
+  const d2 = page(`<label for="g">Given Name(s)*</label><input id="g" aria-required="true"><label for="f">Family Name*</label><input id="f">`);
+  const out2 = await fillTab(api, runId, applyUrl + "#page2", async (input) => matrixFill(input), 2);
+  check("page 2 filled", d2.getElementById("g").value === "Asha" && d2.getElementById("f").value === "Patel", d2.getElementById("g").value);
+  check("live screen: page 2 named", out2.run.steps.some((s) => /^The extension filled page 2 on/.test(s.title)), out2.run.steps.map((s) => s.title).slice(-4).join(" | "));
 
   run = await api.confirm(runId);
   check("I've submitted it → run done", run.status === "done");

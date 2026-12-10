@@ -47,8 +47,10 @@ function toBase64(bytes) {
 /**
  * Fills the open tab for one approved run and reports it to MATRIX.
  * `inject(input)` runs matrixFill(input) in the tab and returns its result.
+ * `step`: which page of a multi-page application this is (Workday's wizard),
+ * counted from 1.
  */
-export async function fillTab(api, runId, tabUrl, inject) {
+export async function fillTab(api, runId, tabUrl, inject, step = 1) {
   const plan = await api.plan(runId);
   const resume = plan.resume ? { name: plan.resume, ...(await api.resume()) } : null;
   const first = await inject({ fields: plan.fields, resume });
@@ -66,6 +68,7 @@ export async function fillTab(api, runId, tabUrl, inject) {
   }
   const run = await api.report(runId, {
     page: tabUrl,
+    step,
     filled: filled.map(({ label, key, how }) => ({ label, key, how })),
     left,
     resume: first.resume,

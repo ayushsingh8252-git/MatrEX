@@ -1,0 +1,45 @@
+<!-- Lever-style custom questions: the question sits in a div above the list
+     of options, radio and checkbox names are opaque, required is marked ✱. -->
+<form>
+  <ul>
+    <li class="application-question">
+      <div class="application-label">Full name<span class="required">✱</span></div>
+      <div class="application-field"><input type="text" name="name" required /></div>
+    </li>
+    <li class="application-question custom-question">
+      <div class="application-label">Are you willing to relocate?<span class="required">✱</span></div>
+      <div class="application-field">
+        <ul data-qa="multiple-choice">
+          <li><label><input type="radio" name="cards[4ae6][field0]" value="Yes" /><span class="application-answer-alternative">Yes</span></label></li>
+          <li><label><input type="radio" name="cards[4ae6][field0]" value="No" /><span class="application-answer-alternative">No</span></label></li>
+          <li><label><input type="radio" name="cards[4ae6][field0]" value="Maybe" /><span class="application-answer-alternative">Maybe</span></label></li>
+        </ul>
+      </div>
+    </li>
+    <li class="application-question custom-question">
+      <div class="application-label">Which of these tools have you used?<span class="required">✱</span></div>
+      <div class="application-field">
+        <ul data-qa="checkboxes">
+          <li><label><input type="checkbox" name="cards[31b4][field2]" value="React" /><span>React</span></label></li>
+          <li><label><input type="checkbox" name="cards[31b4][field2]" value="Java" /><span>Java</span></label></li>
+          <li><label><input type="checkbox" name="cards[31b4][field2]" value="JavaScript" /><span>JavaScript</span></label></li>
+          <li><label><input type="checkbox" name="cards[31b4][field2]" value="Node.js" /><span>Node.js</span></label></li>
+          <li><label><input type="checkbox" name="cards[31b4][field2]" value="Selenium" /><span>Selenium</span></label></li>
+        </ul>
+      </div>
+    </li>
+    <li class="application-question custom-question">
+      <div class="application-label">Which shifts can you work?<span class="required">✱</span></div>
+      <div class="application-field">
+        <ul data-qa="checkboxes">
+          <li><label><input type="checkbox" name="cards[77aa][field3]" value="Day" /><span>Day</span></label></li>
+          <li><label><input type="checkbox" name="cards[77aa][field3]" value="Night" /><span>Night</span></label></li>
+        </ul>
+      </div>
+    </li>
+    <li class="application-question custom-question">
+      <div class="application-label">How many years of experience do you have with Automation Testing?<span class="required">✱</span></div>
+      <div class="application-field"><input type="text" name="cards[9c1d][field4]" required /></div>
+    </li>
+  </ul>
+</form>

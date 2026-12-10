@@ -84,7 +84,7 @@ export interface ApplicationPack {
   /** "email" when the company takes applications by email, else "page". */
   channel: "email" | "page";
   ats: string;
-  tier: "api" | "form" | "assist";
+  tier: "api" | "form" | "assist" | "account";
   resumeAttached: boolean;
   fields: PackField[];
   missing: string[];

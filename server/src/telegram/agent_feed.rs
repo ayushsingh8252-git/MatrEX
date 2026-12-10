@@ -239,8 +239,11 @@ Answer them once in MATRIX: I save them for every form that asks, and fill this 
                 ))
             } else {
                 let url = d["applyUrl"].as_str().unwrap_or_default();
+                let how = d["ats"].as_str().and_then(crate::ats::account_guide).map(escape).unwrap_or_else(|| {
+                    "Open the apply page, fill the form with the answers above, attach your resume (sent below) and submit.".to_string()
+                });
                 Some((
-                    "📝 <b>Your turn</b>\nOpen the apply page, fill the form with the answers above, attach your resume (sent below) and submit.".to_string(),
+                    format!("📝 <b>Your turn</b>\n{how}"),
                     Some(json!([
                         [url_button("Open apply page", url)],
                         [button("✅ I've submitted it", format!("ag:sent:{run_id}"))],

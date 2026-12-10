@@ -286,6 +286,7 @@ try {
   company(`${CO}-code`, "E2E Picture Code Ltd");
   company(`${CO}-why`, "E2E Why Ltd");
   company(`${CO}-mail`, "E2E Mail Ltd");
+  company(`${CO}-wd`, "E2E Workday Ltd");
   psql(`UPDATE companies SET apply_email = 'careers@mail-e2e.example' WHERE id = '${CO}-mail'`);
   const ids = {
     happy: job(1, `${SITE}/jobs/1`),
@@ -301,6 +302,7 @@ try {
     why: job(11, `${SITE}/apply/11`, `${CO}-why`),
     whyAi: job(12, `${SITE}/apply/11?again`, `${CO}-why`),
     mail: job(13, `${SITE}/jobs/13`, `${CO}-mail`),
+    workday: job(14, "https://e2e.wd1.myworkdayjobs.com/en-US/careers/job/Vadodara/Frontend-Developer_14", `${CO}-wd`),
   };
 
   const email = `browser-${Date.now()}@example.com`;
@@ -519,6 +521,17 @@ try {
   check("a sent email isn't sent again", r.status === 409 && mails.length === 1, String(r.status));
   r = await call("GET", "/api/me/applications");
   check("email application Submitted", r.data.find((a) => a.jobId === ids.mail)?.status === "Submitted", JSON.stringify(r.data.find((a) => a.jobId === ids.mail)));
+
+  /* 6c. a site that needs the candidate's own account (Workday): assisted, never signed in for them */
+  ({ run } = await startRun(ids.workday));
+  check("account site: no cloud browser offered", run.status === "awaiting_approval" && run.cloudBrowser === false, `${run.status} ${run.cloudBrowser}`);
+  check("account site: says it needs the candidate's own account", run.steps.some((s) => /needs your own account/.test(s.detail ?? "")), run.steps.map((s) => s.detail).join(" | ").slice(0, 300));
+  r = await call("POST", `/api/me/agent/runs/${run.id}/browser`);
+  check("account site: the cloud browser refuses it", r.status === 409, String(r.status));
+  r = await call("POST", `/api/me/agent/runs/${run.id}/approve`, {});
+  const guide = r.data?.steps?.find((s) => s.title === "You approved the answers")?.detail ?? "";
+  check("account site: step-by-step guide after approval", r.status === 200 && r.data.status === "handoff" && /Fill this step/.test(guide) && /never handles passwords/.test(guide), guide);
+  await call("POST", `/api/me/agent/runs/${run.id}/cancel`);
 
   /* 7. worker API needs its token */
   check("worker API refuses without token", (await fetch(`${BASE}/api/worker/claim`, { method: "POST" })).status === 401);

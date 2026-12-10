@@ -166,7 +166,7 @@ pub(crate) async fn add_step(
 /// Login-walled portals the cloud browser doesn't try.
 pub(crate) fn cloud_eligible(draft: Option<&Value>) -> bool {
     let ats = draft.and_then(|d| d["ats"].as_str()).unwrap_or_default();
-    !matches!(ats, "Workday" | "iCIMS")
+    crate::ats::account_guide(ats).is_none()
 }
 
 /// Moves a run from one status to another; false if it was not in `from`.
@@ -304,6 +304,11 @@ async fn advance(state: &AppState, run_id: Uuid) -> ApiResult<()> {
                 "{} publishes {} on its careers page for applications, so I'll prepare an email to it.",
                 job.company,
                 pack.apply_email.as_deref().unwrap_or("a careers email")
+            )
+        } else if crate::ats::account_guide(pack.ats).is_some() {
+            format!(
+                "{} takes applications through {}, which needs your own account there. MATRIX never signs in or handles passwords, so I'll prepare your answers and the extension fills each page once you're signed in.",
+                job.company, pack.ats
             )
         } else {
             format!(
@@ -1078,6 +1083,8 @@ pub async fn approve_run(
         } else {
             ("You approved the email", "Open it in your mail app, attach your resume and press Send. Then tell me it's sent.")
         }
+    } else if let Some(guide) = draft["ats"].as_str().and_then(crate::ats::account_guide) {
+        ("You approved the answers", guide)
     } else {
         (
             "You approved the answers",

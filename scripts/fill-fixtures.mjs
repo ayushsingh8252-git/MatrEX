@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const fillSrc = readFileSync(join(root, "extension/fill.js"), "utf8").replace(/^export\s+function/m, "function");
+const fillSrc = readFileSync(join(root, "extension/fill.js"), "utf8").replace(/^export\s+/m, "");
 
 /** The candidate's approved answers, as the API sends them. */
 const FIELDS = [
@@ -39,6 +39,11 @@ const FIELDS = [
   { key: "state", label: "State", value: "Gujarat" },
   { key: "preferred_location", label: "Preferred location", value: "Ahmedabad" },
   { key: "job_title", label: "Position applied for", value: "Frontend Developer" },
+  { key: "highest_qualification", label: "Highest qualification", value: "B.Tech" },
+  { key: "experience_years", label: "Experience (whole years)", value: "3" },
+  { key: "experience_months", label: "Experience (months beyond the years)", value: "0" },
+  { key: "nationality", label: "Nationality", value: "Indian" },
+  { key: "headline", label: "Headline", value: "Frontend developer building React apps" },
 ];
 /** Per-fixture changes to the answers above. */
 const OVERRIDES = {
@@ -108,13 +113,39 @@ const FIXTURES = {
     ["\"prefer not to say\" picks the form's own wording", (r, d) => value(d, "#sex") === "I'd rather not say"],
     ["ticks a required \"term conditions\" box", (r, d) => d.querySelector("#tc").checked],
   ],
+  "workday-style.html": [
+    ["given and family name", (r, d) => value(d, "#input-1") === "Asha" && value(d, "#input-2") === "Patel"],
+    ["email, phone and city", (r, d) => value(d, "#input-3") === "asha@example.com" && value(d, "#input-4") === "9876543210" && value(d, "#input-5") === "Ahmedabad"],
+    ["the first work-experience entry gets the current role and company", (r, d) => value(d, "#input-6") === "Frontend Developer" && value(d, "#input-7") === "Acme Labs"],
+    ["a second entry is left for the candidate", (r, d) => value(d, "#input-8") === "" && value(d, "#input-9") === ""],
+    ["degree from a dropdown whose options load late: B.Tech is a bachelor's", (r, d) => d.getElementById("dd-degree").textContent === "Bachelor's Degree"],
+    ["notice period from a late dropdown", (r, d) => d.getElementById("dd-notice").textContent === "30 days" && filledKeys(r).has("notice_period")],
+    ["dropdown labels lose Workday's \"Select One Required\"", (r) => r.filled.some((f) => f.label === "What is your notice period?")],
+    ["phone device type is not the phone number", (r, d) => d.getElementById("dd-device").textContent === "Select One"],
+    ["relocation from the fieldset", (r, d) => d.querySelector("input[name=relocate][value=yes]").checked],
+    ["attaches the resume", (r) => r.resume],
+    ["never presses Next", (r, d) => d.defaultView.pressedNext !== true],
+  ],
+  "lever-style.html": [
+    ["relocation answered from the question above the options", (r, d) => d.querySelector("input[value=Yes]").checked],
+    ["ticks the candidate's own skills, exactly", (r, d) => ["React", "JavaScript", "Node.js"].every((v) => d.querySelector(`input[value="${v}"]`).checked)],
+    ["never a near spelling or a skill not in the profile", (r, d) => !d.querySelector("input[value=Java]").checked && !d.querySelector("input[value=Selenium]").checked],
+    ["reports a question by its text, not its options or field names", (r) => r.requiredLeft.includes("Which shifts can you work?") && !r.requiredLeft.some((l) => /cards\[|^(Day|Night|Yes|No)$/.test(l))],
+    ["leaves the per-skill years question for the candidate", (r) => r.requiredLeft.some((l) => /Automation Testing/.test(l))],
+  ],
+  "experience-months.html": [
+    ["experience as whole years and months", (r, d) => value(d, "[name=expYears]") === "3" && value(d, "[name=expMonths]") === "0"],
+    ["B.Tech picks Graduate, not Post Graduate", (r, d) => value(d, "#hq") === "Graduate"],
+    ["nationality and headline", (r, d) => value(d, "#nat") === "Indian" && value(d, "#hl") === "Frontend developer building React apps"],
+    ["the resume file name box gets the file's name", (r, d) => value(d, "#rf") === "resume.pdf"],
+  ],
   "custom-dropdown.html": [
     ["fills the full name", has("full_name")],
     ["answers or reports the custom notice-period dropdown", (r) => filledKeys(r).has("notice_period") || r.requiredLeft.some((l) => /notice/i.test(l))],
   ],
 };
 
-function run(file, dryRun = false) {
+async function run(file, dryRun = false) {
   const html = readFileSync(join(root, "scripts/fixtures/forms", file), "utf8");
   const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { runScripts: "dangerously", pretendToBeVisual: true }); // our own fixtures
   const w = dom.window;
@@ -139,11 +170,11 @@ function run(file, dryRun = false) {
     },
   });
   if (dryRun === "skip") return { result: null, doc: w.document }; // the page as loaded
-  const fill = w.eval(`(${fillSrc.slice(fillSrc.indexOf("function"))})`);
+  const fill = w.eval(`(${fillSrc.slice(fillSrc.search(/async function matrixFill/))})`);
   let result;
   try {
     const fields = FIELDS.map((f) => (OVERRIDES[file]?.[f.key] ? { ...f, value: OVERRIDES[file][f.key] } : f));
-    result = fill({ fields, resume: dryRun ? undefined : RESUME, dryRun: !!dryRun });
+    result = await fill({ fields, resume: dryRun ? undefined : RESUME, dryRun: !!dryRun, dropdownWaitMs: 300 });
   } catch (e) {
     result = { error: e.message, filled: [], left: [], requiredLeft: [], unmatched: [], resume: false };
   }
@@ -154,7 +185,7 @@ let failed = 0;
 let gaps = 0;
 let fixedGaps = 0;
 for (const [file, checks] of Object.entries(FIXTURES)) {
-  const { result, doc } = run(file);
+  const { result, doc } = await run(file);
   console.log(`\n${file}${result.error ? `  (filler threw: ${result.error})` : ""}`);
   for (const [name, check, kind] of checks) {
     let ok = false;
@@ -183,9 +214,9 @@ const formState = (doc) =>
   JSON.stringify([...doc.querySelectorAll("input, textarea, select, [role=combobox]")].map((el) => [el.value, el.checked, el.textContent]));
 console.log("\ndry run (canary)");
 for (const file of Object.keys(FIXTURES)) {
-  const { result: real } = run(file);
-  const dry = run(file, true);
-  const untouched = formState(dry.doc) === formState(run(file, "skip").doc);
+  const { result: real } = await run(file);
+  const dry = await run(file, true);
+  const untouched = formState(dry.doc) === formState((await run(file, "skip")).doc);
   const found = [...filledKeys(real)].every((k) => filledKeys(dry.result).has(k));
   const ok = untouched && found && !dry.result.error;
   if (!ok) failed++;

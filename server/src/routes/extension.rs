@@ -347,6 +347,9 @@ pub struct ReportBody {
     left: Vec<String>,
     #[serde(default)]
     resume: bool,
+    /// Which page of a multi-page form (Workday), from 1.
+    #[serde(default)]
+    step: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -374,11 +377,15 @@ pub async fn report(
     let pack = build_pack(&state, user.id, run.application_id).await?;
     let site = host(&body.page).unwrap_or_else(|| "the company's page".into());
     let db = &state.db;
+    let title = match body.step {
+        Some(n) if n > 1 => format!("The extension filled page {n} on {site}"),
+        _ => format!("The extension opened the form on {site}"),
+    };
     add_step(
         db,
         run_id,
         "act",
-        &format!("The extension opened the form on {site}"),
+        &title,
         Some("It fills only the answers you approved. You review the page and submit it."),
         Some(json!({ "page": body.page.chars().take(500).collect::<String>() })),
     )

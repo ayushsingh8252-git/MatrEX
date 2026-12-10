@@ -45,6 +45,11 @@ const PROFILE = [
   ["state", "State", "Gujarat"],
   ["notice_days", "Available to join (days)", "30"],
   ["job_title", "Position applied for", "Software Engineer"],
+  ["highest_qualification", "Highest qualification", "B.Tech"],
+  ["experience_years", "Experience (whole years)", "3"],
+  ["experience_months", "Experience (months beyond the years)", "0"],
+  ["nationality", "Nationality", "Indian"],
+  ["headline", "Headline", "Software engineer building web apps"],
 ].map(([key, label, value]) => ({ key, label, value }));
 
 const list = JSON.parse(readFileSync(process.argv[2], "utf8"));

@@ -100,3 +100,9 @@ ul {
 footer {
   margin-top: 6px;
 }
+
+button.secondary {
+  background: #fff;
+  color: inherit;
+  border: 1px solid #cbd5e1;
+}

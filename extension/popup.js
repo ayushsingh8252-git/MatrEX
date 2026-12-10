@@ -9,7 +9,9 @@ const error = (msg) => {
 };
 
 let settings = await chrome.storage.local.get(["base", "token", "name"]);
-const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+let [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+// Pages already filled per run, for multi-page applications (Workday).
+let { pages = {} } = await chrome.storage.local.get("pages");
 
 async function start() {
   error("");
@@ -47,7 +49,8 @@ function renderRuns(runs) {
     p.className = "muted";
     p.textContent = r.status === "handoff" ? r.company : `${r.company} · approve the answers in MATRIX first`;
     const btn = document.createElement("button");
-    btn.textContent = "Fill this form";
+    const done = pages[r.id] || 0;
+    btn.textContent = done ? `Fill page ${done + 1}` : "Fill this form";
     btn.disabled = r.status !== "handoff";
     btn.onclick = () => fill(r, btn);
     card.append(h, p, btn);
@@ -57,17 +60,22 @@ function renderRuns(runs) {
 
 async function fill(run, btn) {
   error("");
+  const before = btn.textContent;
   btn.disabled = true;
   btn.textContent = "Filling…";
   try {
+    [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); // the page may have moved on (Next)
     const api = client(settings.base, settings.token);
     const inject = async (input) => {
       const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: matrixFill, args: [input] });
       if (!res || !res.result) throw new Error("This page can't be filled (browser pages and the Chrome Web Store are off limits).");
       return res.result;
     };
-    const out = await fillTab(api, run.id, tab.url, inject);
-    $("result-title").textContent = `Filled ${out.filled.length} field${out.filled.length === 1 ? "" : "s"}${out.resume ? " and attached your resume" : ""}`;
+    const step = (pages[run.id] || 0) + 1;
+    const out = await fillTab(api, run.id, tab.url, inject, step);
+    pages = { ...pages, [run.id]: step };
+    await chrome.storage.local.set({ pages });
+    $("result-title").textContent = `${step > 1 ? `Page ${step}: f` : "F"}illed ${out.filled.length} field${out.filled.length === 1 ? "" : "s"}${out.resume ? " and attached your resume" : ""}`;
     const items = out.left.length ? out.left.map((l) => `Left for you: ${l}`) : ["Every field we found is filled."];
     $("result-list").replaceChildren(
       ...items.map((t) => {
@@ -77,11 +85,16 @@ async function fill(run, btn) {
       }),
     );
     $("live").href = `${settings.base.replace(/\/+$/, "")}/agent/${run.id}`;
+    // Multi-page forms: after pressing Next on the page, fill the next one.
+    $("again").textContent = `Fill page ${step + 1}`;
+    $("again").onclick = () => fill(run, $("again"));
     $("submitted").disabled = false;
     $("submitted").onclick = async () => {
       $("submitted").disabled = true;
       try {
         await api.confirm(run.id);
+        delete pages[run.id];
+        await chrome.storage.local.set({ pages });
         $("result-title").textContent = "Recorded as submitted. Good luck!";
       } catch (e) {
         error(e.message);
@@ -92,7 +105,7 @@ async function fill(run, btn) {
   } catch (e) {
     error(e.message);
     btn.disabled = false;
-    btn.textContent = "Fill this form";
+    btn.textContent = before;
   }
 }
 

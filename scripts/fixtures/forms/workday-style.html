@@ -1,0 +1,95 @@
+<!-- Workday-style application step: labelled inputs, dropdown buttons whose
+     options appear a moment after the click, numbered work-experience
+     entries, and a Next button the filler must never press. -->
+<div data-automation-id="applyFlowPage">
+  <h2>My Information</h2>
+  <div data-automation-id="formField-legalNameSection_firstName">
+    <label for="input-1">Given Name(s)<abbr title="required">*</abbr></label>
+    <input id="input-1" type="text" aria-required="true" data-automation-id="legalNameSection_firstName" />
+  </div>
+  <div data-automation-id="formField-legalNameSection_lastName">
+    <label for="input-2">Family Name<abbr title="required">*</abbr></label>
+    <input id="input-2" type="text" aria-required="true" data-automation-id="legalNameSection_lastName" />
+  </div>
+  <div>
+    <label for="input-3">Email Address<abbr title="required">*</abbr></label>
+    <input id="input-3" type="text" aria-required="true" data-automation-id="email" />
+  </div>
+  <div>
+    <label for="dd-device">Phone Device Type<abbr title="required">*</abbr></label>
+    <button id="dd-device" type="button" aria-haspopup="listbox" aria-label="Phone Device Type Select One Required" data-options="Mobile|Home|Work">Select One</button>
+  </div>
+  <div>
+    <label for="input-4">Phone Number<abbr title="required">*</abbr></label>
+    <input id="input-4" type="text" aria-required="true" data-automation-id="phone-number" />
+  </div>
+  <div>
+    <label for="input-5">City</label>
+    <input id="input-5" type="text" data-automation-id="addressSection_city" />
+  </div>
+
+  <h2>My Experience</h2>
+  <div data-automation-id="workExperienceSection">
+    <div role="group" aria-labelledby="we-1">
+      <h4 id="we-1">Work Experience 1</h4>
+      <label for="input-6">Job Title<abbr title="required">*</abbr></label>
+      <input id="input-6" type="text" aria-required="true" />
+      <label for="input-7">Company<abbr title="required">*</abbr></label>
+      <input id="input-7" type="text" aria-required="true" />
+    </div>
+    <div role="group" aria-labelledby="we-2">
+      <h4 id="we-2">Work Experience 2</h4>
+      <label for="input-8">Job Title<abbr title="required">*</abbr></label>
+      <input id="input-8" type="text" aria-required="true" />
+      <label for="input-9">Company<abbr title="required">*</abbr></label>
+      <input id="input-9" type="text" aria-required="true" />
+    </div>
+  </div>
+  <div data-automation-id="educationSection">
+    <h4 id="ed-1">Education 1</h4>
+    <label for="dd-degree">Degree<abbr title="required">*</abbr></label>
+    <button id="dd-degree" type="button" aria-haspopup="listbox" aria-label="Degree Select One Required" data-options="High School|Bachelor's Degree|Master's Degree|Doctorate">Select One</button>
+  </div>
+  <div>
+    <label for="file-1">Upload a file</label>
+    <input id="file-1" type="file" data-automation-id="file-upload-input-ref" />
+  </div>
+
+  <h2>Application Questions</h2>
+  <fieldset>
+    <legend>Are you willing to relocate?<abbr title="required">*</abbr></legend>
+    <label><input type="radio" name="relocate" value="yes" /> Yes</label>
+    <label><input type="radio" name="relocate" value="no" /> No</label>
+  </fieldset>
+  <div>
+    <label for="dd-notice">What is your notice period?<abbr title="required">*</abbr></label>
+    <button id="dd-notice" type="button" aria-haspopup="listbox" aria-label="What is your notice period? Select One Required" data-options="Immediate|15 days|30 days|60 days">Select One</button>
+  </div>
+
+  <button type="button" data-automation-id="bottom-navigation-next-button" onclick="window.pressedNext = true">Next</button>
+</div>
+<script>
+  // Workday renders a dropdown's options in a popup a moment after the click.
+  for (const btn of document.querySelectorAll("button[aria-haspopup=listbox]")) {
+    btn.addEventListener("click", () => {
+      setTimeout(() => {
+        document.querySelectorAll("[role=listbox]").forEach((l) => l.remove());
+        const list = document.createElement("ul");
+        list.setAttribute("role", "listbox");
+        list.id = btn.id + "-list";
+        for (const text of btn.dataset.options.split("|")) {
+          const li = document.createElement("li");
+          li.setAttribute("role", "option");
+          li.innerHTML = "<div>" + text + "</div>";
+          li.addEventListener("click", () => {
+            btn.textContent = text;
+            list.remove();
+          });
+          list.append(li);
+        }
+        document.body.append(list);
+        btn.setAttribute("aria-controls", list.id);
+      }, 150);
+    });
+  }
+</script>

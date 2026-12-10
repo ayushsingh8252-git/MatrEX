@@ -328,16 +328,17 @@ pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<
         Option<f64>,
         Vec<String>,
         Vec<String>,
+        Option<String>,
     );
     let profile: Option<ProfileFields> = sqlx::query_as(
         "SELECT full_name, contact_email, phone, current_location, total_experience_years, \
-           role_title, current_company, expected_salary_lpa, skills, preferred_locations \
+           role_title, current_company, expected_salary_lpa, skills, preferred_locations, headline \
          FROM candidate_profiles WHERE user_id = $1",
     )
     .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
-    let (name, email, phone, location, experience, role, company, expected, skills, preferred) =
+    let (name, email, phone, location, experience, role, company, expected, skills, preferred, headline) =
         profile.ok_or_else(|| AppError::NotFound("Profile not found".into()))?;
 
     let resume_attached: bool =
@@ -402,6 +403,13 @@ pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<
     ));
     fields.push(derived("state", "State", gujarat_state(&location)));
     fields.push(derived("notice_days", "Available to join (days)", notice.as_deref().and_then(notice_days)));
+    // "Work experience: 3 years 6 months" as two boxes
+    let (whole, months) = years_months(experience);
+    fields.push(derived("experience_years", "Experience (whole years)", Some(whole.to_string())));
+    fields.push(derived("experience_months", "Experience (months beyond the years)", Some(months.to_string())));
+    let authorization = bank.iter().find(|r| r.0 == "work_authorization").map(|r| r.2.clone());
+    fields.push(derived("nationality", "Nationality", authorization.as_deref().and_then(nationality)));
+    fields.push(derived("headline", "Headline", headline.as_deref().and_then(non_empty)));
     fields.push(PackField {
         key: "job_title".to_string(),
         label: "Position applied for".to_string(),
@@ -442,6 +450,24 @@ pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<
         ready: missing.is_empty(),
         missing,
     })
+}
+
+/// 3.5 → (3, 6): total experience as whole years and the months beyond.
+pub fn years_months(years: f64) -> (i64, i64) {
+    let total = (years.max(0.0) * 12.0).round() as i64;
+    (total / 12, total % 12)
+}
+
+/// "Indian citizen" → "Indian": the nationality the candidate's own work
+/// authorization answer states, and only that one.
+pub fn nationality(authorization: &str) -> Option<String> {
+    let a = authorization.to_lowercase();
+    let words: Vec<&str> = a.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    // any negation or other status ("not an Indian citizen", "OCI", "visa") means the candidate says it, not MATRIX
+    if words.iter().any(|w| matches!(*w, "not" | "non" | "no" | "oci" | "pio" | "visa" | "permit" | "sponsorship" | "nri")) {
+        return None;
+    }
+    (a.contains("indian citizen") || a.contains("citizen of india") || a.contains("indian national")).then(|| "Indian".to_string())
 }
 
 /// "30 days" → "30", "2 months" → "60", "Immediate" → "0": the notice
@@ -513,7 +539,18 @@ pub async fn record_status(
 
 #[cfg(test)]
 mod tests {
-    use super::{gujarat_state, notice_days};
+    use super::{gujarat_state, nationality, notice_days, years_months};
+
+    #[test]
+    fn experience_and_nationality() {
+        assert_eq!(years_months(3.5), (3, 6));
+        assert_eq!(years_months(2.0), (2, 0));
+        assert_eq!(years_months(0.25), (0, 3));
+        assert_eq!(nationality("Indian citizen").as_deref(), Some("Indian"));
+        assert_eq!(nationality("Need sponsorship"), None);
+        assert_eq!(nationality("Not an Indian citizen; on a work visa"), None);
+        assert_eq!(nationality("Yes, I am an Indian citizen").as_deref(), Some("Indian"));
+    }
 
     #[test]
     fn notice_in_days() {

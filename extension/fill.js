@@ -4,8 +4,9 @@
  * (chrome.scripting.executeScript), so it must stay self-contained: no
  * imports and no outside variables.
  *
- * It never submits, never clicks buttons, and never overwrites a field that
- * already has a value. It returns what it filled and what it left.
+ * It never submits, never presses Next or Submit, and never overwrites a field
+ * that already has a value. It clicks only to open a dropdown and pick an
+ * option, to tick a box it may tick, and to choose a radio answer. It returns what it filled and what it left.
  *
  * Checkboxes: it ticks only a required consent box (privacy policy, terms,
  * "I agree to my data being processed"). It never ticks one that states a
@@ -17,6 +18,7 @@
  *   fields: [{ key, label, value }],   // approved answers from MATRIX
  *   mapping?: { [pageLabel]: key },     // extra matches suggested by Claude
  *   resume?: { name, type, base64 },    // the resume to attach, if any
+ *   dropdownWaitMs?: number,            // how long a custom dropdown may take to show its options (default 1500)
  *   dryRun?: boolean,                   // match fields but change nothing (the nightly canary)
  * }
  * returns: {
@@ -28,7 +30,7 @@
  *   resume: boolean,      // whether the resume was attached
  * }
  */
-export function matrixFill(input) {
+export async function matrixFill(input) {
   const values = new Map(input.fields.map((f) => [f.key, f.value]));
   const mapping = input.mapping || {};
   // Dry run: work out what would be filled without typing, ticking or
@@ -40,10 +42,11 @@ export function matrixFill(input) {
   const norm = (s) =>
     String(s || "")
       .toLowerCase()
-      .replace(/\*|\(required\)|\(optional\)/g, " ")
+      .replace(/\*|✱|\(required\)|\(optional\)/g, " ")
       .replace(/[^a-z0-9+#]+/g, " ")
       .trim();
-  const clean = (s) => String(s || "").replace(/\s+/g, " ").replace(/\s*\*\s*$/, "").trim();
+  const clean = (s) => String(s || "").replace(/\s+/g, " ").replace(/\s*[*✱]\s*$/, "").trim();
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const text = (el) => (el ? clean(el.textContent) : "");
 
   function labelOf(el) {
@@ -56,7 +59,10 @@ export function matrixFill(input) {
         .trim();
       if (t) return t;
     }
-    if (el.getAttribute("aria-label")) return clean(el.getAttribute("aria-label"));
+    if (el.getAttribute("aria-label")) {
+      const t = clean(el.getAttribute("aria-label").replace(/\b(select one|required|optional)\b/gi, " "));
+      if (t) return t;
+    }
     if (el.id) {
       const l = doc.querySelector(`label[for="${CSS.escape(el.id)}"]`);
       if (text(l)) return text(l);
@@ -91,22 +97,26 @@ export function matrixFill(input) {
 
   /* ----------------------------------------------------------- rules */
   const RULES = [
-    ["first_name", /^(first|given)( ?name)?$|^fname$/],
-    ["last_name", /^(last|family|sur)( ?name)?$|^surname$|^lname$/],
+    ["first_name", /^(legal )?(first|given)( ?names?)?( s)?$|^fname$/],
+    ["last_name", /^(legal )?(last|family|sur)( ?name)?$|^surname$|^lname$/],
     ["full_name", /^(full |your |candidate |applicant )?name$|^name of (the )?(candidate|applicant)$/],
     ["email", /e ?mail/],
-    ["phone", /phone|mobile|contact (no|number)|whatsapp|cell/],
+    ["phone", /phone(?! (device|type|extension|ext|code))|mobile(?! (device|type))|contact (no|number)|whatsapp|cell/],
     ["expected_ctc", /(expected|desired)( monthly| annual| yearly)? (ctc|salary|compensation|package)|salary expectation/],
     ["current_ctc_lpa", /(current|present|existing|last drawn)( monthly| annual| yearly)? (ctc|salary|compensation|package)|^ctc$/],
     // "Available to join (in days)", "Notice period (in days)": a number of days
     ["notice_days", /\b(join|joining|notice)\b.*\bdays?\b|\bdays?\b.*\b(join|joining|notice)\b/],
     ["notice_period", /notice/],
+    ["experience_months", /\bexperience\b.*\bmonths?\b|\bmonths?\b.*\bexperience\b/],
     ["experience", /total (work )?experience|years of experience|experience in years|^(work )?experience( years)?$|^exp$/],
     ["role_title", /current (role|designation|title|position|job title)|^designation$/],
     ["current_company", /current (company|employer|organi[sz]ation)|^(company|employer) name$/],
     // Only ever the candidate's own answers (Settings → Application answers).
     ["gender", /^gender$|^sex$|^gender identity$/],
-    ["highest_qualification", /highest (qualification|education|degree)|^(educational )?qualification$|^education( qualification)?$/],
+    ["highest_qualification", /highest (qualification|education|degree)|^(educational )?qualification$|^education( qualification)?$|^degree$/],
+    ["nationality", /nationality/],
+    ["headline", /^(profile |professional )?headline$/],
+    ["resume_name", /(resume|cv) file ?name/],
     ["native_place", /native|home ?town|place of origin/],
     ["pin_code", /pin ?code|postal ?code|zip ?code|^pin$|^zip$/],
     ["address", /^(full |residential |current |permanent |postal |correspondence )?address( line 1)?$/],
@@ -131,6 +141,7 @@ export function matrixFill(input) {
     const full = values.get("full_name") || "";
     if (key === "first_name") return full.split(/\s+/)[0] || undefined;
     if (key === "last_name") return full.split(/\s+/).slice(1).join(" ") || undefined;
+    if (key === "resume_name") return input.resume?.name || (dry ? "resume" : undefined); // a dry run types nothing
     return values.get(key);
   }
   // "Years of experience with React?" asks about one skill, not the total.
@@ -144,7 +155,7 @@ export function matrixFill(input) {
     if (!n || NEVER.test(n)) return undefined;
     if (byLabel.has(n)) return byLabel.get(n); // the same question as a saved answer
     for (const [key, re] of RULES) {
-      if (key === "experience" && perSkill(n)) continue;
+      if ((key === "experience" || key === "experience_months") && perSkill(n)) continue;
       if (re.test(n) && valueFor(key) !== undefined) return key;
     }
     return undefined;
@@ -180,7 +191,28 @@ export function matrixFill(input) {
   };
   const yesNo = (v) => (/^\s*(yes|y|true|open)\b/i.test(v) ? "yes" : /^\s*(no|n|false|not)\b/i.test(v) ? "no" : undefined);
 
-  function pickOption(options, value) {
+  // Levels of education, so "B.Tech" picks "Graduate" or "Bachelor's" and
+  // "MCA" picks "Post Graduate"; never a level the candidate didn't state.
+  const LEVELS = [
+    ["doctorate", /\b(ph ?d|doctor(ate)?)\b/, /\b(ph ?d|doctor(ate|al)?)\b/],
+    ["master", /\b(m ?tech|m ?e|mca|mba|m ?sc|m ?com|m ?a|master'?s?|post ?graduat\w*|pg)\b/, /\b(master'?s?|post ?graduat\w*|pg|m ?tech|mca|mba)\b/],
+    ["bachelor", /\b(b ?tech|b ?e|bca|bba|b ?sc|b ?com|b ?a|bachelor'?s?|graduat\w*|ug|engineering)\b/, /\b(bachelor'?s?|graduat\w*|ug|degree|b ?tech)\b/],
+    ["diploma", /\bdiploma\b/, /\bdiploma\b/],
+    ["twelfth", /\b(12th|hsc|higher secondary|intermediate)\b/, /\b(12th|hsc|higher secondary|intermediate)\b/],
+    ["tenth", /\b(10th|ssc|matric\w*)\b/, /\b(10th|ssc|matric\w*)\b/],
+  ];
+  function levelOption(opts, value) {
+    const v = norm(value);
+    const level = LEVELS.find(([, mine]) => mine.test(v));
+    if (!level) return undefined;
+    const higher = LEVELS.slice(0, LEVELS.indexOf(level)).map(([, , opt]) => opt);
+    return opts.find((o) => {
+      const t = norm(o.text);
+      return level[2].test(t) && !higher.some((re) => re.test(t)) && !(level[0] === "bachelor" && /post|master|pg\b/.test(t));
+    });
+  }
+
+  function pickOption(options, value, key) {
     const v = norm(value);
     const yn = yesNo(value);
     const n = parseFloat(number(value) ?? "NaN");
@@ -198,7 +230,8 @@ export function matrixFill(input) {
           const one = number(o.text);
           return one !== undefined && parseFloat(one) === n && norm(o.text).replace(/[0-9. ]/g, "").length <= 12;
         })) ||
-      (v.length >= 3 && opts.find((o) => norm(o.text).includes(v) || v.includes(norm(o.text))))
+      (v.length >= 3 && opts.find((o) => norm(o.text).includes(v) || v.includes(norm(o.text)))) ||
+      (key === "highest_qualification" ? levelOption(opts, value) : undefined)
     );
   }
 
@@ -241,7 +274,7 @@ export function matrixFill(input) {
       return true;
     }
     if (el instanceof HTMLSelectElement) {
-      const o = pickOption([...el.options], value);
+      const o = pickOption([...el.options], value, key);
       if (!o) return false;
       setNative(el, o.value);
       return true;
@@ -265,7 +298,7 @@ export function matrixFill(input) {
   const openLeft = []; // of those, free-text boxes
   const labelEl = (el) => (el.id && doc.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || el.closest("label");
   const isRequired = (el) =>
-    el.required || el.getAttribute("aria-required") === "true" || /\*/.test(labelEl(el)?.textContent || "") || !!el.closest(".wpcf7-acceptance, .wpcf7-validates-as-required");
+    el.required || el.getAttribute("aria-required") === "true" || /\brequired\b/i.test(el.getAttribute("aria-label") || "") || /[*✱]/.test(labelEl(el)?.textContent || "") || !!el.closest(".wpcf7-acceptance, .wpcf7-validates-as-required");
   const leave = (label, el) => {
     left.push(label);
     if (el && isRequired(el)) {
@@ -294,6 +327,44 @@ export function matrixFill(input) {
     return k ? [k, "rule"] : [undefined, undefined];
   };
 
+  /**
+   * The question a group of radios or checkboxes answers, and its raw text
+   * (for a required mark): the legend, the group's own label, or the text
+   * just before the options (Lever puts it in a div above the list).
+   */
+  function groupLabel(inputs, name) {
+    const raw = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
+    const fs = inputs[0].closest("fieldset");
+    const legend = fs && fs.querySelector("legend");
+    if (text(legend)) return [text(legend), raw(legend)];
+    let box = inputs[0].parentElement;
+    while (box && box !== doc.body && !inputs.every((i) => box.contains(i))) box = box.parentElement;
+    const options = new Set(inputs.map((i) => norm(labelOf(i) || i.value)));
+    const group = inputs[0].closest("[role=radiogroup], [role=group]");
+    if (group && (group.getAttribute("aria-labelledby") || group.getAttribute("aria-label"))) {
+      const t = labelOf(group);
+      if (t && !options.has(norm(t))) return [t, t];
+    }
+    if (box && box !== doc.body) {
+      const c = box.cloneNode(true);
+      c.querySelectorAll("input, label").forEach((n) => n.remove());
+      const own = text(c);
+      if (own && own.length <= 160 && !options.has(norm(own))) return [own, raw(c)];
+      const t = labelOf(box);
+      if (t && !options.has(norm(t))) {
+        let prev = box;
+        let rawText = t;
+        for (let i = 0; i < 4 && prev; i++, prev = prev.parentElement) {
+          const sib = prev.previousElementSibling;
+          if (sib && text(sib) === t) rawText = raw(sib);
+        }
+        return [t, rawText];
+      }
+    }
+    return [clean(name), ""];
+  }
+  const markedRequired = (inputs, rawQuestion) => inputs.some(isRequired) || /[*✱]/.test(rawQuestion);
+
   // radio groups, by name
   const groups = new Map();
   for (const el of controls.filter((c) => c.type === "radio")) {
@@ -303,16 +374,7 @@ export function matrixFill(input) {
   }
   for (const [name, radios] of groups) {
     if (radios.some((r) => r.checked)) continue;
-    const fs = radios[0].closest("fieldset");
-    const container = fs || radios[0].closest("[role='radiogroup']") || radios[0].parentElement?.parentElement;
-    let label = fs ? text(fs.querySelector("legend")) : "";
-    if (!label && container) label = labelOf(container.querySelector("input")) || "";
-    if (!label || label === labelOf(radios[0])) {
-      // the first radio's own label is an option ("Yes"), not the question
-      const c = container?.cloneNode(true);
-      c?.querySelectorAll("input, label").forEach((n) => n.remove());
-      label = text(c) || clean(name);
-    }
+    const [label, rawQ] = groupLabel(radios, name);
     const [key, how] = keyFor(label);
     const value = key && valueFor(key);
     const yn = value && yesNo(value);
@@ -325,11 +387,38 @@ export function matrixFill(input) {
       filled.push({ label, key, how });
     } else {
       if (!key) unmatched.push(label);
-      leave(label, radios.find(isRequired));
+      left.push(label);
+      if (markedRequired(radios, rawQ)) requiredLeft.push(label);
     }
   }
 
-  for (const el of controls.filter((c) => c.type === "checkbox")) {
+  // Checkbox lists ("Which of these tools have you used?"): only the
+  // candidate's own skills are ticked, exactly as written in the profile.
+  const SKILL_Q = /skill|tool|technolog|framework|language|hands on|experience (with|in)|familiar|proficien|which of (the following|these)|stack/;
+  const mySkills = (valueFor("skills") || "").split(",").map(norm).filter(Boolean);
+  const lists = new Map();
+  for (const el of controls.filter((c) => c.type === "checkbox" && c.name)) {
+    const g = lists.get(el.name) || [];
+    g.push(el);
+    lists.set(el.name, g);
+  }
+  const inList = new Set();
+  for (const [name, boxes] of lists) {
+    if (boxes.length < 2) continue;
+    boxes.forEach((b) => inList.add(b));
+    if (boxes.some((b) => b.checked)) continue;
+    const [label, rawQ] = groupLabel(boxes, name);
+    const picks = SKILL_Q.test(norm(label)) ? boxes.filter((b) => mySkills.includes(norm(labelOf(b) || b.value))) : [];
+    if (picks.length) {
+      if (!dry) picks.forEach((b) => b.click());
+      filled.push({ label, key: "skills", how: "rule" });
+      continue;
+    }
+    left.push(label);
+    if (markedRequired(boxes, rawQ)) requiredLeft.push(label);
+  }
+
+  for (const el of controls.filter((c) => c.type === "checkbox" && !inList.has(c))) {
     if (el.checked) continue;
     const label = labelOf(el) || clean(el.value);
     const n = norm(label);
@@ -342,6 +431,29 @@ export function matrixFill(input) {
     }
     leave(label, el); // anything else is the candidate's to tick
   }
+
+  /**
+   * Which work-experience entry a field belongs to (Workday's "My Experience"
+   * and similar wizards): 0 outside one, else the entry's number from a
+   * heading like "Work Experience 2" (1 when unnumbered). Only the first
+   * entry gets the current role and company; others are the candidate's.
+   */
+  function experienceEntry(el) {
+    const EXP = /experience|employment|work ?history/i;
+    let n = el.parentElement;
+    for (let depth = 0; depth < 8 && n && n !== doc.body; depth++, n = n.parentElement) {
+      const by = n.getAttribute("aria-labelledby");
+      const head = n.querySelector(":scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > legend, :scope > [role=heading], :scope > div > h3, :scope > div > h4");
+      const words = [by ? text(doc.getElementById(by)) : "", text(head), n.getAttribute("data-automation-id") || "", n.id || ""].join(" | ");
+      if (EXP.test(words) && !/years? of|total|relevant/i.test(words)) {
+        const m = /(\d+)\s*(\||$)/.exec([by ? text(doc.getElementById(by)) : "", text(head)].join(" | "));
+        return m ? parseInt(m[1], 10) : 1;
+      }
+    }
+    return 0;
+  }
+  // Keka asks experience as years and months: then the years are whole.
+  const monthsField = controls.some((c) => c.type !== "radio" && c.type !== "checkbox" && /\bmonths?\b/.test(norm(labelOf(c))) && /experience/.test(norm(labelOf(c))));
 
   let resumeAttached = false;
   for (const el of controls.filter((c) => c.type !== "radio" && c.type !== "checkbox")) {
@@ -392,6 +504,16 @@ export function matrixFill(input) {
     let [key, how] = keyFor(label);
     // a phone box labelled only by its dial code ("+91"), or typed as tel
     if (!key && (el.type === "tel" || /^\+\d{1,4}$/.test(norm(label))) && valueFor("phone")) [key, how] = ["phone", "rule"];
+    if (key === "experience" && monthsField && valueFor("experience_years") !== undefined) key = "experience_years";
+    // "Job title" and "Company" in a work-experience entry are the candidate's own, not the job applied for
+    if (how !== "ai" && /^(job )?title$|^(position|designation|role)$|^(company|employer|organi[sz]ation)( name)?$/.test(norm(label))) {
+      const entry = experienceEntry(el);
+      if (entry) {
+        key = entry === 1 ? (/^(company|employer|organi)/.test(norm(label)) ? "current_company" : "role_title") : undefined;
+        how = "rule";
+        if (key && valueFor(key) === undefined) key = undefined;
+      }
+    }
     const value = key && valueFor(key);
     if (value && fill(el, value, key)) {
       filled.push({ label: label || key, key: key === "first_name" || key === "last_name" ? "full_name" : key, how });
@@ -405,10 +527,25 @@ export function matrixFill(input) {
       if (label) leave(label, el);
     }
   }
-  // Custom dropdowns (role="combobox" on a div, as React and Angular
-  // libraries draw them): open, pick the matching option, check it took.
+  // Custom dropdowns, as React and Angular libraries and Workday draw them
+  // (a button or div that opens a list): open, wait for the options, pick the
+  // matching one, check it took. A list with no match is closed again.
   const unset = (t) => !t || /^(select|choose|please|-)/i.test(t);
-  for (const box of [...doc.querySelectorAll("[role=combobox]")].filter((el) => !el.matches("input, select, textarea") && visible(el))) {
+  const waitMs = input.dropdownWaitMs ?? 1500;
+  const optionsOf = (box) => {
+    const ids = (box.getAttribute("aria-controls") || box.getAttribute("aria-owns") || "").split(/\s+/).filter(Boolean);
+    let lists = ids.map((id) => doc.getElementById(id)).filter(Boolean);
+    const by = box.getAttribute("aria-labelledby");
+    if (!lists.length) lists = [...doc.querySelectorAll("[role=listbox]")].filter((l) => (by && l.getAttribute("aria-labelledby") === by) || visible(l));
+    return lists
+      .flatMap((l) => [...l.querySelectorAll("[role=option]")])
+      .filter((o) => visible(o))
+      .map((o) => ({ el: o, text: text(o), value: o.getAttribute("data-value") || text(o) }));
+  };
+  const dropdowns = [...new Set(doc.querySelectorAll("[role=combobox], button[aria-haspopup=listbox], [aria-haspopup=listbox]"))].filter(
+    (el) => !el.matches("input, select, textarea") && visible(el),
+  );
+  for (const box of dropdowns) {
     const label = labelOf(box);
     if (!label || !unset(text(box))) continue;
     const [key, how] = keyFor(label);
@@ -420,18 +557,22 @@ export function matrixFill(input) {
     if (value) {
       box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       box.click();
-      const ids = (box.getAttribute("aria-controls") || box.getAttribute("aria-owns") || "").split(/\s+/).filter(Boolean);
-      let lists = ids.map((id) => doc.getElementById(id)).filter(Boolean);
-      const by = box.getAttribute("aria-labelledby");
-      if (!lists.length) lists = [...doc.querySelectorAll("[role=listbox]")].filter((l) => (by && l.getAttribute("aria-labelledby") === by) || visible(l));
-      const options = lists.flatMap((l) => [...l.querySelectorAll("[role=option]")]).map((o) => ({ el: o, text: text(o), value: o.getAttribute("data-value") || text(o) }));
-      const o = pickOption(options, value);
+      let options = optionsOf(box);
+      for (let t = 0; t < waitMs && !options.length; t += 100) {
+        await wait(100);
+        options = optionsOf(box);
+      }
+      const o = pickOption(options, value, key);
       if (o) {
+        o.el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
         o.el.click();
+        for (let t = 0; t < 1000 && unset(text(box)); t += 100) await wait(100);
         if (!unset(text(box))) {
           filled.push({ label, key, how });
           continue;
         }
+      } else if (options.length) {
+        box.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       }
     }
     if (!key && !NEVER.test(norm(label)) && !OWN_CALL.test(norm(label))) unmatched.push(label);

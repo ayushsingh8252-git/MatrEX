@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MATRIX: fill job applications",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fills a company's application form with the answers you approved in MATRIX. You review the page and submit it yourself.",
   "action": {
     "default_popup": "popup.html",
