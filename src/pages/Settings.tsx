@@ -16,6 +16,7 @@ import { TelegramCard } from "@/components/settings/TelegramCard";
 import { ApplicationAnswersCard } from "@/components/settings/ApplicationAnswersCard";
 import { ExtensionCard } from "@/components/settings/ExtensionCard";
 import { AuditCard } from "@/components/settings/AuditCard";
+import { MemoryCard } from "@/components/settings/MemoryCard";
 
 export default function Settings() {
   useDocumentTitle("Settings");
@@ -100,6 +101,8 @@ export default function Settings() {
             </Row>
           </div>
         </Card>
+
+        <MemoryCard />
 
         <AuditCard />
 

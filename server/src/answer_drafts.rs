@@ -65,36 +65,9 @@ pub fn min_chars(label: &str) -> Option<usize> {
 }
 
 /// A draft is used only if it passes every check; otherwise the question is
-/// left for the candidate.
+/// left for the candidate. (Shared with every other AI text: `factcheck`.)
 pub fn acceptable(answer: &str, facts: &str, min: Option<usize>) -> bool {
-    let a = answer.trim();
-    let len = a.chars().count();
-    let lower = a.to_lowercase();
-    let need = min.unwrap_or(80).max(40);
-    if len < need || len > 1500 {
-        return false;
-    }
-    if ["[", "]", "{", "}", "<", ">", "lorem", "as an ai", "xxx", "your name", "company name", "insert"].iter().any(|w| lower.contains(w)) {
-        return false;
-    }
-    if lower.contains("http") || lower.contains("www.") || a.split_whitespace().any(|w| w.contains('@')) {
-        return false;
-    }
-    // every number must be one the facts state (years, a skill like "C++ 17")
-    let facts = facts.to_lowercase();
-    let mut num = String::new();
-    for c in a.chars().chain(std::iter::once(' ')) {
-        if c.is_ascii_digit() || (c == '.' && !num.is_empty()) {
-            num.push(c);
-        } else if !num.is_empty() {
-            let n = num.trim_end_matches('.');
-            if !facts.contains(n) {
-                return false;
-            }
-            num.clear();
-        }
-    }
-    true
+    crate::factcheck::acceptable(answer, facts, min)
 }
 
 /// The drafts the reply holds for questions that were asked.

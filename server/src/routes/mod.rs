@@ -7,6 +7,7 @@ pub(crate) mod applications;
 mod auth;
 mod catalog;
 mod google;
+mod memory;
 mod stats;
 pub(crate) mod extension;
 pub(crate) mod discovery;
@@ -72,6 +73,10 @@ pub fn router(state: AppState) -> Router {
             put(account::hide_job).delete(account::unhide_job),
         )
         .route("/me/activity", get(account::activity))
+        .route("/me/memory", get(memory::list).delete(memory::forget_kind))
+        .route("/me/memory/{id}", delete(memory::forget))
+        .route("/me/features/seen", get(memory::seen))
+        .route("/me/features/seen/{feature}", put(memory::mark_seen))
         .route("/me/assistant", get(assistant::status).post(assistant::chat))
         .route("/me/matches", get(discovery::matches))
         .route("/me/notifications", get(discovery::notifications))

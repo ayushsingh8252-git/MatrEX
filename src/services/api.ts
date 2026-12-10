@@ -44,6 +44,10 @@ export interface Settings {
   minMatchForAlerts: number;
   /** Consent to AI help (profile facts to Groq, form screenshots to Google Gemini). */
   aiDrafts: boolean;
+  /** Consent to learn from saved, hidden and ignored jobs (kept in "What MATRIX remembers"). */
+  learnFromActivity: boolean;
+  /** Consent to keep the resume's text, needed for tailored resumes. */
+  keepResumeText: boolean;
   /** Always true: agents can prepare, only the candidate approves. */
   requireApproval: boolean;
 }
@@ -331,6 +335,13 @@ export const api = {
   getAudit: () => http<AuditEntry[]>("GET", "/me/audit"),
   updateSettings: (s: Settings) => http<Settings>("PUT", "/me/settings", s),
 
+  /* ---- memory and new features ---- */
+  getMemory: () => http<MemoryState>("GET", "/me/memory"),
+  forgetMemory: (id: string) => http<MemoryState>("DELETE", `/me/memory/${id}`),
+  forgetMemoryKind: (kind: MemoryFact["kind"]) => http<MemoryState>("DELETE", `/me/memory?kind=${kind}`),
+  featuresSeen: () => http<string[]>("GET", "/me/features/seen"),
+  markFeatureSeen: (feature: string) => http<string[]>("PUT", `/me/features/seen/${encodeURIComponent(feature)}`),
+
   listActivities: () => http<Activity[]>("GET", "/me/activity"),
   /** Server-side match score for every open job (signed in). */
   getMatches: () => http<Record<string, MatchBreakdown>>("GET", "/me/matches"),
@@ -355,6 +366,22 @@ export const api = {
   assistantStatus: () => http<AssistantStatus>("GET", "/me/assistant"),
   assistantChat,
 };
+
+export interface MemoryFact {
+  id: string;
+  kind: "stated" | "learned" | "goal";
+  key: string;
+  value: unknown;
+  source: string;
+  confidence: number;
+  validFrom: string;
+  validTo: string | null;
+}
+
+export interface MemoryState {
+  learning: boolean;
+  facts: MemoryFact[];
+}
 
 export interface AssistantStatus {
   /** A text AI is configured on the server. */

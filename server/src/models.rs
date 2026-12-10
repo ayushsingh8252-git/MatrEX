@@ -283,6 +283,14 @@ pub struct Settings {
     /// description to Anthropic (Phase H; off until turned on).
     #[serde(default)]
     pub ai_drafts: bool,
+    /// Consent to learn from activity (saved, hidden, ignored jobs) into
+    /// `user_facts`. Off until turned on.
+    #[serde(default)]
+    pub learn_from_activity: bool,
+    /// Consent to keep the resume's text (for tailoring). Off until turned on;
+    /// otherwise only skill names are kept.
+    #[serde(default)]
+    pub keep_resume_text: bool,
     /// Always true — agents can prepare, only the candidate approves.
     #[sqlx(skip)]
     #[serde(default = "always_true")]

@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { useAppState } from "@/store/AppState";
 import { initials } from "./Sidebar";
 import { Eyeball } from "@/components/landing/doodles";
+import { WhatsNew } from "./WhatsNew";
 
 const ICONS: Record<Activity["kind"], typeof Bell> = {
   job_discovered: Briefcase,
@@ -80,6 +81,8 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
             Demo mode
           </span>
         )}
+
+        <WhatsNew />
 
         <div ref={ref} className="relative">
           <button
