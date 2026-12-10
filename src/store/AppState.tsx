@@ -1,6 +1,6 @@
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Application, ApplicationStatus, Candidate } from "@/types";
-import { api, ApiError, setUnauthorizedHandler, type SessionUser, type Settings } from "@/services/api";
+import { api, ApiError, setUnauthorizedHandler, type HideReason, type SessionUser, type Settings } from "@/services/api";
 import { demoCandidate } from "@/data/candidates";
 
 /**
@@ -56,7 +56,7 @@ interface AppState {
   toggleSaved: (jobId: string) => void;
   /** Jobs marked "not interested": hidden from lists, similar roles score lower. */
   hiddenJobIds: string[];
-  toggleHidden: (jobId: string) => void;
+  toggleHidden: (jobId: string, reason?: HideReason) => void;
 
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -326,10 +326,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   );
 
   const toggleHidden = useCallback(
-    (jobId: string) => {
+    (jobId: string, reason?: HideReason) => {
       const wasHidden = hiddenJobIds.includes(jobId);
       setHidden((ids) => (wasHidden ? ids.filter((x) => x !== jobId) : [...ids, jobId]));
-      (wasHidden ? api.unhideJob(jobId) : api.hideJob(jobId)).then(setHidden).catch((e) => {
+      (wasHidden ? api.unhideJob(jobId) : api.hideJob(jobId, reason)).then(setHidden).catch((e) => {
         setHidden((ids) => (wasHidden ? [...ids, jobId] : ids.filter((x) => x !== jobId)));
         fail(wasHidden ? "Could not show the job again" : "Could not hide the job", e);
       });

@@ -18,6 +18,13 @@ export const BADGE_DAYS = 14;
 
 export const RELEASES: Release[] = [
   {
+    id: "smarter-matches",
+    title: "Matches that know your pay and your taste",
+    body: "Scores now weigh pay against your expected salary, and (if you allow it) learn from jobs you hide, with a reason you can see.",
+    to: "/jobs",
+    date: "2026-12-10",
+  },
+  {
     id: "tailor",
     title: "Resumes tailored to each job",
     body: "In an application's package: your own lines, picked and ordered for the job. Nothing invented; you choose whether to send it.",

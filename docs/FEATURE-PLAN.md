@@ -263,7 +263,7 @@ two New badges live at once, so the app never looks covered in badges.
 |---|---|---|
 | 0 | see git log | `user_facts`, two new consents (off by default), memory routes, shared `factcheck`, New badges + What's new, Memory card. Server tests 85/85, API smoke 101/101, feature smoke 14/14. |
 | 1 | see git log | Structured resume (consent, no contact lines), rule-based tailoring + optional AI rephrasing checked line by line, ATS-friendly DOCX, chosen resume used by email send, cloud browser and extension; resume check (rules, nothing stored). Server tests 92/92, feature smoke 34/34, API smoke 101/101. PDF output deferred: DOCX is accepted by every ATS we target. |
-| 2 | | |
+| 2 | see git log | Salary as a multiplier (×0.75 / ×0.55, unknown pay neutral) in server and browser scores; hide reasons; job impressions (learning on only, 90-day retention); nightly + on-action relearning into `user_facts`; learned nudge capped at ±10 with visible reasons. Gold set 70.5% (floor 68%, unchanged; hide + learn 85.5%). Server tests 97/97, feature smoke 45/45, API smoke 101/101. |
 | 3 | | |
 | 4 | | |
 | 5 | | |

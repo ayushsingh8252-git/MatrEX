@@ -7,7 +7,8 @@ import type { Candidate, Job, MatchBreakdown } from "@/types";
  * the two in step.
  *
  * Relevance 65 (skills, weighted, and the kind of role in the title) ·
- * experience 20 · location 15, then ×0.55 for an on-site job in a city the
+ * experience 20 · location 15, then ×0.75 / ×0.55 for pay under 80% / 60% of the
+ * expected salary, ×0.55 for an on-site job in a city the
  * candidate didn't choose, ×0.6 for a title two or more seniority levels
  * away, and ×0.6 for a job outside the candidate's field.
  */
@@ -208,9 +209,20 @@ export function matchJob(candidate: Candidate, job: Job): MatchBreakdown {
   const [locPts, locFactor] = locationFit ? [1, 1] : !prefs.length || unknownPlace ? [0.6, 1] : [0, 0.55];
   const seniorityFactor = Math.abs(gap) >= 2 ? 0.6 : 1;
 
-  const raw = (65 * relevance + 20 * expPts + 15 * locPts) * locFactor * seniorityFactor * fieldFactor;
+  // pay: only when both the job and the candidate state it (as on the server)
+  const expected = candidate.expectedSalaryLpa ?? 0;
+  const max = job.salary?.maxLpa ?? 0;
+  let salaryFit: MatchBreakdown["salaryFit"] = "unknown";
+  let salaryFactor = 1;
+  if (expected > 0 && max > 0) {
+    if (max < 0.6 * expected) [salaryFit, salaryFactor] = ["below", 0.55];
+    else if (max < 0.8 * expected) [salaryFit, salaryFactor] = ["below", 0.75];
+    else salaryFit = "ok";
+  }
+
+  const raw = (65 * relevance + 20 * expPts + 15 * locPts) * locFactor * seniorityFactor * fieldFactor * salaryFactor;
   const score = Math.max(0, Math.min(98, Math.round(raw)));
-  return { score, matchedSkills, missingSkills, locationFit, experienceFit };
+  return { score, matchedSkills, missingSkills, locationFit, experienceFit, salaryFit };
 }
 
 export function matchTone(score: number): "high" | "mid" | "low" {

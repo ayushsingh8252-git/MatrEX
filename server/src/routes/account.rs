@@ -262,6 +262,12 @@ pub async fn put_settings(
     if before.learn_from_activity != s.learn_from_activity {
         let action = if s.learn_from_activity { "learning_consent_given" } else { "learning_consent_withdrawn" };
         crate::audit::record(&state.db, user.id, action, json!({})).await?;
+        if s.learn_from_activity {
+            crate::learn::relearn(&state.db, user.id).await?;
+        } else {
+            // Stop recording what was shown; what was learned stays until deleted.
+            sqlx::query("DELETE FROM job_impressions WHERE user_id = $1").bind(user.id).execute(&state.db).await?;
+        }
     }
     if before.keep_resume_text != s.keep_resume_text {
         let action = if s.keep_resume_text { "resume_text_consent_given" } else { "resume_text_consent_withdrawn" };
@@ -308,6 +314,7 @@ pub async fn save_job(
         .bind(&job_id)
         .execute(&state.db)
         .await?;
+    crate::learn::relearn_soon(state.db.clone(), user.id);
     Ok(Json(saved_ids(&state, user.id).await?))
 }
 
@@ -321,6 +328,7 @@ pub async fn unsave_job(
         .bind(&job_id)
         .execute(&state.db)
         .await?;
+    crate::learn::relearn_soon(state.db.clone(), user.id);
     Ok(Json(saved_ids(&state, user.id).await?))
 }
 
@@ -340,13 +348,27 @@ pub async fn list_hidden(State(state): State<AppState>, user: AuthUser) -> ApiRe
     Ok(Json(hidden_ids(&state, user.id).await?))
 }
 
+#[derive(Deserialize, Default)]
+pub struct HideBody {
+    /// Why (optional): role | location | salary | company | seniority | other.
+    reason: Option<String>,
+}
+
 /// "Not interested": hides the job, and similar kinds of role the candidate
 /// never asked for score lower (see `matching::CandidateFacts::with_history`).
+/// Sending it again with a reason records why.
 pub async fn hide_job(
     State(state): State<AppState>,
     user: AuthUser,
     Path(job_id): Path<String>,
+    body: Option<Json<HideBody>>,
 ) -> ApiResult<Json<Vec<String>>> {
+    let reason = body.and_then(|b| b.0.reason).filter(|r| !r.is_empty());
+    if let Some(r) = &reason {
+        if !["role", "location", "salary", "company", "seniority", "other"].contains(&r.as_str()) {
+            return Err(AppError::BadRequest("Unknown reason.".into()));
+        }
+    }
     let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1)")
         .bind(&job_id)
         .fetch_one(&state.db)
@@ -354,11 +376,16 @@ pub async fn hide_job(
     if !exists {
         return Err(AppError::NotFound("Job not found".into()));
     }
-    sqlx::query("INSERT INTO hidden_jobs (user_id, job_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-        .bind(user.id)
-        .bind(&job_id)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "INSERT INTO hidden_jobs (user_id, job_id, reason) VALUES ($1, $2, $3) \
+         ON CONFLICT (user_id, job_id) DO UPDATE SET reason = COALESCE(EXCLUDED.reason, hidden_jobs.reason)",
+    )
+    .bind(user.id)
+    .bind(&job_id)
+    .bind(&reason)
+    .execute(&state.db)
+    .await?;
+    crate::learn::relearn_soon(state.db.clone(), user.id);
     Ok(Json(hidden_ids(&state, user.id).await?))
 }
 
@@ -372,6 +399,7 @@ pub async fn unhide_job(
         .bind(&job_id)
         .execute(&state.db)
         .await?;
+    crate::learn::relearn_soon(state.db.clone(), user.id);
     Ok(Json(hidden_ids(&state, user.id).await?))
 }
 

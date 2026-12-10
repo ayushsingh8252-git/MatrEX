@@ -15,6 +15,7 @@ const LABELS: Record<string, string> = {
   avoid_role: "Roles you pass on",
   prefer_role: "Roles you go for",
   prefers_mode: "Work mode you prefer",
+  avoid_mode: "Work mode you pass on",
   avoid_company: "Companies you pass on",
   avoid_location: "Places you pass on",
   min_salary_lpa: "Lowest salary you consider (LPA)",
@@ -41,7 +42,10 @@ function label(f: MemoryFact) {
 function show(v: unknown): string {
   if (Array.isArray(v)) return v.map(show).join(", ");
   if (typeof v === "boolean") return v ? "Yes" : "No";
-  if (v && typeof v === "object") return Object.values(v as Record<string, unknown>).map(show).join(", ");
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return typeof o.name === "string" ? o.name : Object.values(o).map(show).join(", ");
+  }
   return String(v ?? "");
 }
 

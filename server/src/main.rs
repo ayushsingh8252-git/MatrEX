@@ -14,6 +14,7 @@ mod crawler;
 mod docx;
 mod error;
 mod factcheck;
+mod learn;
 mod llm;
 mod mailer;
 mod matching;
@@ -148,6 +149,7 @@ async fn main() -> anyhow::Result<()> {
     crawler::spawn_scheduler(state.clone());
     telegram::spawn(state.clone());
     routes::spawn_retention(state.clone());
+    learn::spawn_daily(state.db.clone());
     let app = routes::router(state)
         .layer(cors)
         .layer(TraceLayer::new_for_http());

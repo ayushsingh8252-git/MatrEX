@@ -134,6 +134,8 @@ fn rank<'a>(c: &CandidateFacts, jobs: &'a [GoldJob], skip: &[&str]) -> Vec<(i32,
                     work_mode: &j.work_mode,
                     skills: &j.skills,
                     experience: j.experience,
+                    salary: None,
+                    company_id: &j.company,
                 },
             );
             (m.score, j)

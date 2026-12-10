@@ -296,6 +296,8 @@ async fn snapshot(db: &sqlx::PgPool, user_id: Uuid, question: &str) -> ApiResult
                     work_mode: &j.work_mode,
                     skills: &j.skills,
                     experience: j.experience_stated.then_some((j.experience_min, j.experience_max)),
+                    salary: j.salary_max_lpa.map(|max| (j.salary_min_lpa.unwrap_or(max), max)),
+                    company_id: &j.company_id,
                 },
             );
             (j, m)

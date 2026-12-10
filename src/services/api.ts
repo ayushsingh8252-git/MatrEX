@@ -328,7 +328,11 @@ export const api = {
   unsaveJob: (jobId: string) => http<string[]>("DELETE", `/me/saved/${encodeURIComponent(jobId)}`),
   /** Jobs marked "not interested" (hidden; similar roles score lower). */
   listHidden: () => http<string[]>("GET", "/me/hidden"),
-  hideJob: (jobId: string) => http<string[]>("PUT", `/me/hidden/${encodeURIComponent(jobId)}`),
+  /** `reason` (optional) says why: it teaches MATRIX more than a plain hide. */
+  hideJob: (jobId: string, reason?: HideReason) =>
+    http<string[]>("PUT", `/me/hidden/${encodeURIComponent(jobId)}`, reason ? { reason } : undefined),
+  recordImpressions: (surface: string, shown: string[], opened: string[]) =>
+    http<{ recorded: boolean }>("POST", "/me/impressions", { surface, shown, opened }),
   unhideJob: (jobId: string) => http<string[]>("DELETE", `/me/hidden/${encodeURIComponent(jobId)}`),
 
   getSettings: () => http<Settings>("GET", "/me/settings"),
@@ -376,6 +380,8 @@ export const api = {
   assistantStatus: () => http<AssistantStatus>("GET", "/me/assistant"),
   assistantChat,
 };
+
+export type HideReason = "role" | "location" | "salary" | "company" | "seniority" | "other";
 
 export interface ResumeCheckItem {
   id: string;

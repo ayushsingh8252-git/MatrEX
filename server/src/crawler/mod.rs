@@ -345,6 +345,8 @@ type AlertJobRow = (
     f64,
     bool,
     String,
+    Option<f64>,
+    Option<f64>,
 );
 
 /// In-app alerts for new listings that meet each candidate's threshold.
@@ -355,7 +357,7 @@ pub async fn create_alerts(db: &sqlx::PgPool, job_ids: &[String]) -> anyhow::Res
     }
     let jobs: Vec<AlertJobRow> = sqlx::query_as(
         "SELECT j.id, j.title, j.location, j.work_mode, c.name, j.skills, j.experience_min, j.experience_max, \
-           j.experience_stated, j.company_id FROM jobs j JOIN companies c ON c.id = j.company_id \
+           j.experience_stated, j.company_id, j.salary_min_lpa, j.salary_max_lpa FROM jobs j JOIN companies c ON c.id = j.company_id \
          WHERE j.id = ANY($1) AND j.status = 'open'",
     )
     .bind(job_ids)
@@ -379,9 +381,7 @@ pub async fn create_alerts(db: &sqlx::PgPool, job_ids: &[String]) -> anyhow::Res
     for (profile, min) in &users {
         // Profile, resume skills, and the jobs they saved, applied to or hid.
         let facts = matching::load_facts(db, profile).await?;
-        for (id, title, location, work_mode, company, skills, emin, emax, stated, _company_id) in
-            &jobs
-        {
+        for (id, title, location, work_mode, company, skills, emin, emax, stated, company_id, smin, smax) in &jobs {
             let m = matching::score(
                 &facts,
                 &JobFacts {
@@ -390,6 +390,8 @@ pub async fn create_alerts(db: &sqlx::PgPool, job_ids: &[String]) -> anyhow::Res
                     work_mode,
                     skills,
                     experience: stated.then_some((*emin, *emax)),
+                    salary: smax.map(|max| (smin.unwrap_or(max), max)),
+                    company_id,
                 },
             );
             if m.score < *min {

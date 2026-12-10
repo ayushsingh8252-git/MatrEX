@@ -66,3 +66,46 @@ pub async fn mark_seen(State(state): State<AppState>, user: AuthUser, Path(featu
         .await?;
     seen(State(state), user).await
 }
+
+#[derive(Deserialize)]
+pub struct ImpressionsBody {
+    #[serde(default)]
+    surface: String,
+    /// Jobs shown in a list.
+    #[serde(default)]
+    shown: Vec<String>,
+    /// Jobs whose page was opened.
+    #[serde(default)]
+    opened: Vec<String>,
+}
+
+/// Which jobs the candidate saw and opened, for learning which ones they
+/// keep skipping. Recorded only while learning is on; one row per job per day.
+pub async fn impressions(State(state): State<AppState>, user: AuthUser, Json(b): Json<ImpressionsBody>) -> ApiResult<Json<Value>> {
+    if !memory::learning_on(&state.db, user.id).await? {
+        return Ok(Json(json!({ "recorded": false })));
+    }
+    let surface: String = b.surface.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(20).collect();
+    let surface = if surface.is_empty() { "list".to_string() } else { surface };
+    let shown: Vec<String> = b.shown.into_iter().filter(|j| j.len() <= 120).take(100).collect();
+    let opened: Vec<String> = b.opened.into_iter().filter(|j| j.len() <= 120).take(20).collect();
+    // Unknown job ids are skipped by the join.
+    sqlx::query(
+        "INSERT INTO job_impressions (user_id, job_id, surface) SELECT $1, j.id, $3 FROM jobs j WHERE j.id = ANY($2) \
+         ON CONFLICT (user_id, job_id, day) DO UPDATE SET shown = job_impressions.shown + 1",
+    )
+    .bind(user.id)
+    .bind(&shown)
+    .bind(&surface)
+    .execute(&state.db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO job_impressions (user_id, job_id, surface, shown, opened) SELECT $1, j.id, 'detail', 0, true FROM jobs j WHERE j.id = ANY($2) \
+         ON CONFLICT (user_id, job_id, day) DO UPDATE SET opened = true",
+    )
+    .bind(user.id)
+    .bind(&opened)
+    .execute(&state.db)
+    .await?;
+    Ok(Json(json!({ "recorded": true })))
+}

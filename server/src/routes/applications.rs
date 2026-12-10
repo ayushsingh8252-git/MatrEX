@@ -108,6 +108,9 @@ pub async fn create(
     Json(body): Json<CreateBody>,
 ) -> ApiResult<(StatusCode, Json<Application>)> {
     let (id, created) = prepare(&state.db, user.id, &body.job_id).await?;
+    if created {
+        crate::learn::relearn_soon(state.db.clone(), user.id);
+    }
     let status = if created {
         StatusCode::CREATED
     } else {

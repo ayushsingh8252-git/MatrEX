@@ -173,7 +173,58 @@ async function phase1() {
   globalThis.EXPORT_KEYS = [...(globalThis.EXPORT_KEYS ?? []), "resume"];
 }
 
-const PHASES = { 0: phase0, 1: phase1 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function phase2() {
+  // Salary: a high expectation marks well-paid-less jobs "below".
+  const prof = (await call("GET", "/me/profile")).data;
+  await call("PUT", "/me/profile", { ...prof, expectedSalaryLpa: 60 });
+  const m1 = (await call("GET", "/me/matches")).data;
+  const withPay = Object.values(m1).filter((m) => m.salaryFit !== "unknown");
+  check("salary: jobs with pay are judged", withPay.length > 0 && withPay.every((m) => m.salaryFit === "below"), withPay.length);
+  await call("PUT", "/me/profile", { ...prof, expectedSalaryLpa: null });
+  const m0 = (await call("GET", "/me/matches")).data;
+  check("salary: no expectation, no judgement", Object.values(m0).every((m) => m.salaryFit === "unknown"));
+
+  // Learning: hiding with a reason teaches; the nudge is at most 10 points.
+  const s = (await call("GET", "/me/settings")).data;
+  await call("PUT", "/me/settings", { ...s, learnFromActivity: true });
+  const jobs = (await call("GET", "/jobs")).data;
+  const byCompany = {};
+  for (const j of jobs) (byCompany[j.companyId] ??= []).push(j);
+  const pair = Object.values(byCompany).find((js) => js.length >= 2 && !js.some((j) => j.id === ctx.job?.id));
+  const [hideMe, other] = pair;
+  const before = m0[other.id].score;
+  const bad = await call("PUT", `/me/hidden/${hideMe.id}`, { reason: "because" });
+  check("hide: unknown reason refused", bad.status === 400, bad.status);
+  const h = await call("PUT", `/me/hidden/${hideMe.id}`, { reason: "company" });
+  check("hide with reason", h.status === 200 && h.data.includes(hideMe.id), h.data);
+  await sleep(1500);
+  const mem = (await call("GET", "/me/memory")).data;
+  const fact = mem.facts.find((f) => f.key === "avoid_company");
+  check("learned: company to avoid", fact && fact.kind === "learned" && fact.source === "hide_reason" && fact.value.some((c) => c.id === hideMe.companyId), mem.facts);
+  const m2 = (await call("GET", "/me/matches")).data;
+  const after = m2[other.id];
+  check("learned: reason shown on the score", (after.learned ?? []).some((r) => r.includes("company")), after);
+  check("learned: at most 10 points", before - after.score <= 10 && after.score <= before, { before, after: after.score });
+
+  // Impressions: recorded only with learning on.
+  const imp = await call("POST", "/me/impressions", { surface: "jobs", shown: jobs.slice(0, 5).map((j) => j.id), opened: [jobs[0].id] });
+  check("impressions recorded", imp.data.recorded === true, imp.data);
+
+  // Forgetting the fact removes its effect.
+  const f = await call("DELETE", `/me/memory/${fact.id}`);
+  check("forget fact", f.status === 200 && !f.data.facts.some((x) => x.key === "avoid_company"), f.data);
+  const m3 = (await call("GET", "/me/matches")).data;
+  check("forgotten: no longer moves the score", !(m3[other.id].learned ?? []).length, m3[other.id]);
+
+  await call("PUT", "/me/settings", { ...s, learnFromActivity: false });
+  const imp2 = await call("POST", "/me/impressions", { surface: "jobs", shown: [jobs[0].id] });
+  check("impressions ignored with learning off", imp2.data.recorded === false, imp2.data);
+  await call("DELETE", `/me/hidden/${hideMe.id}`);
+}
+
+const PHASES = { 0: phase0, 1: phase1, 2: phase2 };
 
 (async () => {
   const up = await call("POST", "/auth/signup", { fullName: "Feature Smoke", email, password });

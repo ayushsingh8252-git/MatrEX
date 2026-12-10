@@ -79,7 +79,7 @@ pub async fn run_crawl(
 
 /* --------------------------------------------------------------- matches */
 
-type MatchJobRow = (String, String, String, String, Vec<String>, f64, f64, bool);
+type MatchJobRow = (String, String, String, String, Vec<String>, f64, f64, bool, Option<f64>, Option<f64>, String);
 
 /// Match score for every open job, for the signed-in candidate.
 pub async fn matches(
@@ -103,14 +103,14 @@ pub async fn score_open_jobs(
     let facts = matching::load_facts(db, &profile).await?;
     let hidden = matching::hidden_ids(db, user_id).await?;
     let jobs: Vec<MatchJobRow> = sqlx::query_as(
-        "SELECT id, title, location, work_mode, skills, experience_min, experience_max, experience_stated          FROM jobs WHERE status = 'open'",
+        "SELECT id, title, location, work_mode, skills, experience_min, experience_max, experience_stated, salary_min_lpa, salary_max_lpa, company_id FROM jobs WHERE status = 'open'",
     )
     .fetch_all(db)
     .await?;
     Ok(jobs
         .into_iter()
         .map(
-            |(id, title, location, work_mode, skills, emin, emax, stated)| {
+            |(id, title, location, work_mode, skills, emin, emax, stated, smin, smax, company_id)| {
                 let mut m = matching::score(
                     &facts,
                     &JobFacts {
@@ -119,6 +119,8 @@ pub async fn score_open_jobs(
                         work_mode: &work_mode,
                         skills: &skills,
                         experience: stated.then_some((emin, emax)),
+                        salary: smax.map(|max| (smin.unwrap_or(max), max)),
+                        company_id: &company_id,
                     },
                 );
                 m.hidden = hidden.contains(&id);

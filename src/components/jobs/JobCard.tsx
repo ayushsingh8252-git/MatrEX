@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Bookmark, BookmarkCheck, Bot, Briefcase, Clock, Eye, EyeOff, ExternalLink, IndianRupee, MapPin } from "lucide-react";
 import type { Company, Job, MatchBreakdown } from "@/types";
@@ -10,6 +11,15 @@ import { Badge, SourceBadge } from "@/components/ui/Badge";
 import { MatchRing } from "@/components/ui/MatchRing";
 import { Button } from "@/components/ui/Button";
 import { useStartAgent } from "./useStartAgent";
+import type { HideReason } from "@/services/api";
+
+const REASONS: { id: HideReason; label: string }[] = [
+  { id: "role", label: "Not my role" },
+  { id: "location", label: "Location" },
+  { id: "salary", label: "Salary" },
+  { id: "company", label: "Company" },
+  { id: "seniority", label: "Too senior / junior" },
+];
 
 interface Props {
   job: Job;
@@ -111,16 +121,7 @@ export function JobCard({ job, company, match, variant = "full", className }: Pr
           </Button>
         ) : (
         <div className="flex items-center gap-1.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={hidden ? "Show this job again" : "Not interested"}
-            title={hidden ? "Show this job again" : "Not interested: hide it and rank similar roles lower"}
-            onClick={() => toggleHidden(job.id)}
-            className={cn("px-2", hidden && "text-ink-900")}
-          >
-            {hidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-          </Button>
+          <HideButton hidden={hidden} onHide={(reason) => toggleHidden(job.id, reason)} onShow={() => toggleHidden(job.id)} />
           <Button
             variant="ghost"
             size="sm"
@@ -182,6 +183,64 @@ export function JobCardSkeleton() {
         <div className="skeleton h-5 w-16 rounded" />
         <div className="skeleton h-5 w-12 rounded" />
       </div>
+    </div>
+  );
+}
+
+/**
+ * "Not interested": asks why (optional, one tap), because a reason teaches
+ * MATRIX far more than a plain hide. Showing a hidden job again is one tap.
+ */
+function HideButton({ hidden, onHide, onShow }: { hidden: boolean; onHide: (r?: HideReason) => void; onShow: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const pick = (r?: HideReason) => {
+    setOpen(false);
+    onHide(r);
+  };
+  return (
+    <div ref={ref} className="relative">
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={hidden ? "Show this job again" : "Not interested"}
+        aria-expanded={hidden ? undefined : open}
+        title={hidden ? "Show this job again" : "Not interested: hide it and rank similar roles lower"}
+        onClick={() => (hidden ? onShow() : setOpen((o) => !o))}
+        className={cn("px-2", hidden && "text-ink-900")}
+      >
+        {hidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+      </Button>
+      {open && (
+        <div className="absolute right-0 bottom-full z-20 mb-2 w-56 rounded-xl border border-ink-200 bg-white p-2 shadow-float animate-fade-up">
+          <p className="px-1.5 pb-1.5 text-[11.5px] font-medium text-ink-500">Why? (optional)</p>
+          <div className="flex flex-wrap gap-1.5 px-1">
+            {REASONS.map((r) => (
+              <button
+                key={r.id}
+                onClick={() => pick(r.id)}
+                className="rounded-full border border-ink-200 px-2.5 py-1 text-[12px] text-ink-700 transition hover:border-ink-400 hover:bg-ink-50"
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+          <button onClick={() => pick()} className="mt-2 w-full rounded-lg px-2 py-1.5 text-left text-[12px] font-medium text-ink-600 hover:bg-ink-50">
+            Just hide it
+          </button>
+        </div>
+      )}
     </div>
   );
 }

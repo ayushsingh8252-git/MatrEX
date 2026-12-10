@@ -205,6 +205,10 @@ export interface MatchBreakdown {
   experienceFit: "under" | "within" | "over" | "unknown";
   /** The candidate marked this job "not interested". */
   hidden?: boolean;
+  /** Pay against the expected salary; `unknown` when either isn't stated. */
+  salaryFit?: "below" | "ok" | "unknown";
+  /** Why learned preferences moved the score (only with learning on). */
+  learned?: string[];
 }
 
 /* ------------------------------- Discovery ---------------------------------- */

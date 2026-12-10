@@ -76,6 +76,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me/activity", get(account::activity))
         .route("/me/memory", get(memory::list).delete(memory::forget_kind))
         .route("/me/memory/{id}", delete(memory::forget))
+        .route("/me/impressions", post(memory::impressions))
         .route("/me/features/seen", get(memory::seen))
         .route("/me/features/seen/{feature}", put(memory::mark_seen))
         .route("/me/assistant", get(assistant::status).post(assistant::chat))

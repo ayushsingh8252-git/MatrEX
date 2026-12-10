@@ -24,6 +24,7 @@ import {
 } from "@/lib/jobFilters";
 import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { useImpressions } from "@/hooks/useImpressions";
 
 export default function Jobs() {
   useDocumentTitle("Discover jobs");
@@ -72,6 +73,7 @@ export default function Jobs() {
     return { results, skills: topSkills(pool, 30), locations, hiddenCount };
   }, [catalog, filters, sort, includeDemo, hiddenJobIds, showHidden]);
   const demoCount = catalog ? catalog.allOpenJobs.length - catalog.jobs.length : 0;
+  useImpressions((derived?.results ?? []).slice(0, 20).map((j) => j.id), "jobs");
 
   const active = countActive(filters);
   const activeChips = useMemo(() => chipsFor(filters, catalog?.companyMap), [filters, catalog]);

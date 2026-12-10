@@ -10,9 +10,15 @@
 //! - **Experience, 20.** The years the listing asks for.
 //! - **Location, 15.** A preferred or current city, or a remote job.
 //!
-//! Two checks then scale the total down: an on-site job in a city the
-//! candidate didn't choose (×0.55), and a title two or more seniority levels
-//! away from the candidate's years (×0.6), such as "Team Lead" for 1 year.
+//! Checks then scale the total down: an on-site job in a city the
+//! candidate didn't choose (×0.55), a title two or more seniority levels
+//! away from the candidate's years (×0.6), such as "Team Lead" for 1 year,
+//! and pay well under the candidate's expected salary (×0.75 below 80% of
+//! it, ×0.55 below 60%; unknown pay changes nothing).
+//!
+//! What MATRIX learned from the candidate's activity (only with their
+//! consent, see `memory`) moves the result by at most ±10 points, always
+//! with a reason they can see and delete.
 //!
 //! Skills are compared through the shared skill dictionary, so "ReactJS" on a
 //! resume matches "React" on a job. Quality is checked against a hand-tagged
@@ -37,6 +43,11 @@ pub struct MatchBreakdown {
     /// The candidate marked this job "not interested".
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// below | ok | unknown (no stated pay, or no expected salary)
+    pub salary_fit: &'static str,
+    /// Why learned preferences moved the score ("You've passed on this company").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub learned: Vec<String>,
 }
 
 /// The parts of a job the score looks at.
@@ -46,7 +57,24 @@ pub struct JobFacts<'a> {
     pub work_mode: &'a str,
     pub skills: &'a [String],
     pub experience: Option<(f64, f64)>,
+    /// Stated pay, lakhs per annum (min, max).
+    pub salary: Option<(f64, f64)>,
+    pub company_id: &'a str,
 }
+
+/// Preferences learned from activity (`user_facts`, kind "learned").
+#[derive(Default, Clone, Debug)]
+pub struct Learned {
+    pub avoid_companies: HashSet<String>,
+    pub avoid_modes: HashSet<String>,
+    pub prefer_mode: Option<String>,
+    pub min_salary: Option<f64>,
+    /// Kinds of role the candidate keeps hiding or skipping.
+    pub avoid_roles: HashSet<String>,
+}
+
+/// Most a learned preference moves a score, either way.
+pub const LEARNED_CAP: f64 = 10.0;
 
 pub struct CandidateFacts {
     skills: HashSet<String>,
@@ -63,6 +91,9 @@ pub struct CandidateFacts {
     /// Kinds of role the candidate marked "not interested" (and never
     /// stated, saved or applied to).
     disliked: HashSet<String>,
+    /// Expected salary, lakhs per annum.
+    expected_salary: Option<f64>,
+    learned: Learned,
 }
 
 impl CandidateFacts {
@@ -86,7 +117,23 @@ impl CandidateFacts {
             role_phrases,
             liked: HashSet::new(),
             disliked: HashSet::new(),
+            expected_salary: None,
+            learned: Learned::default(),
         }
+    }
+
+    pub fn with_salary(mut self, expected_lpa: Option<f64>) -> Self {
+        self.expected_salary = expected_lpa.filter(|s| *s > 0.0);
+        self
+    }
+
+    /// Learned preferences; learned role kinds to avoid join the disliked
+    /// ones (still never a kind the candidate stated, saved or applied to).
+    pub fn with_learned(mut self, mut learned: Learned, avoid_roles: &[String]) -> Self {
+        learned.avoid_roles =
+            avoid_roles.iter().map(|r| r.to_lowercase()).filter(|k| !self.roles.contains(k) && !self.liked.contains(k)).collect();
+        self.learned = learned;
+        self
     }
 
     pub fn from_profile(p: &ProfileRow) -> Self {
@@ -94,7 +141,7 @@ impl CandidateFacts {
         locations.push(p.current_location.clone());
         let mut roles = p.preferred_roles.clone();
         roles.push(p.role_title.clone());
-        Self::new(&p.skills, p.total_experience_years, &locations, &roles)
+        Self::new(&p.skills, p.total_experience_years, &locations, &roles).with_salary(p.expected_salary_lpa)
     }
 
     /// Adds skills found on the resume. The agent's drafts may name any skill
@@ -136,7 +183,42 @@ pub async fn load_facts(db: &sqlx::PgPool, p: &ProfileRow) -> sqlx::Result<Candi
             .bind(p.user_id)
             .fetch_all(db)
             .await?;
-    Ok(CandidateFacts::from_profile(p).with_resume_skills(&resume).with_history(&liked, &hidden))
+    let facts = CandidateFacts::from_profile(p).with_resume_skills(&resume).with_history(&liked, &hidden);
+    // Learned preferences count only while the candidate lets MATRIX learn.
+    let learning: bool = sqlx::query_scalar("SELECT learn_from_activity FROM user_settings WHERE user_id = $1")
+        .bind(p.user_id)
+        .fetch_optional(db)
+        .await?
+        .unwrap_or(false);
+    if !learning {
+        return Ok(facts);
+    }
+    let rows: Vec<(String, serde_json::Value)> =
+        sqlx::query_as("SELECT key, value FROM user_facts WHERE user_id = $1 AND kind = 'learned' AND valid_to IS NULL")
+            .bind(p.user_id)
+            .fetch_all(db)
+            .await?;
+    let list = |v: &serde_json::Value| -> Vec<String> {
+        v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    };
+    let mut learned = Learned::default();
+    let mut avoid_roles = Vec::new();
+    for (key, value) in &rows {
+        match key.as_str() {
+            "avoid_company" => {
+                learned.avoid_companies = value
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|x| x["id"].as_str().or(x.as_str()).map(str::to_string)).collect())
+                    .unwrap_or_default()
+            }
+            "avoid_mode" => learned.avoid_modes = list(value).into_iter().collect(),
+            "prefers_mode" => learned.prefer_mode = value.as_str().map(str::to_string),
+            "min_salary_lpa" => learned.min_salary = value.as_f64(),
+            "avoid_role" => avoid_roles = list(value),
+            _ => {}
+        }
+    }
+    Ok(facts.with_learned(learned, &avoid_roles))
 }
 
 /// Jobs the candidate marked "not interested".
@@ -237,7 +319,7 @@ const RELATED_ROLES: &[(&str, &str)] = &[
 
 /// The known kinds of role a title names (concepts from `ROLE_CONCEPTS`
 /// only, not leftover words), for learning from what the candidate does.
-fn role_kinds(text: &str) -> HashSet<String> {
+pub(crate) fn role_kinds(text: &str) -> HashSet<String> {
     concepts(text).into_iter().filter(|c| ROLE_CONCEPTS.iter().any(|(k, _)| k == c)).collect()
 }
 
@@ -401,15 +483,64 @@ pub fn score(c: &CandidateFacts, job: &JobFacts) -> MatchBreakdown {
     };
 
     let seniority_factor = if level_gap.abs() >= 2 { 0.6 } else { 1.0 };
-    let raw = (65.0 * relevance + 20.0 * exp_pts + 15.0 * loc_pts) * loc_factor * seniority_factor * field_factor * dislike_factor;
+
+    // Pay: only when both the job and the candidate state it.
+    let (salary_fit, salary_factor) = match (job.salary, c.expected_salary) {
+        (Some((_, max)), Some(exp)) if max > 0.0 && max < 0.6 * exp => ("below", 0.55),
+        (Some((_, max)), Some(exp)) if max > 0.0 && max < 0.8 * exp => ("below", 0.75),
+        (Some((_, max)), Some(_)) if max > 0.0 => ("ok", 1.0),
+        _ => ("unknown", 1.0),
+    };
+    let raw = (65.0 * relevance + 20.0 * exp_pts + 15.0 * loc_pts)
+        * loc_factor
+        * seniority_factor
+        * field_factor
+        * dislike_factor
+        * salary_factor;
+
+    // Learned preferences: a bounded nudge, each with a reason.
+    let avoided_role = c.learned.avoid_roles.iter().find(|k| job_roles.contains(*k)).cloned();
+    let (adjust, learned) = learned_adjustment(&c.learned, job, location_fit && !remote, avoided_role.as_deref());
     MatchBreakdown {
-        score: raw.round().clamp(0.0, 98.0) as i32,
+        score: (raw + adjust).round().clamp(0.0, 98.0) as i32,
         matched_skills: matched,
         missing_skills: missing,
         location_fit,
         experience_fit,
         hidden: false,
+        salary_fit,
+        learned,
     }
+}
+
+/// Points (at most ±LEARNED_CAP) and reasons from learned preferences.
+/// `stated_place`: the job is in a city the candidate chose, which beats
+/// any learned dislike of on-site work.
+fn learned_adjustment(l: &Learned, job: &JobFacts, stated_place: bool, avoided_role: Option<&str>) -> (f64, Vec<String>) {
+    let mut pts: f64 = 0.0;
+    let mut why = Vec::new();
+    if let Some(kind) = avoided_role {
+        pts -= 8.0;
+        why.push(format!("You often pass on {kind} roles"));
+    }
+    if !job.company_id.is_empty() && l.avoid_companies.contains(job.company_id) {
+        pts -= 10.0;
+        why.push("You've passed on this company before".to_string());
+    }
+    if l.prefer_mode.as_deref() == Some(job.work_mode) {
+        pts += 4.0;
+        why.push(format!("You tend to go for {} jobs", job.work_mode.to_lowercase()));
+    } else if l.avoid_modes.contains(job.work_mode) && !stated_place {
+        pts -= 6.0;
+        why.push(format!("You often pass on {} jobs", job.work_mode.to_lowercase()));
+    }
+    if let (Some(min), Some((_, max))) = (l.min_salary, job.salary) {
+        if max > 0.0 && max < min {
+            pts -= 6.0;
+            why.push(format!("Pays up to {max:.0} LPA; you've passed on jobs paying under {min:.0}"));
+        }
+    }
+    (pts.clamp(-LEARNED_CAP, LEARNED_CAP), why)
 }
 
 #[cfg(test)]
@@ -425,7 +556,44 @@ mod tests {
     }
 
     fn job<'a>(title: &'a str, location: &'a str, skills: &'a [String], experience: Option<(f64, f64)>) -> JobFacts<'a> {
-        JobFacts { title, location, work_mode: "On-site", skills, experience }
+        JobFacts { title, location, work_mode: "On-site", skills, experience, salary: None, company_id: "acme" }
+    }
+
+    #[test]
+    fn salary_well_under_expectation_scores_lower() {
+        let skills = vec!["React".to_string(), "TypeScript".to_string()];
+        let c = cand().with_salary(Some(10.0));
+        let base = score(&c, &job("Frontend Engineer", "Vadodara", &skills, Some((2.0, 5.0))));
+        assert_eq!(base.salary_fit, "unknown");
+        let ok = score(&c, &JobFacts { salary: Some((8.0, 12.0)), ..job("Frontend Engineer", "Vadodara", &skills, Some((2.0, 5.0))) });
+        let low = score(&c, &JobFacts { salary: Some((5.0, 7.0)), ..job("Frontend Engineer", "Vadodara", &skills, Some((2.0, 5.0))) });
+        let very_low = score(&c, &JobFacts { salary: Some((3.0, 5.0)), ..job("Frontend Engineer", "Vadodara", &skills, Some((2.0, 5.0))) });
+        assert_eq!((ok.score, ok.salary_fit), (base.score, "ok"));
+        assert!(low.score < ok.score && very_low.score < low.score, "{} {} {}", ok.score, low.score, very_low.score);
+        // no expected salary: pay changes nothing
+        assert_eq!(score(&cand(), &JobFacts { salary: Some((3.0, 5.0)), ..job("Frontend Engineer", "Vadodara", &skills, Some((2.0, 5.0))) }).score, base.score);
+    }
+
+    #[test]
+    fn learned_preferences_move_scores_at_most_ten_points() {
+        let skills = vec!["React".to_string(), "TypeScript".to_string()];
+        let mk = || JobFacts { salary: Some((3.0, 4.0)), company_id: "acme", work_mode: "On-site", ..job("Sales Frontend Engineer", "Pune", &skills, Some((2.0, 5.0))) };
+        let plain = score(&cand(), &mk());
+        let l = Learned {
+            avoid_companies: ["acme".to_string()].into(),
+            avoid_modes: ["On-site".to_string()].into(),
+            prefer_mode: None,
+            min_salary: Some(9.0),
+            avoid_roles: HashSet::new(),
+        };
+        let hit = score(&cand().with_learned(l, &["sales".to_string()]), &mk());
+        assert!(hit.learned.len() >= 3, "{:?}", hit.learned);
+        assert!(plain.score - hit.score <= LEARNED_CAP as i32, "{} vs {}", plain.score, hit.score);
+        assert!(hit.score < plain.score);
+        let boost = Learned { prefer_mode: Some("Remote".into()), ..Learned::default() };
+        let r = score(&cand().with_learned(boost, &[]), &JobFacts { work_mode: "Remote", ..mk() });
+        let r0 = score(&cand(), &JobFacts { work_mode: "Remote", ..mk() });
+        assert!(r.score > r0.score && r.score - r0.score <= LEARNED_CAP as i32);
     }
 
     #[test]

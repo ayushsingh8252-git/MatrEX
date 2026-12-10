@@ -32,6 +32,8 @@ import { StatusBadge } from "@/components/applications/StatusBadge";
 import { formatExperience, formatSalary, hostname } from "@/lib/format";
 import { formatDateTime, formatRelative } from "@/lib/date";
 import { cn } from "@/lib/cn";
+import { useImpressions } from "@/hooks/useImpressions";
+import { NewBadge } from "@/components/ui/NewBadge";
 
 export default function JobDetail() {
   const { id = "" } = useParams();
@@ -43,6 +45,7 @@ export default function JobDetail() {
 
   const job = catalog?.jobMap.get(id);
   useDocumentTitle(job?.title ?? "Job");
+  useImpressions(job ? [job.id] : [], "detail", "opened");
 
   if (error) return <ErrorState error={error} onRetry={reload} />;
   if (loading || !catalog) return <DetailSkeleton />;
@@ -188,7 +191,9 @@ export default function JobDetail() {
             <div className="flex items-center gap-4">
               <MatchRing score={match.score} size={64} />
               <div>
-                <p className="text-[15px] font-semibold text-ink-950">Profile match</p>
+                <p className="flex items-center gap-2 text-[15px] font-semibold text-ink-950">
+                  Profile match <NewBadge feature="smarter-matches" />
+                </p>
                 <p className="text-[12.5px] text-ink-500">Based on your skills, experience and preferences</p>
               </div>
             </div>
@@ -206,7 +211,18 @@ export default function JobDetail() {
                 ok={match.experienceFit === "within"}
               />
               <Row label="Location" value={match.locationFit ? "Matches preferences" : "Outside preferences"} ok={match.locationFit} />
+              {match.salaryFit && match.salaryFit !== "unknown" && (
+                <Row label="Pay" value={match.salaryFit === "ok" ? "Meets your expectation" : "Below your expectation"} ok={match.salaryFit === "ok"} />
+              )}
             </dl>
+            {match.learned && match.learned.length > 0 && (
+              <p className="mt-3 text-[12px] text-ink-500">
+                Learned from your activity: {match.learned.join("; ")}.{" "}
+                <Link to="/settings#memory" className="underline hover:text-ink-900">
+                  Change
+                </Link>
+              </p>
+            )}
             {match.missingSkills.length > 0 && (
               <p className="mt-3 text-[12.5px] text-ink-500">
                 Gaps: <span className="text-ink-700">{match.missingSkills.join(", ")}</span>
