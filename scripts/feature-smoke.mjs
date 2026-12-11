@@ -342,7 +342,29 @@ async function phase5() {
   globalThis.EXPORT_KEYS = [...(globalThis.EXPORT_KEYS ?? []), "profileHistory"];
 }
 
-const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4, 5: phase5 };
+async function phase6() {
+  const r = await call("GET", "/me/insights");
+  check("insights: loads", r.status === 200 && Array.isArray(r.data.skillGap) && Array.isArray(r.data.trends) && r.data.minSample === 5, r.data);
+  const ok = (s) => !s?.salary || (s.salary.listings >= 5 && s.salary.p25 <= s.salary.median && s.salary.median <= s.salary.p75);
+  check("insights: pay only with 5+ listings, ordered", ok(r.data.salary) && r.data.trends.every(ok), r.data);
+  check("insights: demand only with 5+ listings", r.data.trends.every((t) => t.jobs >= 5), r.data.trends);
+  check("insights: skill gap names unlocked jobs", r.data.skillGap.every((g) => g.unlocks >= 1 && g.jobIds.length >= 1 && g.jobIds.length <= 5), r.data.skillGap);
+  check("insights: learn links are official https", r.data.skillGap.every((g) => !g.learn || g.learn.url.startsWith("https://")), r.data.skillGap);
+  const jobs = (await call("GET", "/jobs")).data;
+  let shown = 0;
+  for (const j of jobs.slice(0, 15)) {
+    const s = (await call("GET", `/jobs/${j.id}/salary-insight`)).data;
+    if (s) {
+      shown++;
+      check(`salary line: ${j.title} has 5+ listings`, ok(s) && s.salary, s);
+    }
+  }
+  console.log(`  (salary line shown on ${shown} of ${Math.min(15, jobs.length)} jobs)`);
+  const none = await call("GET", "/jobs/no-such-job/salary-insight");
+  check("salary line: unknown job 404", none.status === 404, none.status);
+}
+
+const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4, 5: phase5, 6: phase6 };
 
 (async () => {
   const up = await call("POST", "/auth/signup", { fullName: "Feature Smoke", email, password });

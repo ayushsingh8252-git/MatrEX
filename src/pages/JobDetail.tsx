@@ -34,6 +34,7 @@ import { formatDateTime, formatRelative } from "@/lib/date";
 import { cn } from "@/lib/cn";
 import { useImpressions } from "@/hooks/useImpressions";
 import { NewBadge } from "@/components/ui/NewBadge";
+import { SalaryInsightLine } from "@/components/insights/SalaryInsightLine";
 
 export default function JobDetail() {
   const { id = "" } = useParams();
@@ -215,6 +216,7 @@ export default function JobDetail() {
                 <Row label="Pay" value={match.salaryFit === "ok" ? "Meets your expectation" : "Below your expectation"} ok={match.salaryFit === "ok"} />
               )}
             </dl>
+            <SalaryInsightLine jobId={job.id} />
             {match.learned && match.learned.length > 0 && (
               <p className="mt-3 text-[12px] text-ink-500">
                 Learned from your activity: {match.learned.join("; ")}.{" "}

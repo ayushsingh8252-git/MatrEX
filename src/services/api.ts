@@ -364,6 +364,10 @@ export const api = {
     http<{ interviewAt: string | null; interviewNote: string | null }>("PUT", `/me/applications/${applicationId}/interview`, { at, note }),
   nextStep: () => http<NextStep | null>("GET", "/me/next-step"),
 
+  /* ---- insights ---- */
+  insights: () => http<Insights>("GET", "/me/insights"),
+  jobSalaryInsight: (jobId: string) => http<MarketStat | null>("GET", `/jobs/${jobId}/salary-insight`),
+
   /* ---- memory and new features ---- */
   getMemory: () => http<MemoryState>("GET", "/me/memory"),
   forgetMemory: (id: string) => http<MemoryState>("DELETE", `/me/memory/${id}`),
@@ -497,6 +501,26 @@ export interface MemoryFact {
   confidence: number;
   validFrom: string;
   validTo: string | null;
+}
+
+export interface MarketStat {
+  roleKind: string;
+  /** "" = all cities */
+  city: string;
+  jobs: number;
+  new30d: number;
+  salary: { listings: number; p25: number; median: number; p75: number } | null;
+  topSkills: { skill: string; listings: number }[];
+}
+
+export interface Insights {
+  strongMatches: number;
+  skillGap: { skill: string; unlocks: number; jobIds: string[]; learn: { title: string; url: string } | null }[];
+  salary: MarketStat | null;
+  trends: MarketStat[];
+  minSample: number;
+  /** Computed from sample listings, not real vacancies. */
+  sample: boolean;
 }
 
 export type GoalTimeline = "now" | "3_months" | "6_months" | "exploring";

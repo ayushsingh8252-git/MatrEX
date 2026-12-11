@@ -16,6 +16,7 @@ import { ResumeUpload } from "@/components/profile/ResumeUpload";
 import { ResumeCheckCard } from "@/components/profile/ResumeCheckCard";
 import { ResumeTextCard } from "@/components/profile/ResumeTextCard";
 import { GoalsCard } from "@/components/profile/GoalsCard";
+import { SkillGapCard } from "@/components/insights/SkillGapCard";
 import { initials } from "@/components/layout/Sidebar";
 import { cn } from "@/lib/cn";
 
@@ -326,6 +327,7 @@ export default function Profile() {
           </Card>
 
           <GoalsCard />
+          <SkillGapCard />
 
           {candidate.resume && (
             <>

@@ -19,6 +19,7 @@ pub(crate) mod canary;
 pub(crate) mod cover_letter;
 mod followups;
 pub(crate) mod history;
+mod insights;
 
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -52,6 +53,7 @@ pub fn router(state: AppState) -> Router {
         .route("/companies/{id}", get(catalog::get_company))
         .route("/jobs", get(catalog::list_jobs))
         .route("/jobs/{id}", get(catalog::get_job))
+        .route("/jobs/{id}/salary-insight", get(insights::job_salary))
         .route("/sources", get(discovery::sources))
         .route("/admin/crawl", post(discovery::run_crawl))
         .route("/admin/metrics", get(admin::metrics))
@@ -80,6 +82,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me/memory", get(memory::list).delete(memory::forget_kind))
         .route("/me/memory/{id}", delete(memory::forget))
         .route("/me/goals", get(history::get_goals).put(history::put_goals))
+        .route("/me/insights", get(insights::mine))
         .route("/me/profile-history", get(history::history).delete(history::clear_history))
         .route("/me/impressions", post(memory::impressions))
         .route("/me/features/seen", get(memory::seen))

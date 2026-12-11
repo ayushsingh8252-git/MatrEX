@@ -18,6 +18,13 @@ export const BADGE_DAYS = 14;
 
 export const RELEASES: Release[] = [
   {
+    id: "insights",
+    title: "Insights from real listings",
+    body: "Which skills would unlock more strong matches, typical pay for your kind of role, and where demand is. Every figure says how many listings it comes from.",
+    to: "/dashboard",
+    date: "2026-12-11",
+  },
+  {
     id: "goals",
     title: "Career goals and a memory you control",
     body: "Set a target role, salary and timeline on your Resume page; matches and the assistant use them. The assistant can now tell you what was sent for each application.",

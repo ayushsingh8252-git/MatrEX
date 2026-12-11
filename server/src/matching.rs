@@ -76,6 +76,7 @@ pub struct Learned {
 /// Most a learned preference moves a score, either way.
 pub const LEARNED_CAP: f64 = 10.0;
 
+#[derive(Clone)]
 pub struct CandidateFacts {
     skills: HashSet<String>,
     /// `skills` plus what they imply (MySQL → SQL).

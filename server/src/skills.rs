@@ -524,3 +524,51 @@ mod tests {
         assert_eq!(l, vec!["React", "PostgreSQL", "Some Niche Tool"]);
     }
 }
+
+/// One free, official place to learn each skill (hand-picked; no AI lists).
+/// (skill, title, url); looked up by canonical key.
+const LEARN: &[(&str, &str, &str)] = &[
+    ("Java", "Learn Java (dev.java)", "https://dev.java/learn/"),
+    ("Spring Boot", "Spring guides", "https://spring.io/guides"),
+    ("Python", "The Python tutorial", "https://docs.python.org/3/tutorial/"),
+    ("Django", "Django tutorial", "https://docs.djangoproject.com/en/stable/intro/tutorial01/"),
+    ("JavaScript", "MDN JavaScript guide", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"),
+    ("TypeScript", "TypeScript handbook", "https://www.typescriptlang.org/docs/handbook/intro.html"),
+    ("React", "Learn React (react.dev)", "https://react.dev/learn"),
+    ("Angular", "Angular tutorials", "https://angular.dev/tutorials"),
+    ("Vue.js", "Vue guide", "https://vuejs.org/guide/introduction.html"),
+    ("Node.js", "Learn Node.js", "https://nodejs.org/en/learn"),
+    ("HTML", "MDN: learn web development", "https://developer.mozilla.org/en-US/docs/Learn"),
+    ("CSS", "MDN: learn web development", "https://developer.mozilla.org/en-US/docs/Learn"),
+    ("SQL", "PostgreSQL tutorial", "https://www.postgresql.org/docs/current/tutorial.html"),
+    ("MySQL", "MySQL tutorial", "https://dev.mysql.com/doc/refman/8.0/en/tutorial.html"),
+    ("PostgreSQL", "PostgreSQL tutorial", "https://www.postgresql.org/docs/current/tutorial.html"),
+    ("MongoDB", "MongoDB University", "https://learn.mongodb.com/"),
+    ("Redis", "Redis learn", "https://redis.io/learn"),
+    ("Docker", "Docker: get started", "https://docs.docker.com/get-started/"),
+    ("Kubernetes", "Kubernetes tutorials", "https://kubernetes.io/docs/tutorials/"),
+    ("AWS", "AWS Skill Builder (free courses)", "https://skillbuilder.aws/"),
+    ("Azure", "Microsoft Learn: Azure", "https://learn.microsoft.com/en-us/training/azure/"),
+    ("Git", "Pro Git book", "https://git-scm.com/book/en/v2"),
+    ("Go", "A Tour of Go", "https://go.dev/tour/"),
+    ("Kotlin", "Kotlin: get started", "https://kotlinlang.org/docs/getting-started.html"),
+    ("Android", "Android courses", "https://developer.android.com/courses"),
+    ("Flutter", "Flutter: get started", "https://docs.flutter.dev/get-started"),
+    ("C#", "Microsoft Learn: C#", "https://learn.microsoft.com/en-us/dotnet/csharp/"),
+    (".NET", "Microsoft Learn: .NET", "https://learn.microsoft.com/en-us/dotnet/"),
+    ("PHP", "PHP manual tutorial", "https://www.php.net/manual/en/tutorial.php"),
+    ("Laravel", "Laravel docs", "https://laravel.com/docs"),
+    ("GraphQL", "Learn GraphQL", "https://graphql.org/learn/"),
+    ("Kafka", "Apache Kafka quickstart", "https://kafka.apache.org/quickstart"),
+    ("Terraform", "Terraform tutorials", "https://developer.hashicorp.com/terraform/tutorials"),
+    ("Selenium", "Selenium documentation", "https://www.selenium.dev/documentation/"),
+    ("Power BI", "Microsoft Learn: Power BI", "https://learn.microsoft.com/en-us/training/powerplatform/power-bi"),
+    ("Tailwind CSS", "Tailwind CSS docs", "https://tailwindcss.com/docs"),
+    ("Linux", "Linux Foundation free courses", "https://training.linuxfoundation.org/resources/?_sft_content_type=free-course"),
+];
+
+/// The free official resource for a skill, if one is listed: (title, url).
+pub fn learn_link(skill: &str) -> Option<(&'static str, &'static str)> {
+    let k = key(skill);
+    LEARN.iter().find(|(s, _, _)| key(s) == k).map(|(_, t, u)| (*t, *u))
+}
