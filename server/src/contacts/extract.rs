@@ -73,7 +73,7 @@ const SKIP_LOCAL: &[&str] = &[
     "sales", "billing", "accounts", "account", "marketing", "press", "media", "security", "dpo", "grievance", "compliance", "help",
     "feedback", "complaint", "complaints", "invoice", "finance", "purchase", "procurement", "vendor", "partners", "partner", "investor",
     "investors", "ir", "newsletter", "unsubscribe", "bounce", "mailer-daemon", "test", "example", "user", "name", "email", "your",
-    "yourname", "someone",
+    "yourname", "someone", "alert", "alerts", "fraud", "scam", "warning", "caution", "beware", "report",
 ];
 const FREE_MAIL: &[&str] = &["gmail.com", "yahoo.com", "yahoo.co.in", "outlook.com", "hotmail.com", "rediffmail.com", "live.com", "icloud.com", "zoho.com", "proton.me"];
 /// Never emails: file names that look like addresses (logo@2x.png).
@@ -236,6 +236,9 @@ const NOT_NAME_WORDS: &[&str] = &[
     "engineering", "business", "development", "technical", "officer", "member", "board", "team", "our", "the", "meet", "about", "contact",
     "linkedin", "email", "mail", "phone", "read", "more", "know", "view", "profile", "india", "gujarat", "ahmedabad", "surat", "vadodara",
     "rajkot", "gandhinagar", "co", "is", "and", "of", "at", "a", "an", "mr", "ms", "mrs", "dr",
+    "please", "note", "help", "accommodation", "accommodations", "request", "requests", "apply", "send", "write", "call", "us", "for",
+    "to", "your", "resume", "cv", "career", "careers", "jobs", "job", "openings", "join", "hiring", "now", "today", "click", "here",
+    "important", "notice", "disclaimer", "beware", "fraud", "alert", "candidates", "applicants", "inquiries", "enquiries", "questions",
 ];
 
 /// A person's name from a team card: the first run of 2–3 capitalised
@@ -586,5 +589,14 @@ mod tests {
         let html = r#"<a href="/contact-us">Contact</a><a href="https://acme.in/careers#open">Careers</a>
             <a href="https://other.com/contact">x</a><a href="/blog/post">Blog</a><a href="/brochure.pdf">About (PDF)</a>"#;
         assert_eq!(contact_links("https://acme.in/", html, "acme.in", 8), vec!["https://acme.in/contact-us", "https://acme.in/careers"]);
+    }
+
+    #[test]
+    fn notices_are_not_names_or_hr() {
+        let html = r#"<html><body><p>Please Note: we never ask for money. Report fraud to <a href="mailto:alert@acme.com">alert@acme.com</a></p>
+            <p>Help Accommodation requests: <a href="mailto:applicant.acc@acme.com">applicant.acc@acme.com</a> for candidates</p></body></html>"#;
+        let found = extract(&Page { url: "https://acme.com/careers", html, site: "acme.com" });
+        assert!(found.iter().all(|c| c.value != "alert@acme.com"), "{found:?}");
+        assert!(found.iter().all(|c| c.person_name.is_none()), "{found:?}");
     }
 }
