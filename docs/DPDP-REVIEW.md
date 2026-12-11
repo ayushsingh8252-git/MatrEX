@@ -51,6 +51,11 @@ with counsel. Everything below is planned as if it applies now.
 | Cloud browser screenshots and page text sent for reading (the filled form shows the candidate's answers and contact details) | Finding the form, checking it before approval, reading the result | Google (Gemini API), **only with opt-in** | Not stored by MATRIX beyond the screenshot itself; see Google's Gemini API terms (paid tier: not used for training) |
 | Telegram chat id and username; phone if shared at Telegram sign-up | Alerts and the apply loop | Telegram | Until disconnected or deleted |
 | Extension connection code (SHA-256 only) | Signing in the extension | No one | Until replaced or disconnected |
+| What MATRIX remembers (`user_facts`): goals the candidate set, answers they gave the agent, and preferences learned from activity (learned ones only with "Learn from what I do" on) | Better matches; the assistant and agent know the same facts | No one; Groq as part of an assistant message, **only with opt-in** | Until the candidate deletes the item or the account; replaced values kept with their dates, visible and deletable |
+| Profile history (`profile_history`): the profile as it was before each change | Showing what changed when | No one | **Two years** (daily job), or until cleared in Settings or the account is deleted |
+| Job impressions (`job_impressions`): which listings were shown or opened, per day | Learning from skipped jobs (only with learning on) | No one | **90 days** (daily job) |
+| Tailored resumes, resume text (only with "Keep my resume text" on), cover letters | Applications | The employer, per approved application | Until removed or the account is deleted |
+| Follow-ups (`followups`) and interview dates | Reminders; follow-up emails the candidate approves | The employer, only a follow-up the candidate sends | Until the application or account is deleted |
 | Audit log | Record of what was sent where; limits | No one | Kept. On deletion the user id and details are removed, leaving "what happened when" |
 
 ## Consent and notice (sections 5 and 6)
@@ -89,7 +94,7 @@ Open:
 
 | Right | Status |
 |---|---|
-| Access: a summary of the data and processing | ✅ Data download (Settings) includes the profile, answers, applications, agent runs, Telegram and extension status, and the full audit log. The "What MATRIX did for you" card shows the recent log. |
+| Access: a summary of the data and processing | ✅ Data download (Settings) includes the profile, answers, applications, agent runs, memory (goals, stated and learned facts), profile history, resume text, tailored resumes, cover letters, follow-ups, Telegram and extension status, and the full audit log. The "What MATRIX did for you" card shows the recent log. |
 | Correction and completion | ✅ Profile, answers and resume are editable |
 | Erasure | ✅ Deleting the account removes the profile, resume file, screenshots, runs and links, and anonymises audit rows (web and Telegram `/delete`) |
 | Withdraw consent | ✅ AI writing help switch; disconnect Telegram or the extension; stop a run at any point before Submit |

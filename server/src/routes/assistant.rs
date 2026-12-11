@@ -44,8 +44,10 @@ const SYSTEM: &str = "You are the MATRIX assistant, inside MATRIX, a job-search 
 MATRIX finds openings on companies' own career pages, scores them against the candidate's profile, and has an \
 application agent that fills application forms and waits for the candidate's approval before sending anything.\n\n\
 Rules:\n\
-- Answer from the facts in <candidate>, <applications>, <jobs> and <stats>. Never invent jobs, companies, salaries, \
-application statuses or facts about the candidate. If the data doesn't answer the question, say so plainly and say \
+- Answer from the facts in <candidate>, <memory>, <applications>, <jobs> and <stats>. Never invent jobs, companies, salaries, \
+application statuses or facts about the candidate. For \"what did I send\" or \"what happened with\" questions, use \
+the \"sent:\" and \"history:\" lines under each application, quoting them; if an application has no such line, \
+say MATRIX has no record of what was sent. If the data doesn't answer the question, say so plainly and say \
 where in MATRIX to look.\n\
 - To recommend or mention a job from <jobs>, put its tag on a line of its own, exactly as given, for example \
 [[job:abc-123]]. The app shows each tag as a card with the title, company, location, match score and an Auto apply \
@@ -142,7 +144,7 @@ pub async fn chat(
         &state.db,
         user.id,
         "ai_assistant",
-        json!({ "sent": ["your message", "your profile facts (no contact details)", "your applications", "open jobs"], "to": llm.vendor() }),
+        json!({ "sent": ["your message", "your profile facts (no contact details)", "your goals and what MATRIX remembers", "your applications and what was sent", "open jobs"], "to": llm.vendor() }),
     )
     .await?;
 
@@ -262,14 +264,49 @@ async fn snapshot(db: &sqlx::PgPool, user_id: Uuid, question: &str) -> ApiResult
         .bind(user_id)
         .fetch_all(db)
         .await?;
-    let applications: Vec<(String, DateTime<Utc>, String, String)> = sqlx::query_as(
-        "SELECT a.status, a.updated_at, j.title, c.name FROM applications a \
-         JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id \
-         WHERE a.user_id = $1 ORDER BY a.updated_at DESC LIMIT 20",
+    // The 20 most recent applications, plus older ones the question names
+    // (a company or a role).
+    let words: Vec<String> = terms(question).into_iter().filter(|t| t.chars().count() >= 3).map(|t| format!("%{t}%")).collect();
+    let applications: Vec<AppHistoryRow> = sqlx::query_as(
+        "WITH recent AS (SELECT id FROM applications WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 20) \
+         SELECT a.id, a.status, a.updated_at, a.applied_at, a.interview_at, j.title, c.name, \
+                (a.id NOT IN (SELECT id FROM recent)) AS older, \
+                (lower(j.title || ' ' || c.name) LIKE ANY($2)) AS named \
+         FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id \
+         WHERE a.user_id = $1 AND (a.id IN (SELECT id FROM recent) OR lower(j.title || ' ' || c.name) LIKE ANY($2)) \
+         ORDER BY a.updated_at DESC LIMIT 30",
     )
     .bind(user_id)
+    .bind(&words)
     .fetch_all(db)
     .await?;
+    // Details (timeline and what was sent) for the ones the question names,
+    // or the five most recent if it names none.
+    let any_named = applications.iter().any(|a| a.named);
+    let detailed: Vec<Uuid> =
+        applications.iter().filter(|a| if any_named { a.named } else { !a.older }).take(5).map(|a| a.id).collect();
+    let events: Vec<(Uuid, String, Option<String>, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT application_id, status, note, at FROM application_events WHERE application_id = ANY($1) ORDER BY at, id",
+    )
+    .bind(&detailed)
+    .fetch_all(db)
+    .await?;
+    let sent: Vec<(Uuid, String, serde_json::Value, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT DISTINCT ON (application_id) application_id, channel, draft, updated_at FROM agent_runs \
+         WHERE application_id = ANY($1) AND status = 'done' AND draft IS NOT NULL ORDER BY application_id, updated_at DESC",
+    )
+    .bind(&detailed)
+    .fetch_all(db)
+    .await?;
+    let tailored: HashSet<Uuid> = sqlx::query_scalar("SELECT application_id FROM tailored_resumes WHERE application_id = ANY($1) AND chosen")
+        .bind(&detailed)
+        .fetch_all(db)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    let memory = crate::memory::facts(db, user_id).await?;
+    let learning = crate::memory::learning_on(db, user_id).await?;
     let jobs: Vec<JobRow> = sqlx::query_as(
         "SELECT j.id, j.title, c.name AS company, j.company_id, j.location, j.work_mode, j.category, j.skills, \
            j.experience_min, j.experience_max, j.experience_stated, j.salary_min_lpa, j.salary_max_lpa, j.summary, \
@@ -351,12 +388,45 @@ async fn snapshot(db: &sqlx::PgPool, user_id: Uuid, question: &str) -> ApiResult
     data.push_str(&format!("Saved answers for application forms: {}\n", list_or_none(&topics)));
     data.push_str(&format!("Profile gaps: {}\n</candidate>\n\n", if gaps.is_empty() { "none".into() } else { gaps.join("; ") }));
 
+    data.push_str("<memory>\n");
+    let lines = memory_lines(&memory, learning);
+    data.push_str(if lines.is_empty() { "Nothing remembered.\n" } else { "" });
+    for l in lines {
+        data.push_str(&format!("- {l}\n"));
+    }
+    data.push_str("</memory>\n\n");
+
     data.push_str("<applications>\n");
     if applications.is_empty() {
         data.push_str("None yet.\n");
     }
-    for (status, at, title, company) in &applications {
-        data.push_str(&format!("- {} at {}: {} (updated {})\n", clean(title, 80), clean(company, 60), status, at.format("%-d %b")));
+    for a in &applications {
+        let mut line = format!("- {} at {}: {} (updated {}", clean(&a.title, 80), clean(&a.company, 60), a.status, a.updated_at.format("%-d %b %Y"));
+        if let Some(at) = a.applied_at {
+            line.push_str(&format!("; applied {}", at.format("%-d %b %Y")));
+        }
+        if let Some(at) = a.interview_at {
+            line.push_str(&format!("; interview {}", crate::followups::ist(at)));
+        }
+        data.push_str(&line);
+        data.push_str(")\n");
+        if !detailed.contains(&a.id) {
+            continue;
+        }
+        let hist: Vec<String> = events
+            .iter()
+            .filter(|e| e.0 == a.id)
+            .map(|(_, s, n, at)| match n.as_deref().filter(|n| !n.trim().is_empty()) {
+                Some(n) => format!("{} {}: {}", at.format("%-d %b"), s, clean(n, 120)),
+                None => format!("{} {}", at.format("%-d %b"), s),
+            })
+            .collect();
+        if !hist.is_empty() {
+            data.push_str(&format!("  history: {}\n", hist.join(" → ")));
+        }
+        if let Some((_, channel, draft, at)) = sent.iter().find(|s| s.0 == a.id) {
+            data.push_str(&format!("  sent: {}\n", sent_line(channel, draft, *at, tailored.contains(&a.id))));
+        }
     }
     data.push_str("</applications>\n\n<jobs>\n");
     if picked.is_empty() {
@@ -414,6 +484,85 @@ async fn snapshot(db: &sqlx::PgPool, user_id: Uuid, question: &str) -> ApiResult
         })
         .collect();
     Ok((data, cards))
+}
+
+#[derive(sqlx::FromRow)]
+struct AppHistoryRow {
+    id: Uuid,
+    status: String,
+    updated_at: DateTime<Utc>,
+    applied_at: Option<DateTime<Utc>>,
+    interview_at: Option<DateTime<Utc>>,
+    title: String,
+    #[sqlx(rename = "name")]
+    company: String,
+    older: bool,
+    named: bool,
+}
+
+/// What MATRIX sent for an application, from the approved draft. Contact
+/// details are left out.
+fn sent_line(channel: &str, draft: &serde_json::Value, at: DateTime<Utc>, tailored: bool) -> String {
+    let resume = if tailored { "tailored resume" } else { "your resume" };
+    if channel == "email" {
+        let body: String = draft["body"].as_str().unwrap_or("").lines().filter(|l| !crate::resume_doc::is_contact(l)).collect::<Vec<_>>().join(" ");
+        format!(
+            "email on {} to {}, subject \"{}\", with {resume}; it began: \"{}\"",
+            at.format("%-d %b %Y"),
+            clean(draft["to"].as_str().unwrap_or("the company"), 80),
+            clean(draft["subject"].as_str().unwrap_or(""), 120),
+            clean(&body, 300)
+        )
+    } else {
+        let fields: Vec<String> = draft["fields"]
+            .as_array()
+            .map(|f| {
+                f.iter()
+                    .filter_map(|x| Some((x["label"].as_str()?, x["value"].as_str()?)))
+                    .filter(|(l, v)| !crate::resume_doc::is_contact(v) && !l.to_lowercase().contains("phone") && !l.to_lowercase().contains("mail"))
+                    .take(10)
+                    .map(|(l, v)| format!("{}: {}", clean(l, 40), clean(v, 60)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        format!(
+            "form on the company's site on {}, with {resume}; answers: {}",
+            at.format("%-d %b %Y"),
+            if fields.is_empty() { "none recorded".into() } else { fields.join("; ") }
+        )
+    }
+}
+
+/// Goals, what the candidate told the agent, and (with learning on) what
+/// MATRIX learned, one line each.
+fn memory_lines(facts: &[crate::memory::Fact], learning: bool) -> Vec<String> {
+    let show = |v: &serde_json::Value| -> String {
+        match v {
+            serde_json::Value::String(s) => s.clone(),
+            serde_json::Value::Bool(b) => if *b { "yes".into() } else { "no".into() },
+            serde_json::Value::Array(a) => a.iter().map(|x| x["name"].as_str().or(x.as_str()).map(str::to_string).unwrap_or_else(|| x.to_string())).collect::<Vec<_>>().join(", "),
+            other => other.to_string(),
+        }
+    };
+    let mut out = Vec::new();
+    for f in facts {
+        let line = match (f.kind.as_str(), f.key.as_str()) {
+            ("goal", "target_role") => format!("Goal: target role {}", clean(&show(&f.value), 80)),
+            ("goal", "target_salary_lpa") => format!("Goal: target salary {} LPA", show(&f.value)),
+            ("goal", "timeline") => format!("Goal: wants to move {}", show(&f.value).replace('_', " ")),
+            ("goal", "open_to_relocate") => format!("Goal: open to relocating: {}", show(&f.value)),
+            ("stated", _) if f.source == "agent" => format!(
+                "Told the application agent on {}: {} {}",
+                f.valid_from.format("%-d %b %Y"),
+                clean(f.value["question"].as_str().unwrap_or(&f.key), 80),
+                clean(f.value["answer"].as_str().unwrap_or(""), 80)
+            ),
+            ("learned", key) if learning => format!("Learned from activity: {} = {}", key.replace('_', " "), clean(&show(&f.value), 120)),
+            _ => continue,
+        };
+        out.push(line);
+    }
+    out
 }
 
 /// Up to 20 jobs for the question: ones naming its words first, then the
@@ -532,6 +681,37 @@ mod tests {
 
     fn turn(role: &str, content: &str) -> Turn {
         Turn { role: role.into(), content: content.into() }
+    }
+
+    #[test]
+    fn sent_lines_say_what_went_without_contacts() {
+        let at = Utc::now();
+        let email = json!({ "to": "jobs@acme.in", "subject": "Application: Java Developer", "body": "Dear Hiring Team,\nI'd like to apply.\n+91 98765 43210\nme@x.com" });
+        let l = sent_line("email", &email, at, true);
+        assert!(l.contains("jobs@acme.in") && l.contains("Application: Java Developer") && l.contains("tailored resume"), "{l}");
+        assert!(!l.contains("98765") && !l.contains("me@x.com"), "{l}");
+        let page = json!({ "applyUrl": "https://acme.in/apply", "fields": [
+            { "label": "Notice period", "value": "30 days" }, { "label": "Phone", "value": "9876543210" }, { "label": "Email", "value": "me@x.com" } ] });
+        let l = sent_line("page", &page, at, false);
+        assert!(l.contains("Notice period: 30 days") && l.contains("your resume"), "{l}");
+        assert!(!l.contains("9876543210") && !l.contains("me@x.com"), "{l}");
+    }
+
+    #[test]
+    fn memory_lines_hide_learned_when_off() {
+        let fact = |kind: &str, key: &str, value: serde_json::Value, source: &str| crate::memory::Fact {
+            id: Uuid::new_v4(), kind: kind.into(), key: key.into(), value, source: source.into(), confidence: 1.0, valid_from: Utc::now(), valid_to: None,
+        };
+        let facts = vec![
+            fact("goal", "target_role", json!("Backend Engineer"), "profile"),
+            fact("stated", "notice_period", json!({ "question": "Notice period", "answer": "30 days" }), "agent"),
+            fact("learned", "avoid_mode", json!(["onsite"]), "hide_reason"),
+        ];
+        let on = memory_lines(&facts, true);
+        assert_eq!(on.len(), 3, "{on:?}");
+        assert!(on[1].contains("Told the application agent") && on[1].contains("30 days"), "{on:?}");
+        let off = memory_lines(&facts, false);
+        assert_eq!(off.len(), 2, "{off:?}");
     }
 
     #[test]

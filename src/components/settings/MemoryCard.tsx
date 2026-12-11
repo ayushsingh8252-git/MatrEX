@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Notice, Skeleton } from "@/components/ui/Feedback";
 import { NewBadge } from "@/components/ui/NewBadge";
 import { markFeatureSeen } from "@/hooks/useFeatureSeen";
-import { api, ApiError, type MemoryFact, type MemoryState } from "@/services/api";
+import { api, ApiError, type MemoryFact, type MemoryState, type ProfileChange } from "@/services/api";
 import { useAppState } from "@/store/AppState";
 import { formatDate } from "@/lib/date";
 
@@ -35,8 +35,19 @@ const SOURCES: Record<string, string> = {
   agent: "from the application agent",
 };
 
+const TIMELINE: Record<string, string> = { now: "Now", "3_months": "Within 3 months", "6_months": "Within 6 months", exploring: "Just exploring" };
+
 function label(f: MemoryFact) {
+  const q = (f.value as { question?: unknown } | null)?.question;
+  if (typeof q === "string") return q;
   return LABELS[f.key] ?? f.key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+function showFact(f: MemoryFact): string {
+  const v = f.value as { answer?: unknown } | null;
+  if (v && typeof v === "object" && "answer" in v) return show(v.answer);
+  if (f.key === "timeline" && typeof f.value === "string") return TIMELINE[f.value] ?? f.value;
+  return show(f.value);
 }
 
 function show(v: unknown): string {
@@ -54,6 +65,60 @@ const GROUPS: { kind: MemoryFact["kind"]; title: string }[] = [
   { kind: "stated", title: "You told MATRIX" },
   { kind: "learned", title: "Learned from your activity" },
 ];
+
+/** Profile changes (kept two years), collapsed; clearable. */
+function ProfileHistory() {
+  const { notify } = useAppState();
+  const [items, setItems] = useState<ProfileChange[]>();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    api
+      .profileHistory()
+      .then(setItems)
+      .catch(() => setItems([]));
+  }, []);
+  if (!items || items.length === 0) return null;
+  const clear = async () => {
+    await api.clearProfileHistory();
+    setItems([]);
+    notify({ tone: "success", title: "Profile history cleared" });
+  };
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <p className="font-mono text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">Profile changes</p>
+        <button onClick={() => setOpen((o) => !o)} className="text-[12px] font-medium text-ink-500 underline hover:text-ink-900">
+          {open ? "Hide" : `Show ${items.length}`}
+        </button>
+      </div>
+      {open && (
+        <>
+          <ul className="mt-1 divide-y divide-ink-100 text-[12.5px]">
+            {items.map((h) => (
+              <li key={h.at} className="py-2">
+                <span className="text-[11.5px] text-ink-400">{formatDate(h.at)}</span>
+                {h.changes.map((c) => (
+                  <p key={c.field} className="text-ink-700">
+                    <span className="text-ink-900">{c.field}:</span>{" "}
+                    {c.added || c.removed
+                      ? [c.added?.length ? `added ${c.added.join(", ")}` : "", c.removed?.length ? `removed ${c.removed.join(", ")}` : ""].filter(Boolean).join("; ")
+                      : `${c.before} → ${c.after}`}
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11.5px] text-ink-400">
+            Kept for two years.{" "}
+            <button onClick={clear} className="font-medium underline hover:text-red-600">
+              Clear history
+            </button>
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Everything MATRIX keeps about the candidate, each item deletable. */
 export function MemoryCard() {
@@ -136,7 +201,7 @@ export function MemoryCard() {
                 {items.map((f) => (
                   <li key={f.id} className="flex items-start justify-between gap-4 py-2">
                     <span className="min-w-0">
-                      <span className="text-ink-900">{label(f)}:</span> <span className="text-ink-700">{show(f.value)}</span>
+                      <span className="text-ink-900">{label(f)}:</span> <span className="text-ink-700">{showFact(f)}</span>
                       <span className="block text-[11.5px] text-ink-400">
                         {SOURCES[f.source] ?? f.source} · since {formatDate(f.validFrom)}
                       </span>
@@ -155,6 +220,8 @@ export function MemoryCard() {
             </div>
           );
         })}
+
+        <ProfileHistory />
 
         {learned > 0 && (
           <Button

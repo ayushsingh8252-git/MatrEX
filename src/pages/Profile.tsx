@@ -15,6 +15,7 @@ import { TagInput } from "@/components/profile/TagInput";
 import { ResumeUpload } from "@/components/profile/ResumeUpload";
 import { ResumeCheckCard } from "@/components/profile/ResumeCheckCard";
 import { ResumeTextCard } from "@/components/profile/ResumeTextCard";
+import { GoalsCard } from "@/components/profile/GoalsCard";
 import { initials } from "@/components/layout/Sidebar";
 import { cn } from "@/lib/cn";
 
@@ -323,6 +324,8 @@ export default function Profile() {
               />
             </div>
           </Card>
+
+          <GoalsCard />
 
           {candidate.resume && (
             <>

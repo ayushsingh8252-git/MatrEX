@@ -1664,6 +1664,8 @@ async fn save_answer(state: &AppState, user_id: Uuid, key: &str, value: &str) ->
     let value = value.as_str();
     if let Some(s) = super::answers::standard(key) {
         super::answers::upsert(state, user_id, key, s.question, value).await?;
+        // Shared memory: the assistant and Telegram know what the agent was told.
+        crate::memory::remember(&state.db, user_id, "stated", key, json!({ "question": s.question, "answer": value }), "agent", 1.0).await?;
         return Ok(s.question.to_string());
     }
     let (column, label) = match key {

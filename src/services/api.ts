@@ -368,6 +368,10 @@ export const api = {
   getMemory: () => http<MemoryState>("GET", "/me/memory"),
   forgetMemory: (id: string) => http<MemoryState>("DELETE", `/me/memory/${id}`),
   forgetMemoryKind: (kind: MemoryFact["kind"]) => http<MemoryState>("DELETE", `/me/memory?kind=${kind}`),
+  getGoals: () => http<Goals>("GET", "/me/goals"),
+  saveGoals: (g: Goals) => http<Goals>("PUT", "/me/goals", g),
+  profileHistory: () => http<ProfileChange[]>("GET", "/me/profile-history"),
+  clearProfileHistory: () => http<{ cleared: number }>("DELETE", "/me/profile-history"),
   featuresSeen: () => http<string[]>("GET", "/me/features/seen"),
   markFeatureSeen: (feature: string) => http<string[]>("PUT", `/me/features/seen/${encodeURIComponent(feature)}`),
 
@@ -493,6 +497,20 @@ export interface MemoryFact {
   confidence: number;
   validFrom: string;
   validTo: string | null;
+}
+
+export type GoalTimeline = "now" | "3_months" | "6_months" | "exploring";
+
+export interface Goals {
+  targetRole: string | null;
+  targetSalaryLpa: number | null;
+  timeline: GoalTimeline | null;
+  openToRelocate: boolean | null;
+}
+
+export interface ProfileChange {
+  at: string;
+  changes: { field: string; before?: string; after?: string; added?: string[]; removed?: string[] }[];
 }
 
 export interface MemoryState {

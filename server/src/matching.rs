@@ -137,10 +137,20 @@ impl CandidateFacts {
     }
 
     pub fn from_profile(p: &ProfileRow) -> Self {
+        Self::from_profile_with_roles(p, &[])
+    }
+
+    /// The profile plus a career goal's target role.
+    pub fn from_profile_with_target(p: &ProfileRow, target_role: &str) -> Self {
+        Self::from_profile_with_roles(p, &[target_role.to_string()])
+    }
+
+    fn from_profile_with_roles(p: &ProfileRow, extra: &[String]) -> Self {
         let mut locations = p.preferred_locations.clone();
         locations.push(p.current_location.clone());
         let mut roles = p.preferred_roles.clone();
         roles.push(p.role_title.clone());
+        roles.extend(extra.iter().cloned());
         Self::new(&p.skills, p.total_experience_years, &locations, &roles).with_salary(p.expected_salary_lpa)
     }
 
@@ -183,7 +193,19 @@ pub async fn load_facts(db: &sqlx::PgPool, p: &ProfileRow) -> sqlx::Result<Candi
             .bind(p.user_id)
             .fetch_all(db)
             .await?;
-    let facts = CandidateFacts::from_profile(p).with_resume_skills(&resume).with_history(&liked, &hidden);
+    // A career goal's target role counts like a preferred role.
+    let target: Option<String> = sqlx::query_scalar(
+        "SELECT value #>> '{}' FROM user_facts WHERE user_id = $1 AND kind = 'goal' AND key = 'target_role' AND valid_to IS NULL",
+    )
+    .bind(p.user_id)
+    .fetch_optional(db)
+    .await?
+    .flatten();
+    let facts = match target.filter(|t| !t.trim().is_empty()) {
+        Some(t) => CandidateFacts::from_profile_with_target(p, &t),
+        None => CandidateFacts::from_profile(p),
+    };
+    let facts = facts.with_resume_skills(&resume).with_history(&liked, &hidden);
     // Learned preferences count only while the candidate lets MATRIX learn.
     let learning: bool = sqlx::query_scalar("SELECT learn_from_activity FROM user_settings WHERE user_id = $1")
         .bind(p.user_id)

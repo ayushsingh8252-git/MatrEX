@@ -311,7 +311,38 @@ async function phase4() {
   globalThis.EXPORT_KEYS = [...(globalThis.EXPORT_KEYS ?? []), "followups"];
 }
 
-const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4 };
+async function phase5() {
+  const g0 = (await call("GET", "/me/goals")).data;
+  check("goals: none at first", g0.targetRole === null && g0.timeline === null, g0);
+  const bad = await call("PUT", "/me/goals", { targetRole: "Backend Engineer", timeline: "someday", targetSalaryLpa: 900 });
+  check("goals: bad values refused", (bad.status === 400 || bad.status === 422) && bad.data.error?.fields?.timeline && bad.data.error?.fields?.targetSalaryLpa, bad.data);
+  const g = await call("PUT", "/me/goals", { targetRole: "Backend Engineer", targetSalaryLpa: 18, timeline: "3_months", openToRelocate: true });
+  check("goals: saved", g.status === 200 && g.data.targetRole === "Backend Engineer" && g.data.targetSalaryLpa === 18 && g.data.openToRelocate === true, g.data);
+  let mem = (await call("GET", "/me/memory")).data;
+  check("goals: in memory", mem.facts.filter((f) => f.kind === "goal").length === 4, mem.facts);
+  const g2 = await call("PUT", "/me/goals", { targetRole: "Backend Engineer", targetSalaryLpa: null, timeline: "now", openToRelocate: true });
+  check("goals: cleared one, changed one", g2.data.targetSalaryLpa === null && g2.data.timeline === "now", g2.data);
+  mem = (await call("GET", "/me/memory")).data;
+  check("goals: memory follows", mem.facts.filter((f) => f.kind === "goal").length === 3, mem.facts);
+
+  await call("DELETE", "/me/profile-history");
+  const prof = (await call("GET", "/me/profile")).data;
+  await call("PUT", "/me/profile", { ...prof, currentRole: "Senior backend developer", skills: [...prof.skills, "Kafka"] });
+  const h = (await call("GET", "/me/profile-history")).data;
+  const latest = h[0]?.changes ?? [];
+  check("history: role change kept", latest.some((c) => c.field === "Current role" && c.after === "Senior backend developer"), h);
+  check("history: skills diff", latest.some((c) => c.field === "Skills" && c.added?.includes("Kafka")), latest);
+  check("history: contact details not listed", !latest.some((c) => /phone|email/i.test(c.field)), latest);
+  const cl = await call("DELETE", "/me/profile-history");
+  check("history: cleared", cl.status === 200 && cl.data.cleared >= 1, cl.data);
+  check("history: empty after clearing", (await call("GET", "/me/profile-history")).data.length === 0);
+  await call("PUT", "/me/profile", { ...prof });
+  const audit = (await call("GET", "/me/audit")).data;
+  check("audit: goals and history clearing recorded", ["goals_updated", "profile_history_cleared"].every((a) => audit.some((x) => x.action === a)), audit.map((x) => x.action));
+  globalThis.EXPORT_KEYS = [...(globalThis.EXPORT_KEYS ?? []), "profileHistory"];
+}
+
+const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4, 5: phase5 };
 
 (async () => {
   const up = await call("POST", "/auth/signup", { fullName: "Feature Smoke", email, password });

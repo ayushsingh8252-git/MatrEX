@@ -18,6 +18,13 @@ export const BADGE_DAYS = 14;
 
 export const RELEASES: Release[] = [
   {
+    id: "goals",
+    title: "Career goals and a memory you control",
+    body: "Set a target role, salary and timeline on your Resume page; matches and the assistant use them. The assistant can now tell you what was sent for each application.",
+    to: "/profile",
+    date: "2026-12-10",
+  },
+  {
     id: "followups",
     title: "Follow-ups and interview dates",
     body: "A week after you apply, MATRIX drafts a polite follow-up for you to send or copy. Add interview dates and get a reminder the day before.",

@@ -94,6 +94,19 @@ pub fn infer(e: &Evidence) -> HashMap<&'static str, (Value, &'static str, f32)> 
     out
 }
 
+/// Role kinds named by at least two applications, most frequent first (max 5).
+pub fn applied_kinds<S: AsRef<str>>(titles: &[S]) -> Vec<String> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for t in titles {
+        for k in crate::matching::role_kinds(t.as_ref()).into_iter().collect::<std::collections::HashSet<_>>() {
+            *counts.entry(k).or_default() += 1;
+        }
+    }
+    let mut kinds: Vec<(String, usize)> = counts.into_iter().filter(|(_, n)| *n >= 2).collect();
+    kinds.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    kinds.into_iter().take(5).map(|(k, _)| k).collect()
+}
+
 const KEYS: &[&str] = &["avoid_company", "avoid_role", "avoid_mode", "min_salary_lpa", "prefers_mode"];
 
 /// Re-learns one candidate's preferences from their current activity.
@@ -127,6 +140,17 @@ pub async fn relearn(db: &sqlx::PgPool, user_id: Uuid) -> ApiResult<()> {
     .bind(user_id)
     .fetch_all(db)
     .await?;
+    // Kinds of role applied to at least twice: what the candidate really goes for.
+    let applied: Vec<String> = sqlx::query_scalar("SELECT j.title FROM applications a JOIN jobs j ON j.id = a.job_id WHERE a.user_id = $1")
+        .bind(user_id)
+        .fetch_all(db)
+        .await?;
+    let goes_for = applied_kinds(&applied);
+    if goes_for.is_empty() {
+        memory::close(db, user_id, "learned", "prefer_role").await?;
+    } else {
+        memory::remember(db, user_id, "learned", "prefer_role", json!(goes_for), "behaviour", 0.7).await?;
+    }
     let found = infer(&Evidence { hides, liked, skipped });
     for key in KEYS {
         match found.get(key) {
@@ -169,6 +193,9 @@ pub fn spawn_daily(db: sqlx::PgPool) {
             }
             if let Err(e) = sqlx::query("DELETE FROM job_impressions WHERE day < current_date - 90").execute(&db).await {
                 tracing::warn!("impression retention: {e:#}");
+            }
+            if let Err(e) = sqlx::query("DELETE FROM profile_history WHERE changed_at < now() - interval '2 years'").execute(&db).await {
+                tracing::warn!("profile history retention: {e:#}");
             }
             tokio::time::sleep(std::time::Duration::from_secs(23 * 3600)).await;
         }
