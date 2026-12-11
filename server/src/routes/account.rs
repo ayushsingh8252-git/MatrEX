@@ -552,6 +552,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "followups": super::followups::export(&state, user.id).await?,
         "profileHistory": super::history::export(&state.db, user.id).await?,
         "assistantChats": super::chats::export(&state.db, user.id).await?,
+        "outreach": super::contacts::export(&state, user.id).await?,
         "featuresSeen": sqlx::query_scalar::<_, String>("SELECT feature FROM feature_seen WHERE user_id = $1")
             .bind(user.id)
             .fetch_all(&state.db)

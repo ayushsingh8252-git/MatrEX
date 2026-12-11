@@ -21,6 +21,7 @@ mod followups;
 pub(crate) mod history;
 mod insights;
 pub(crate) mod chats;
+mod contacts;
 
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -59,6 +60,8 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/crawl", post(discovery::run_crawl))
         .route("/admin/metrics", get(admin::metrics))
         .route("/admin/retention", post(admin::retention))
+        .route("/admin/contacts", post(contacts::run_now))
+        .route("/contacts/removal", post(contacts::removal))
         .route("/me/audit", get(admin::my_audit))
         // the signed-in candidate
         .route(
@@ -84,6 +87,11 @@ pub fn router(state: AppState) -> Router {
         .route("/me/memory/{id}", delete(memory::forget))
         .route("/me/goals", get(history::get_goals).put(history::put_goals))
         .route("/me/insights", get(insights::mine))
+        .route("/me/contacts/today", get(contacts::today))
+        .route("/me/hiring-activity", get(contacts::hiring_activity))
+        .route("/me/companies/{id}/contacts", get(contacts::for_company))
+        .route("/me/contacts/{id}/contacted", post(contacts::contacted).delete(contacts::uncontacted))
+        .route("/me/contacts/{id}/report", post(contacts::report))
         .route("/me/assistant/chats", get(chats::list).delete(chats::remove_all))
         .route("/me/assistant/chats/{id}", get(chats::get).delete(chats::remove))
         .route("/me/profile-history", get(history::history).delete(history::clear_history))

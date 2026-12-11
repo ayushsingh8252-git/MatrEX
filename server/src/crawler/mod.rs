@@ -8,7 +8,7 @@
 //! - A source that suddenly returns nothing while it had several open
 //!   listings is treated as a failure, not as "every job closed".
 
-mod fetch;
+pub(crate) mod fetch;
 pub mod normalize;
 mod sources;
 

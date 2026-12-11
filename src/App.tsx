@@ -20,6 +20,8 @@ const Assistant = lazy(() => import("@/pages/Assistant"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const Login = lazy(() => import("@/pages/Login"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
+const RemoveContact = lazy(() => import("@/pages/RemoveContact"));
+const ReachOut = lazy(() => import("@/pages/ReachOut"));
 
 function PageFallback() {
   return (
@@ -44,6 +46,7 @@ export default function App() {
             <Route path="jobs/:id" element={<JobDetail />} />
             <Route path="companies" element={<Companies />} />
             <Route path="companies/:id" element={<CompanyDetail />} />
+            <Route path="reach-out" element={<ReachOut />} />
             <Route path="applications" element={<Applications />} />
             <Route path="agent/:runId" element={<AgentRun />} />
             <Route path="profile" element={<Profile />} />
@@ -51,6 +54,7 @@ export default function App() {
             <Route path="settings" element={<Settings />} />
           </Route>
           <Route path="login" element={<Login />} />
+          <Route path="remove-contact" element={<RemoveContact />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>

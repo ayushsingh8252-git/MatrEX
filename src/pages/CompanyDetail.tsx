@@ -13,6 +13,7 @@ import { ButtonAnchor, ButtonLink } from "@/components/ui/Button";
 import { EmptyState, ErrorState, Notice, Skeleton } from "@/components/ui/Feedback";
 import { formatDate, formatDateTime, formatRelative } from "@/lib/date";
 import { hostname } from "@/lib/format";
+import { CompanyContacts } from "@/components/contacts/CompanyContacts";
 
 const SOURCE_LABEL: Record<SourceStatus["kind"], string> = {
   lever: "Lever job board",
@@ -168,6 +169,7 @@ export default function CompanyDetail() {
         </div>
 
         <aside className="space-y-4">
+          <CompanyContacts companyId={company.id} company={company.name} />
           <Card>
             <CardHeader title="Company facts" />
             <dl className="space-y-3 px-5 pt-3 pb-5 text-[13px]">

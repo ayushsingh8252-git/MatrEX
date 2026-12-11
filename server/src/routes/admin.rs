@@ -21,7 +21,7 @@ use crate::{
 /// Screenshots are kept this long after a run ends.
 pub const SHOT_RETENTION_DAYS: i64 = 30;
 
-fn admin(state: &AppState, headers: &HeaderMap) -> ApiResult<()> {
+pub(crate) fn admin(state: &AppState, headers: &HeaderMap) -> ApiResult<()> {
     let Some(expected) = state.config.admin_token.as_deref() else {
         return Err(AppError::NotFound("Not found".into()));
     };

@@ -257,7 +257,7 @@ async function phase3() {
 function sql(q) {
   const c = process.env.FT_DB_CONTAINER;
   if (!c) return null;
-  return execFileSync("docker", ["exec", c, "psql", "-U", "matrix", "-d", "matrix", "-tAc", q], { encoding: "utf8" }).trim();
+  return execFileSync("docker", ["exec", c, "psql", "-U", "matrix", "-d", "matrix", "-tAqc", q], { encoding: "utf8" }).trim();
 }
 
 async function phase4() {
@@ -458,7 +458,62 @@ async function resumeChange() {
   check("audit: change recorded", audit.some((x) => x.action === "resume_changed"), audit.map((x) => x.action));
 }
 
-const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4, 5: phase5, 6: phase6, 7: phase7, "1b": resumeChange };
+/** Company contacts: visibility, daily list, contacted, reports, removal (needs FT_DB_CONTAINER). */
+async function contacts() {
+  if (sql("SELECT 1") !== "1") return console.log("  (FT_DB_CONTAINER not set: skipping contact checks)");
+  const company = ctx.job.companyId;
+  const tag = Date.now();
+  const ins = (value, role, extra = "") =>
+    sql(`INSERT INTO company_contacts (id, company_id, kind, value, role, source_url, evidence, domain_ok${extra ? ", last_verified_at" : ""})
+         VALUES (gen_random_uuid(), '${company}', 'email', '${value}', '${role}', 'https://example.org/careers', 'Write to ${value}', true${extra ? `, ${extra}` : ""}) RETURNING id`);
+  const hrId = ins(`hr${tag}@ft-contacts.test`, "hr");
+  const genId = ins(`info${tag}@ft-contacts.test`, "general");
+  const staleId = ins(`old${tag}@ft-contacts.test`, "hr", "now() - interval '45 days'");
+  const list = (await call("GET", `/me/companies/${company}/contacts`)).data;
+  const vals = list.contacts.map((c) => c.value);
+  check("contacts: company shows fresh ones, HR first", list.contacts[0]?.role === "hr" && vals.includes(`info${tag}@ft-contacts.test`), list);
+  check("contacts: not seen in 30 days is hidden", !vals.includes(`old${tag}@ft-contacts.test`), vals);
+  check("contacts: each says where and when", list.contacts.every((c) => c.sourceUrl.startsWith("https://") && c.lastVerifiedAt && c.evidence), list.contacts);
+  // The daily list: this company has a matching job (its applied job).
+  const today = (await call("GET", "/me/contacts/today")).data;
+  check("contacts: daily list loads with a limit", Array.isArray(today.companies) && today.dailyLimit === 25, today);
+  const m = await call("POST", `/me/contacts/${hrId}/contacted`);
+  check("contacts: marked contacted", m.status === 200 && m.data.outreachToday >= 1, m.data);
+  const again = await call("POST", `/me/contacts/${hrId}/contacted`);
+  check("contacts: marking twice counts once", again.data.outreachToday === m.data.outreachToday, again.data);
+  const shown = (await call("GET", `/me/companies/${company}/contacts`)).data.contacts.find((c) => c.id === hrId);
+  check("contacts: shows as contacted", shown?.contacted === true, shown);
+  const r = await call("POST", `/me/contacts/${genId}/report`, { reason: "bounced" });
+  check("contacts: reported", r.status === 200, r.data);
+  const afterReport = (await call("GET", `/me/companies/${company}/contacts`)).data.contacts.map((c) => c.id);
+  check("contacts: a bounce hides it until seen again", !afterReport.includes(genId), afterReport);
+  const bad = await call("POST", `/me/contacts/${genId}/report`, { reason: "spam" });
+  check("contacts: unknown report reason refused", bad.status === 400 || bad.status === 422, bad.status);
+  const rm = await call("POST", "/contacts/removal", { value: `HR${tag}@ft-contacts.test`, reason: "It's mine" });
+  check("contacts: removal request accepted", rm.status === 200, rm.data);
+  const afterRm = (await call("GET", `/me/companies/${company}/contacts`)).data.contacts.map((c) => c.id);
+  check("contacts: removed at once", !afterRm.includes(hrId), afterRm);
+  const gone = await call("POST", `/me/contacts/${hrId}/contacted`);
+  check("contacts: removed can't be marked", gone.status === 404, gone.status);
+  // Hitting the daily limit.
+  sql(`INSERT INTO contact_outreach (contact_id, user_id, created_at) SELECT c.id, u.id, now() FROM company_contacts c, users u
+       WHERE u.email = '${email}' AND c.id <> '${staleId}' ON CONFLICT DO NOTHING`);
+  const n = Number(sql(`SELECT count(*) FROM contact_outreach o JOIN users u ON u.id = o.user_id WHERE u.email = '${email}'`));
+  if (n < 25) {
+    const extra = Array.from({ length: 25 - n }, (_, i) => ins(`x${i}-${tag}@ft-contacts.test`, "hr"));
+    for (const id of extra) sql(`INSERT INTO contact_outreach (contact_id, user_id) SELECT '${id}', id FROM users WHERE email = '${email}'`);
+  }
+  const fresh = ins(`late${tag}@ft-contacts.test`, "hr");
+  const capped = await call("POST", `/me/contacts/${fresh}/contacted`);
+  check("contacts: daily outreach limit", capped.status === 429, capped.status);
+  const audit = (await call("GET", "/me/audit")).data;
+  check("audit: outreach and report recorded", ["contact_reached", "contact_reported"].every((a) => audit.some((x) => x.action === a)), audit.map((x) => x.action));
+  globalThis.EXPORT_KEYS = [...(globalThis.EXPORT_KEYS ?? []), "outreach"];
+  sql(`DELETE FROM company_contacts WHERE value LIKE '%@ft-contacts.test'`);
+  sql(`DELETE FROM contact_suppressions WHERE value LIKE '%@ft-contacts.test'`);
+}
+
+const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4, 5: phase5, 6: phase6, 7: phase7, "1b": resumeChange, contacts };
 
 (async () => {
   const up = await call("POST", "/auth/signup", { fullName: "Feature Smoke", email, password });

@@ -17,6 +17,7 @@ mod error;
 mod factcheck;
 mod followups;
 mod insights;
+mod contacts;
 mod tailor_change;
 mod learn;
 mod llm;
@@ -156,6 +157,7 @@ async fn main() -> anyhow::Result<()> {
     learn::spawn_daily(state.db.clone());
     followups::spawn(state.db.clone());
     insights::spawn(state.db.clone());
+    contacts::spawn(state.clone());
     let app = routes::router(state)
         .layer(cors)
         .layer(TraceLayer::new_for_http());

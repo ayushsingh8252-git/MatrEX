@@ -18,6 +18,13 @@ export const BADGE_DAYS = 14;
 
 export const RELEASES: Release[] = [
   {
+    id: "contacts",
+    title: "People to reach, every day",
+    body: "HR, careers and founder contacts that matching companies publish on their own websites, each with where it was found and when it was last checked.",
+    to: "/reach-out",
+    date: "2026-12-11",
+  },
+  {
     id: "resume-change",
     title: "Change your resume by typing",
     body: "Under a tailored resume, type what you want (\"focus on backend\", \"make it shorter\"). You see every change before keeping it; nothing new is ever added.",

@@ -61,6 +61,12 @@ pub struct Config {
     pub anthropic_model: String,
     /// Text AI on Groq (preferred over Claude when both are set).
     pub groq_api_key: Option<Secret>,
+    /// Optional web search for company contact pages (Brave Search API key,
+    /// SEARCH_API_KEY). Only results on the company's own site are used.
+    pub search_api_key: Option<Secret>,
+    /// DNS over HTTPS for checking email domains take mail
+    /// (DNS_OVER_HTTPS_URL, default Cloudflare's JSON endpoint).
+    pub dns_over_https_url: String,
     /// GROQ_BASE_URL, default https://api.groq.com (a mock in tests).
     pub groq_base_url: String,
     /// GROQ_MODEL, default openai/gpt-oss-120b.
@@ -201,6 +207,8 @@ impl Config {
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| "claude-opus-5-5".to_string()),
             groq_api_key: secret("GROQ_API_KEY"),
+            search_api_key: secret("SEARCH_API_KEY"),
+            dns_over_https_url: text("DNS_OVER_HTTPS_URL").unwrap_or_else(|| "https://cloudflare-dns.com/dns-query".to_string()),
             groq_base_url: text("GROQ_BASE_URL").unwrap_or_else(|| "https://api.groq.com".to_string()),
             groq_model: text("GROQ_MODEL").unwrap_or_else(|| "openai/gpt-oss-120b".to_string()),
             gemini_api_key: secret("GEMINI_API_KEY"),

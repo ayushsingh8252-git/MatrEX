@@ -376,6 +376,15 @@ export const api = {
   deleteChat: (id: string) => http<{ deleted: number }>("DELETE", `/me/assistant/chats/${id}`),
   deleteAllChats: () => http<{ deleted: number }>("DELETE", "/me/assistant/chats"),
 
+  /* ---- company contacts ---- */
+  contactsToday: (all = false) => http<ContactsToday>("GET", `/me/contacts/today${all ? "?all=true" : ""}`),
+  hiringActivity: () => http<HiringActivity>("GET", "/me/hiring-activity"),
+  companyContacts: (companyId: string) => http<{ checkedAt: string | null; contacts: CompanyContact[]; freshDays: number }>("GET", `/me/companies/${companyId}/contacts`),
+  markContacted: (id: string) => http<{ contacted: boolean; outreachToday: number; dailyLimit: number }>("POST", `/me/contacts/${id}/contacted`),
+  unmarkContacted: (id: string) => http<{ contacted: boolean }>("DELETE", `/me/contacts/${id}/contacted`),
+  reportContact: (id: string, reason: ContactReportReason) => http<{ reported: boolean }>("POST", `/me/contacts/${id}/report`, { reason }),
+  requestContactRemoval: (value: string, reason: string) => http<{ removed: boolean }>("POST", "/contacts/removal", { value, reason }),
+
   /* ---- insights ---- */
   insights: () => http<Insights>("GET", "/me/insights"),
   jobSalaryInsight: (jobId: string) => http<MarketStat | null>("GET", `/jobs/${jobId}/salary-insight`),
@@ -528,6 +537,56 @@ export interface MemoryFact {
   confidence: number;
   validFrom: string;
   validTo: string | null;
+}
+
+export type ContactReportReason = "bounced" | "wrong" | "not_hr" | "other";
+
+export interface CompanyContact {
+  id: string;
+  kind: "email" | "phone" | "linkedin";
+  value: string;
+  role: "hr" | "general" | "founder" | "leadership";
+  personName: string | null;
+  personTitle: string | null;
+  /** The company's own page it was found on. */
+  sourceUrl: string;
+  evidence: string;
+  domainOk: boolean | null;
+  firstSeenAt: string;
+  lastVerifiedAt: string;
+  contacted: boolean;
+  reported: boolean;
+}
+
+export interface ContactsToday {
+  date: string;
+  companies: {
+    companyId: string;
+    company: string;
+    bestScore: number;
+    city: string | null;
+    industry: string | null;
+    website: string | null;
+    openJobs: number;
+    matchingJobs: number;
+    jobs: { id: string; title: string; score: number }[];
+    contacts: CompanyContact[];
+  }[];
+  totalCompanies: number;
+  outreachToday: number;
+  dailyLimit: number;
+  freshDays: number;
+}
+
+export interface HiringActivity {
+  sample: boolean;
+  lastCrawl: string | null;
+  openJobs: number;
+  hiringCompanies: number;
+  newThisWeek: number;
+  closedThisWeek: number;
+  busiest: { companyId: string; company: string; newRoles: number; titles: string[] }[];
+  newest: { id: string; title: string; companyId: string; company: string; foundAt: string }[];
 }
 
 export interface AssistantAction {
