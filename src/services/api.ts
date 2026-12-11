@@ -48,6 +48,8 @@ export interface Settings {
   learnFromActivity: boolean;
   /** Consent to keep the resume's text, needed for tailored resumes. */
   keepResumeText: boolean;
+  /** Keep assistant chats for 90 days (off until turned on). */
+  keepChatHistory: boolean;
   /** Always true: agents can prepare, only the candidate approves. */
   requireApproval: boolean;
 }
@@ -364,6 +366,12 @@ export const api = {
     http<{ interviewAt: string | null; interviewNote: string | null }>("PUT", `/me/applications/${applicationId}/interview`, { at, note }),
   nextStep: () => http<NextStep | null>("GET", "/me/next-step"),
 
+  /* ---- saved assistant chats ---- */
+  listChats: () => http<ChatList>("GET", "/me/assistant/chats"),
+  getChat: (id: string) => http<{ id: string; title: string; messages: ChatTurn[] }>("GET", `/me/assistant/chats/${id}`),
+  deleteChat: (id: string) => http<{ deleted: number }>("DELETE", `/me/assistant/chats/${id}`),
+  deleteAllChats: () => http<{ deleted: number }>("DELETE", "/me/assistant/chats"),
+
   /* ---- insights ---- */
   insights: () => http<Insights>("GET", "/me/insights"),
   jobSalaryInsight: (jobId: string) => http<MarketStat | null>("GET", `/jobs/${jobId}/salary-insight`),
@@ -503,6 +511,18 @@ export interface MemoryFact {
   validTo: string | null;
 }
 
+export interface AssistantAction {
+  kind: "interview" | "followup" | "apply" | "resume" | "skill";
+  label: string;
+  to: string;
+}
+
+export interface ChatList {
+  keeping: boolean;
+  retentionDays: number;
+  chats: { id: string; title: string; updatedAt: string; messages: number }[];
+}
+
 export interface MarketStat {
   roleKind: string;
   /** "" = all cities */
@@ -575,8 +595,14 @@ export interface ChatTurn {
  */
 async function assistantChat(
   messages: ChatTurn[],
-  handlers: { onJobs: (jobs: AssistantJob[]) => void; onText: (delta: string) => void },
+  handlers: {
+    onJobs: (jobs: AssistantJob[]) => void;
+    onText: (delta: string) => void;
+    onActions?: (actions: AssistantAction[]) => void;
+    onChat?: (chatId: string) => void;
+  },
   signal?: AbortSignal,
+  chatId?: string,
 ): Promise<void> {
   let res: Response;
   try {
@@ -584,7 +610,7 @@ async function assistantChat(
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({ messages, chatId }),
       signal,
     });
   } catch (e) {
@@ -616,6 +642,8 @@ async function assistantChat(
       const parsed = JSON.parse(data);
       if (event === "jobs") handlers.onJobs(parsed);
       else if (event === "text") handlers.onText(parsed.t ?? "");
+      else if (event === "actions") handlers.onActions?.(parsed);
+      else if (event === "chat") handlers.onChat?.(parsed.id);
       else if (event === "error") throw new ApiError(parsed.message ?? "The assistant couldn't answer.", 502);
       else if (event === "done") return;
     }

@@ -20,6 +20,7 @@ pub(crate) mod cover_letter;
 mod followups;
 pub(crate) mod history;
 mod insights;
+pub(crate) mod chats;
 
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -83,6 +84,8 @@ pub fn router(state: AppState) -> Router {
         .route("/me/memory/{id}", delete(memory::forget))
         .route("/me/goals", get(history::get_goals).put(history::put_goals))
         .route("/me/insights", get(insights::mine))
+        .route("/me/assistant/chats", get(chats::list).delete(chats::remove_all))
+        .route("/me/assistant/chats/{id}", get(chats::get).delete(chats::remove))
         .route("/me/profile-history", get(history::history).delete(history::clear_history))
         .route("/me/impressions", post(memory::impressions))
         .route("/me/features/seen", get(memory::seen))

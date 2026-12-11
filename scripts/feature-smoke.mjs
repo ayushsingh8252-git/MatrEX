@@ -364,7 +364,72 @@ async function phase6() {
   check("salary line: unknown job 404", none.status === 404, none.status);
 }
 
-const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4, 5: phase5, 6: phase6 };
+/** Sends one assistant message; returns the SSE events as [{event, data}]. */
+async function ask(content, chatId) {
+  const r = await call("POST", "/me/assistant", { messages: [{ role: "user", content }], chatId });
+  if (r.status !== 200) return { status: r.status, events: [], data: r.data };
+  const events = String(r.data)
+    .split("\n\n")
+    .map((raw) => {
+      const ev = /^event:\s*(.*)$/m.exec(raw)?.[1];
+      const data = raw.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
+      return ev && data ? { event: ev, data: JSON.parse(data) } : null;
+    })
+    .filter(Boolean);
+  return { status: 200, events };
+}
+
+async function setSettings(patch) {
+  const s = (await call("GET", "/me/settings")).data;
+  return call("PUT", "/me/settings", { ...s, ...patch });
+}
+
+async function phase7() {
+  const l0 = (await call("GET", "/me/assistant/chats")).data;
+  check("chats: history off by default", l0.keeping === false && l0.chats.length === 0 && l0.retentionDays === 90, l0);
+  const st = (await call("GET", "/me/assistant")).data;
+  if (!st.available) {
+    console.log("  (assistant not set up on this server: start it with GROQ_BASE_URL pointing at scripts/mock-groq.mjs; skipping chat checks)");
+    return;
+  }
+  await setSettings({ aiDrafts: true });
+  const a = await ask("What did I send to the company?");
+  check("assistant: answers (mock)", a.status === 200 && a.events.some((e) => e.event === "done"), a);
+  const text = a.events.filter((e) => e.event === "text").map((e) => e.data.t).join("");
+  check("assistant: gets memory, insights and applications", ["[memory]", "[insights]", "[applications]"].every((t) => text.includes(t)), text);
+  const actions = a.events.find((e) => e.event === "actions")?.data;
+  check("assistant: next-step chips are links", Array.isArray(actions) && actions.length >= 1 && actions.every((x) => x.to.startsWith("/") && x.label), actions);
+  check("chats: nothing saved with history off", !a.events.some((e) => e.event === "chat") && (await call("GET", "/me/assistant/chats")).data.chats.length === 0);
+
+  await setSettings({ keepChatHistory: true });
+  const b = await ask("Show my best-matching roles");
+  const chatId = b.events.find((e) => e.event === "chat")?.data.id;
+  check("chats: saved with history on", typeof chatId === "string", b.events.map((e) => e.event));
+  await ask("And in Ahmedabad?", chatId);
+  const c = (await call("GET", `/me/assistant/chats/${chatId}`)).data;
+  check("chats: one chat, four turns in order", c.title === "Show my best-matching roles" && c.messages.map((m) => m.role).join() === "user,assistant,user,assistant", c);
+  check("chats: reply text kept", c.messages[1].content.startsWith("Mock answer."), c.messages[1]);
+  let ex = (await call("GET", "/me/export")).data;
+  ex = typeof ex === "string" ? JSON.parse(ex) : ex;
+  check("export: has the chat", ex.assistantChats?.some((x) => x.id === chatId && x.messages.length === 4), ex.assistantChats);
+  const del = await call("DELETE", `/me/assistant/chats/${chatId}`);
+  check("chats: deleted", del.status === 200, del.data);
+  ex = (await call("GET", "/me/export")).data;
+  ex = typeof ex === "string" ? JSON.parse(ex) : ex;
+  check("export: deleted chat is gone", !ex.assistantChats.some((x) => x.id === chatId), ex.assistantChats);
+  const other = await call("GET", `/me/assistant/chats/${chatId}`);
+  check("chats: deleted chat 404", other.status === 404, other.status);
+
+  await ask("One more");
+  check("chats: new chat listed", (await call("GET", "/me/assistant/chats")).data.chats.length === 1);
+  await setSettings({ keepChatHistory: false });
+  check("chats: turning history off deletes them", (await call("GET", "/me/assistant/chats")).data.chats.length === 0);
+  const audit = (await call("GET", "/me/audit")).data;
+  check("audit: chat consent and deletion recorded", ["chat_history_consent_given", "chat_history_consent_withdrawn", "chat_deleted"].every((x) => audit.some((y) => y.action === x)), audit.map((y) => y.action));
+  globalThis.EXPORT_KEYS = [...(globalThis.EXPORT_KEYS ?? []), "assistantChats"];
+}
+
+const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4, 5: phase5, 6: phase6, 7: phase7 };
 
 (async () => {
   const up = await call("POST", "/auth/signup", { fullName: "Feature Smoke", email, password });

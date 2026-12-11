@@ -5,7 +5,8 @@ import { AGENTS } from "@/data/agents";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAsync } from "@/hooks/useAsync";
 import { useCatalog } from "@/hooks/useCatalog";
-import { api, ApiError, type AssistantJob, type ChatTurn } from "@/services/api";
+import { api, ApiError, type AssistantAction, type AssistantJob, type ChatTurn } from "@/services/api";
+import { ChatHistory } from "@/components/assistant/ChatHistory";
 import { useAppState } from "@/store/AppState";
 import { PageHeader } from "@/components/layout/AppLayout";
 import { useStartAgent } from "@/components/jobs/useStartAgent";
@@ -23,6 +24,8 @@ interface Message extends ChatTurn {
   jobs?: AssistantJob[];
   /** The reply failed; the text says why. */
   failed?: boolean;
+  /** Next-step links under the reply (worked out from the candidate's data). */
+  actions?: AssistantAction[];
 }
 
 /** Same colours as the landing page's agent keys. */
@@ -38,7 +41,7 @@ const MAX_CHARS = 2000;
 
 export default function Assistant() {
   useDocumentTitle("AI Assistant");
-  const { candidate, saveSettings, notify } = useAppState();
+  const { candidate, settings, saveSettings, notify } = useAppState();
   const status = useAsync(api.assistantStatus, []);
   const storeKey = `matrix.assistant.${candidate.id}`;
   const [messages, setMessages] = useState<Message[]>(() => {
@@ -48,6 +51,8 @@ export default function Assistant() {
       return [];
     }
   });
+  const [chatId, setChatId] = useState<string | undefined>(() => sessionStorage.getItem(`${storeKey}.chat`) ?? undefined);
+  const [historyTick, setHistoryTick] = useState(0);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [enabling, setEnabling] = useState(false);
@@ -59,6 +64,10 @@ export default function Assistant() {
   useEffect(() => {
     if (candidate.id) sessionStorage.setItem(storeKey, JSON.stringify(messages.slice(-40)));
   }, [messages, storeKey, candidate.id]);
+  useEffect(() => {
+    if (chatId) sessionStorage.setItem(`${storeKey}.chat`, chatId);
+    else sessionStorage.removeItem(`${storeKey}.chat`);
+  }, [chatId, storeKey]);
   // (braces: newer browsers return a Promise from scrollIntoView, which React would take for a cleanup)
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end", behavior: "smooth" });
@@ -93,9 +102,13 @@ export default function Assistant() {
         {
           onJobs: (jobs) => patchLast((m) => ({ ...m, jobs })),
           onText: (delta) => patchLast((m) => ({ ...m, content: m.content + delta })),
+          onActions: (actions) => patchLast((m) => ({ ...m, actions })),
+          onChat: (id) => setChatId(id),
         },
         ctl.signal,
+        chatId,
       );
+      setHistoryTick((t) => t + 1);
     } catch (e) {
       if (ctl.signal.aborted) {
         patchLast((m) => (m.content ? m : { ...m, content: "Stopped.", failed: true }));
@@ -141,7 +154,16 @@ export default function Assistant() {
         description="Your job-search assistant. It reads your profile, your applications and today's openings, recommends roles that fit, and hands them to the Application Agent when you say so."
         actions={
           messages.length > 0 && (
-            <Button variant="secondary" size="sm" leftIcon={<RotateCcw className="size-3.5" />} onClick={() => setMessages([])} disabled={busy}>
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<RotateCcw className="size-3.5" />}
+              onClick={() => {
+                setMessages([]);
+                setChatId(undefined);
+              }}
+              disabled={busy}
+            >
               New chat
             </Button>
           )
@@ -188,12 +210,26 @@ export default function Assistant() {
               m.role === "user" ? (
                 <UserBubble key={i} text={m.content} />
               ) : (
-                <AssistantBubble
-                  key={i}
-                  message={m}
-                  streaming={busy && i === messages.length - 1}
-                  onRetry={!busy && m.failed && i === messages.length - 1 ? retry : undefined}
-                />
+                <Fragment key={i}>
+                  <AssistantBubble
+                    message={m}
+                    streaming={busy && i === messages.length - 1}
+                    onRetry={!busy && m.failed && i === messages.length - 1 ? retry : undefined}
+                  />
+                  {!busy && !m.failed && i === messages.length - 1 && m.actions && m.actions.length > 0 && (
+                    <div className="ml-11 flex flex-wrap gap-2">
+                      {m.actions.map((a) => (
+                        <Link
+                          key={a.to + a.label}
+                          to={a.to}
+                          className="inline-flex items-center gap-1 rounded-full border border-signal-300 bg-signal-50 px-3 py-1 text-[12.5px] font-medium text-signal-800 transition hover:border-signal-500"
+                        >
+                          {a.label} <ArrowRight className="size-3" />
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </Fragment>
               ),
             )}
             <div ref={bottom} />
@@ -271,6 +307,18 @@ export default function Assistant() {
         </section>
 
         <aside className="space-y-6">
+          <ChatHistory
+            refresh={historyTick}
+            activeId={chatId}
+            disabled={busy}
+            onOpen={(id, turns) => {
+              setChatId(id);
+              setMessages(turns);
+            }}
+            onDeleted={(id) => {
+              if (!id || id === chatId) setChatId(undefined);
+            }}
+          />
           <Card className="p-5">
             <p className="font-mono text-[10.5px] font-semibold tracking-[0.36em] text-coral-500 uppercase">Behind the chat</p>
             <h2 className="mt-2 font-serif text-[1.7rem] leading-tight text-ink-950">Five agents.</h2>
@@ -302,7 +350,13 @@ export default function Assistant() {
             <ul className="mt-3 space-y-2 text-[13px] leading-relaxed text-ink-600">
               <li>Answers from your profile, your applications and MATRIX's open jobs. It never makes up jobs.</li>
               <li>It never applies or sends anything. <strong className="font-semibold text-ink-800">Auto apply</strong> on a job card starts the agent, which asks for your approval.</li>
-              <li>Your phone number and email aren't sent to the AI, and chats aren't saved: closing this tab clears them.</li>
+              <li>
+                Your phone number and email aren't sent to the AI.{" "}
+                {settings.keepChatHistory
+                  ? "Chats are saved for 90 days because you turned on chat history; delete them any time."
+                  : "Chats aren't saved: closing this tab clears them."}
+              </li>
+              <li>The links under an answer only open the page; nothing happens until you act there.</li>
             </ul>
           </Card>
         </aside>

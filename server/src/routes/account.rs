@@ -212,7 +212,8 @@ pub async fn put_profile(
 
 async fn load_settings(state: &AppState, user_id: Uuid) -> ApiResult<Settings> {
     let mut s = sqlx::query_as::<_, Settings>(
-        "SELECT email_alerts, weekly_digest, min_match_for_alerts, ai_drafts, learn_from_activity, keep_resume_text FROM user_settings WHERE user_id = $1",
+        "SELECT email_alerts, weekly_digest, min_match_for_alerts, ai_drafts, learn_from_activity, keep_resume_text, keep_chat_history \
+         FROM user_settings WHERE user_id = $1",
     )
     .bind(user_id)
     .fetch_one(&state.db)
@@ -243,7 +244,7 @@ pub async fn put_settings(
     let before = load_settings(&state, user.id).await?;
     sqlx::query(
         "UPDATE user_settings SET email_alerts = $2, weekly_digest = $3, min_match_for_alerts = $4, ai_drafts = $5, \
-           learn_from_activity = $6, keep_resume_text = $7, updated_at = now() WHERE user_id = $1",
+           learn_from_activity = $6, keep_resume_text = $7, keep_chat_history = $8, updated_at = now() WHERE user_id = $1",
     )
     .bind(user.id)
     .bind(s.email_alerts)
@@ -252,6 +253,7 @@ pub async fn put_settings(
     .bind(s.ai_drafts)
     .bind(s.learn_from_activity)
     .bind(s.keep_resume_text)
+    .bind(s.keep_chat_history)
     .execute(&state.db)
     .await?;
     // Giving or withdrawing consent for AI writing help is part of the record.
@@ -274,6 +276,13 @@ pub async fn put_settings(
         crate::audit::record(&state.db, user.id, action, json!({})).await?;
         if !s.keep_resume_text {
             super::tailor::forget_text(&state, user.id).await?;
+        }
+    }
+    if before.keep_chat_history != s.keep_chat_history {
+        let action = if s.keep_chat_history { "chat_history_consent_given" } else { "chat_history_consent_withdrawn" };
+        crate::audit::record(&state.db, user.id, action, json!({})).await?;
+        if !s.keep_chat_history {
+            super::chats::delete_all(&state.db, user.id).await?;
         }
     }
     Ok(Json(load_settings(&state, user.id).await?))
@@ -542,6 +551,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "coverLetters": super::cover_letter::export(&state, user.id).await?,
         "followups": super::followups::export(&state, user.id).await?,
         "profileHistory": super::history::export(&state.db, user.id).await?,
+        "assistantChats": super::chats::export(&state.db, user.id).await?,
         "featuresSeen": sqlx::query_scalar::<_, String>("SELECT feature FROM feature_seen WHERE user_id = $1")
             .bind(user.id)
             .fetch_all(&state.db)

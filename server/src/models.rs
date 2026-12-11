@@ -295,6 +295,10 @@ pub struct Settings {
     /// otherwise only skill names are kept.
     #[serde(default)]
     pub keep_resume_text: bool,
+    /// Consent to keep assistant chats (90 days). Off until turned on;
+    /// turning it off deletes them.
+    #[serde(default)]
+    pub keep_chat_history: bool,
     /// Always true — agents can prepare, only the candidate approves.
     #[sqlx(skip)]
     #[serde(default = "always_true")]

@@ -44,7 +44,7 @@ const SYSTEM: &str = "You are the MATRIX assistant, inside MATRIX, a job-search 
 MATRIX finds openings on companies' own career pages, scores them against the candidate's profile, and has an \
 application agent that fills application forms and waits for the candidate's approval before sending anything.\n\n\
 Rules:\n\
-- Answer from the facts in <candidate>, <memory>, <applications>, <jobs> and <stats>. Never invent jobs, companies, salaries, \
+- Answer from the facts in <candidate>, <memory>, <applications>, <jobs>, <insights> and <stats>. Never invent jobs, companies, salaries, \
 application statuses or facts about the candidate. For \"what did I send\" or \"what happened with\" questions, use \
 the \"sent:\" and \"history:\" lines under each application, quoting them; if an application has no such line, \
 say MATRIX has no record of what was sent. If the data doesn't answer the question, say so plainly and say \
@@ -102,6 +102,9 @@ pub struct Turn {
 #[derive(Deserialize)]
 pub struct ChatBody {
     messages: Vec<Turn>,
+    /// The saved chat to continue (only with chat history on).
+    #[serde(default, rename = "chatId")]
+    chat_id: Option<Uuid>,
 }
 
 /// A job the AI was given, so the web can show its tag as a card.
@@ -140,6 +143,12 @@ pub async fn chat(
     }
     let question = turns.last().map(|t| t.1.clone()).unwrap_or_default();
     let (data, cards) = snapshot(&state.db, user.id, &question).await?;
+    let actions = next_actions(&state.db, user.id).await.unwrap_or_default();
+    // Saved only with "Keep my chat history" on.
+    let chat_id = super::chats::open(&state.db, user.id, body.chat_id, &question).await?;
+    if let Some(id) = chat_id {
+        super::chats::add(&state.db, id, "user", &question).await?;
+    }
     crate::audit::record(
         &state.db,
         user.id,
@@ -150,6 +159,11 @@ pub async fn chat(
 
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Event>();
     let _ = tx.send(Event::default().event("jobs").data(serde_json::to_string(&cards).unwrap_or_else(|_| "[]".into())));
+    let _ = tx.send(Event::default().event("actions").data(json!(actions).to_string()));
+    if let Some(id) = chat_id {
+        let _ = tx.send(Event::default().event("chat").data(json!({ "id": id }).to_string()));
+    }
+    let db = state.db.clone();
     let system = format!("{SYSTEM}\n\n{data}");
     let user_id = user.id;
     tokio::spawn(async move {
@@ -167,7 +181,14 @@ pub async fn chat(
             Ok(r) if r.stop_reason.as_deref() == Some("refusal") || r.text.trim().is_empty() => {
                 Event::default().event("error").data(json!({ "message": "I couldn't answer that. Try asking another way." }).to_string())
             }
-            Ok(r) => Event::default().event("done").data(json!({ "stop": r.stop_reason }).to_string()),
+            Ok(r) => {
+                if let Some(id) = chat_id {
+                    if let Err(e) = super::chats::add(&db, id, "assistant", &r.text).await {
+                        tracing::warn!("chat not saved: {e:#}");
+                    }
+                }
+                Event::default().event("done").data(json!({ "stop": r.stop_reason }).to_string())
+            }
             Err(e) => {
                 tracing::warn!("assistant for {user_id}: {e:#}");
                 let message = if e.to_string().contains("429") {
@@ -458,12 +479,39 @@ async fn snapshot(db: &sqlx::PgPool, user_id: Uuid, question: &str) -> ApiResult
             clean(&j.summary, 100),
         ));
     }
+    // Market figures for the candidate's kind of role (5+ listings only).
+    let mut kinds: Vec<String> = matching::role_kinds(&profile.role_title).into_iter().collect();
+    for r in &profile.preferred_roles {
+        kinds.extend(matching::role_kinds(r));
+    }
+    let market: Vec<(String, String, i32, Option<f64>, Option<f64>, i32, serde_json::Value)> = sqlx::query_as(
+        "SELECT role_kind, city, jobs, salary_p25, salary_p75, salary_n, top_skills FROM market_stats \
+         WHERE role_kind = ANY($1) AND city = '' AND jobs >= $2 ORDER BY jobs DESC LIMIT 3",
+    )
+    .bind(&kinds)
+    .bind(crate::insights::MIN_SAMPLE as i32)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+    data.push_str("</jobs>\n\n<insights>\n");
+    if market.is_empty() {
+        data.push_str("Not enough listings for figures on the candidate's kind of role.\n");
+    }
+    for (kind, _, jobs, p25, p75, n, skills) in &market {
+        let pay = match (p25, p75) {
+            (Some(a), Some(b)) => format!("typical pay {a}–{b} LPA (from {n} listings stating pay)"),
+            _ => "too few listings state pay".into(),
+        };
+        let top: Vec<String> = skills.as_array().map(|a| a.iter().take(5).filter_map(|s| s["skill"].as_str().map(str::to_string)).collect()).unwrap_or_default();
+        data.push_str(&format!("- {kind} roles: {jobs} listings; {pay}; most asked skills: {}\n", list_or_none(&top)));
+    }
+    data.push_str("</insights>");
     let week = now - Duration::days(7);
     let open: Vec<&&JobRow> = scored.iter().map(|(j, _)| j).collect();
     let new_week = open.iter().filter(|j| j.first_discovered_at > week).count();
     let companies: HashSet<&str> = open.iter().map(|j| j.company_id.as_str()).collect();
     data.push_str(&format!(
-        "</jobs>\n\n<stats>\nOpen jobs in MATRIX: {} at {} companies; {} found in the last 7 days.{}\n</stats>",
+        "\n\n<stats>\nOpen jobs in MATRIX: {} at {} companies; {} found in the last 7 days.{}\n</stats>",
         open.len(),
         companies.len(),
         new_week,
@@ -484,6 +532,50 @@ async fn snapshot(db: &sqlx::PgPool, user_id: Uuid, question: &str) -> ApiResult
         })
         .collect();
     Ok((data, cards))
+}
+
+/// "Next step" chips shown under the reply: links to the page where the
+/// candidate can act. Worked out from their data, never by the AI, and
+/// never carried out by the assistant.
+async fn next_actions(db: &sqlx::PgPool, user_id: Uuid) -> ApiResult<Vec<serde_json::Value>> {
+    let mut out = Vec::new();
+    let interview: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT a.id, c.name FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id \
+         WHERE a.user_id = $1 AND a.status = 'Interview' AND a.interview_at BETWEEN now() AND now() + interval '3 days' ORDER BY a.interview_at LIMIT 1",
+    )
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    if let Some((id, company)) = interview {
+        out.push(json!({ "kind": "interview", "label": format!("Interview with {company} soon"), "to": format!("/applications?focus={id}") }));
+    }
+    let followup: Option<(Uuid, String)> = sqlx::query_as(&format!(
+        "SELECT a.id, c.name FROM followups f JOIN applications a ON a.id = f.application_id JOIN jobs j ON j.id = a.job_id \
+           JOIN companies c ON c.id = j.company_id \
+         WHERE f.user_id = $1 AND f.status = 'due' AND f.due_at <= now() AND a.status IN {} ORDER BY f.due_at LIMIT 1",
+        crate::followups::ACTIVE_STATUSES
+    ))
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    if let Some((id, company)) = followup {
+        out.push(json!({ "kind": "followup", "label": format!("Follow up with {company}"), "to": format!("/applications?focus={id}") }));
+    }
+    let waiting: i64 = sqlx::query_scalar("SELECT count(*) FROM applications WHERE user_id = $1 AND status = 'Awaiting Approval'")
+        .bind(user_id)
+        .fetch_one(db)
+        .await?;
+    if waiting > 0 {
+        out.push(json!({ "kind": "apply", "label": format!("Review {waiting} waiting for approval"), "to": "/applications?status=Awaiting%20Approval" }));
+    }
+    let resume: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM resumes WHERE user_id = $1)").bind(user_id).fetch_one(db).await?;
+    if !resume {
+        out.push(json!({ "kind": "resume", "label": "Upload your resume", "to": "/profile" }));
+    } else {
+        out.push(json!({ "kind": "skill", "label": "See skills that unlock more jobs", "to": "/profile#skill-gap" }));
+    }
+    out.truncate(3);
+    Ok(out)
 }
 
 #[derive(sqlx::FromRow)]

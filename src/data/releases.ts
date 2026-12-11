@@ -18,6 +18,13 @@ export const BADGE_DAYS = 14;
 
 export const RELEASES: Release[] = [
   {
+    id: "chat-history",
+    title: "Assistant: saved chats and next steps",
+    body: "Keep your chats with the assistant (off until you turn it on; 90 days), and get one-tap links to your next step under each answer.",
+    to: "/assistant",
+    date: "2026-12-11",
+  },
+  {
     id: "insights",
     title: "Insights from real listings",
     body: "Which skills would unlock more strong matches, typical pay for your kind of role, and where demand is. Every figure says how many listings it comes from.",

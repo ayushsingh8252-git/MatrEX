@@ -197,6 +197,9 @@ pub fn spawn_daily(db: sqlx::PgPool) {
             if let Err(e) = sqlx::query("DELETE FROM profile_history WHERE changed_at < now() - interval '2 years'").execute(&db).await {
                 tracing::warn!("profile history retention: {e:#}");
             }
+            if let Err(e) = sqlx::query("DELETE FROM assistant_chats WHERE updated_at < now() - interval '90 days'").execute(&db).await {
+                tracing::warn!("chat retention: {e:#}");
+            }
             tokio::time::sleep(std::time::Duration::from_secs(23 * 3600)).await;
         }
     });
