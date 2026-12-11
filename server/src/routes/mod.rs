@@ -184,6 +184,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/me/applications/{id}/tailor/choose", put(tailor::choose))
         .route(
+            "/me/applications/{id}/tailor/change",
+            post(tailor::propose_change).put(tailor::keep_change).delete(tailor::discard_change),
+        )
+        .route(
             "/me/applications/{id}/cover-letter",
             get(cover_letter::get).post(cover_letter::write).put(cover_letter::edit).delete(cover_letter::remove),
         )

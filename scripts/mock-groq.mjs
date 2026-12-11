@@ -13,12 +13,28 @@ http
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       let system = "";
+      let user = "";
       try {
         const j = JSON.parse(body);
         system = (j.messages ?? []).filter((m) => m.role === "system").map((m) => m.content).join("\n");
+        user = (j.messages ?? []).filter((m) => m.role === "user").map((m) => m.content).join("\n");
       } catch {}
-      const tags = ["memory", "insights", "applications"].filter((t) => system.includes(`<${t}>`)).map((t) => `[${t}]`);
-      const text = `Mock answer. ${tags.join(" ")}`.trim();
+      let text;
+      if (system.startsWith("You edit a candidate's resume")) {
+        // "Change it": drop the last line of the first entry with 2+ lines,
+        // and try to sneak a skill into its first line (must be refused).
+        const resume = JSON.parse(/<resume>\n([\s\S]*?)\n<\/resume>/.exec(user)?.[1] ?? "[]");
+        const entry = resume.flatMap((s) => s.entries).find((e) => e.lines.length >= 2);
+        const reply = { note: "Mock change." };
+        if (entry) {
+          reply.drop = [entry.lines.at(-1).lineId];
+          reply.rewrite = { [entry.lines[0].lineId]: `${entry.lines[0].text} using Kubernetes and Terraform` };
+        }
+        text = JSON.stringify(reply);
+      } else {
+        const tags = ["memory", "insights", "applications"].filter((t) => system.includes(`<${t}>`)).map((t) => `[${t}]`);
+        text = `Mock answer. ${tags.join(" ")}`.trim();
+      }
       res.writeHead(200, { "content-type": "text/event-stream" });
       for (const part of [text.slice(0, 6), text.slice(6)]) {
         res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);

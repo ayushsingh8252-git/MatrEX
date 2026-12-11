@@ -141,6 +141,7 @@ pub async fn forget_text(state: &AppState, user_id: Uuid) -> ApiResult<()> {
 #[derive(sqlx::FromRow)]
 struct TailoredRow {
     content: sqlx::types::Json<tailor::Tailored>,
+    proposal: Option<sqlx::types::Json<crate::tailor_change::Proposal>>,
     ai_lines: i32,
     chosen: bool,
     created_at: DateTime<Utc>,
@@ -153,11 +154,12 @@ fn view(r: &TailoredRow, application_id: Uuid) -> Value {
         "aiLines": r.ai_lines,
         "chosen": r.chosen,
         "createdAt": r.created_at,
+        "proposal": r.proposal.as_ref().map(|p| &p.0),
     })
 }
 
 async fn load_tailored(state: &AppState, user_id: Uuid, application_id: Uuid) -> ApiResult<Option<TailoredRow>> {
-    Ok(sqlx::query_as("SELECT content, ai_lines, chosen, created_at FROM tailored_resumes WHERE application_id = $1 AND user_id = $2")
+    Ok(sqlx::query_as("SELECT content, proposal, ai_lines, chosen, created_at FROM tailored_resumes WHERE application_id = $1 AND user_id = $2")
         .bind(application_id)
         .bind(user_id)
         .fetch_optional(&state.db)
@@ -243,12 +245,12 @@ pub async fn make_tailored(
         }
     }
 
-    let contact: Vec<&str> = [email.as_str(), phone.as_str(), city.as_str()].into_iter().filter(|s| !s.trim().is_empty()).collect();
-    let headline = headline.filter(|h| !h.trim().is_empty()).unwrap_or(role);
-    let docx = crate::docx::build(&name, &contact.join(" · "), &headline, &tailor::to_sections(&t)).map_err(AppError::Internal)?;
+    let _ = (name, email, phone, city, headline, role);
+    let docx = build_docx(&state, user.id, &t).await?;
     sqlx::query(
         "INSERT INTO tailored_resumes (application_id, user_id, content, docx, ai_lines) VALUES ($1, $2, $3, $4, $5) \
-         ON CONFLICT (application_id) DO UPDATE SET content = EXCLUDED.content, docx = EXCLUDED.docx, ai_lines = EXCLUDED.ai_lines, created_at = now()",
+         ON CONFLICT (application_id) DO UPDATE SET content = EXCLUDED.content, docx = EXCLUDED.docx, ai_lines = EXCLUDED.ai_lines, \
+           proposal = NULL, created_at = now()",
     )
     .bind(id)
     .bind(user.id)
@@ -266,6 +268,93 @@ pub async fn make_tailored(
     .await?;
     let row = load_tailored(&state, user.id, id).await?.expect("just saved");
     Ok(Json(view(&row, id)))
+}
+
+/// The Word file for a tailored resume, with the candidate's name, contact
+/// line and headline.
+async fn build_docx(state: &AppState, user_id: Uuid, t: &tailor::Tailored) -> ApiResult<Vec<u8>> {
+    let (name, email, phone, city, headline, role): (String, String, String, String, Option<String>, String) = sqlx::query_as(
+        "SELECT full_name, contact_email, phone, current_location, headline, role_title FROM candidate_profiles WHERE user_id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(&state.db)
+    .await?;
+    let contact: Vec<&str> = [email.as_str(), phone.as_str(), city.as_str()].into_iter().filter(|s| !s.trim().is_empty()).collect();
+    let headline = headline.filter(|h| !h.trim().is_empty()).unwrap_or(role);
+    crate::docx::build(&name, &contact.join(" · "), &headline, &tailor::to_sections(t)).map_err(AppError::Internal)
+}
+
+#[derive(Deserialize)]
+pub struct ChangeBody {
+    instruction: String,
+}
+
+/// "Change it": asks the AI to edit the tailored resume per the candidate's
+/// instruction, checks every edit, and stores the result as a proposal.
+pub async fn propose_change(State(state): State<AppState>, user: AuthUser, Path(id): Path<Uuid>, Json(b): Json<ChangeBody>) -> ApiResult<Json<Value>> {
+    use crate::tailor_change::{self as change, MAX_INSTRUCTION};
+    let instruction = b.instruction.split_whitespace().collect::<Vec<_>>().join(" ");
+    crate::error::Validator::default()
+        .check(!instruction.is_empty() && instruction.chars().count() <= MAX_INSTRUCTION, "instruction", "Write what to change, in under 300 characters.")
+        .finish()?;
+    let row = load_tailored(&state, user.id, id).await?.ok_or_else(|| AppError::NotFound("Make a tailored resume first.".into()))?;
+    let Some(ai) = super::agent::ai_for(&state, user.id).await? else {
+        return Err(AppError::Conflict("Turn on AI help in Settings to change your resume by instruction.".into()));
+    };
+    if crate::audit::count_today(&state.db, user.id, "ai_tailor").await? >= tailor::DAILY_TAILOR {
+        crate::audit::record(&state.db, user.id, "limit_hit", json!({ "limit": "ai_tailor" })).await?;
+        return Err(AppError::TooManyRequests(format!("You can use AI on resumes {} times a day. Try again tomorrow.", tailor::DAILY_TAILOR)));
+    }
+    let (title, job_skills): (String, Vec<String>) =
+        sqlx::query_as("SELECT j.title, j.skills FROM applications a JOIN jobs j ON j.id = a.job_id WHERE a.id = $1").bind(id).fetch_one(&state.db).await?;
+    crate::audit::record(
+        &state.db,
+        user.id,
+        "ai_tailor",
+        json!({ "applicationId": id, "instruction": true, "sent": ["your tailored resume lines (no contact details)", "your instruction", "the job's title and skills"], "to": ai.vendor() }),
+    )
+    .await?;
+    let reply = ai.stream(change::SYSTEM, &change::prompt(&row.content.0, &instruction, &title, &job_skills), |_| {}).await.map_err(|e| {
+        tracing::warn!("tailor change: AI failed: {e:#}");
+        AppError::Conflict("The AI is busy right now. Try again in a minute.".into())
+    })?;
+    let Some(v) = crate::llm::parse_json_object(&reply.text).filter(|_| reply.stop_reason.as_deref() == Some("end_turn")) else {
+        return Err(AppError::Conflict("The AI's answer couldn't be used. Try saying it another way.".into()));
+    };
+    let proposal = change::apply(&row.content.0, &v, &instruction);
+    sqlx::query("UPDATE tailored_resumes SET proposal = $3 WHERE application_id = $1 AND user_id = $2")
+        .bind(id)
+        .bind(user.id)
+        .bind(sqlx::types::Json(&proposal))
+        .execute(&state.db)
+        .await?;
+    Ok(Json(json!(proposal)))
+}
+
+/// Keeps the proposal: it becomes the tailored resume (and its Word file).
+pub async fn keep_change(State(state): State<AppState>, user: AuthUser, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
+    let row = load_tailored(&state, user.id, id).await?.ok_or_else(|| AppError::NotFound("No tailored resume yet.".into()))?;
+    let Some(p) = row.proposal else {
+        return Err(AppError::Conflict("There's no change waiting to be kept.".into()));
+    };
+    let t = p.0.content;
+    let ai_lines = t.sections.iter().flat_map(|s| &s.entries).flat_map(|e| &e.lines).filter(|l| l.ai).count();
+    let docx = build_docx(&state, user.id, &t).await?;
+    sqlx::query("UPDATE tailored_resumes SET content = $3, docx = $4, ai_lines = $5, proposal = NULL, created_at = now() WHERE application_id = $1 AND user_id = $2")
+        .bind(id)
+        .bind(user.id)
+        .bind(sqlx::types::Json(&t))
+        .bind(&docx)
+        .bind(ai_lines as i32)
+        .execute(&state.db)
+        .await?;
+    crate::audit::record(&state.db, user.id, "resume_changed", json!({ "applicationId": id, "changes": p.0.changes.len() })).await?;
+    get_tailored(State(state), user, Path(id)).await
+}
+
+pub async fn discard_change(State(state): State<AppState>, user: AuthUser, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
+    sqlx::query("UPDATE tailored_resumes SET proposal = NULL WHERE application_id = $1 AND user_id = $2").bind(id).bind(user.id).execute(&state.db).await?;
+    get_tailored(State(state), user, Path(id)).await
 }
 
 #[derive(Deserialize)]

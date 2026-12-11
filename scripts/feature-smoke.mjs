@@ -429,7 +429,36 @@ async function phase7() {
   globalThis.EXPORT_KEYS = [...(globalThis.EXPORT_KEYS ?? []), "assistantChats"];
 }
 
-const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4, 5: phase5, 6: phase6, 7: phase7 };
+/** "Change it" on the tailored resume (needs the mock AI). */
+async function resumeChange() {
+  const id = ctx.app.id;
+  const st = (await call("GET", "/me/assistant")).data;
+  if (!st.available) return console.log("  (no AI on this server: skipping Change it checks)");
+  await setSettings({ aiDrafts: true, keepResumeText: true });
+  const before = (await call("POST", `/me/applications/${id}/tailor`, { ai: false })).data;
+  const empty = await call("POST", `/me/applications/${id}/tailor/change`, { instruction: "  " });
+  check("change it: empty instruction refused", empty.status === 400 || empty.status === 422, empty.status);
+  const p = await call("POST", `/me/applications/${id}/tailor/change`, { instruction: "Make it shorter and mention Kubernetes" });
+  check("change it: proposal made", p.status === 200 && Array.isArray(p.data.changes), p.data);
+  check("change it: removal proposed", p.data.changes.some((c) => c.kind === "removed" && c.lineId), p.data.changes);
+  check("change it: added skill refused", p.data.refused.length === 1 && !p.data.changes.some((c) => c.kind === "reworded"), p.data);
+  const waiting = (await call("GET", `/me/applications/${id}/tailor`)).data;
+  check("change it: nothing changed before Keep", JSON.stringify(waiting.content) === JSON.stringify(before.content) && waiting.proposal, waiting);
+  const kept = await call("PUT", `/me/applications/${id}/tailor/change`);
+  const count = (t) => t.content.sections.flatMap((s) => s.entries).flatMap((e) => e.lines).length;
+  check("change it: kept", kept.status === 200 && count(kept.data) === count(before) - 1 && !kept.data.proposal, kept.data);
+  const text = JSON.stringify(kept.data.content);
+  check("change it: no Kubernetes added", !text.includes("Kubernetes"), text.slice(0, 200));
+  const again = await call("PUT", `/me/applications/${id}/tailor/change`);
+  check("change it: keep only once", again.status === 409, again.status);
+  await call("POST", `/me/applications/${id}/tailor/change`, { instruction: "Shorter again" });
+  const disc = await call("DELETE", `/me/applications/${id}/tailor/change`);
+  check("change it: discard leaves resume as it was", count(disc.data) === count(kept.data) && !disc.data.proposal, disc.data);
+  const audit = (await call("GET", "/me/audit")).data;
+  check("audit: change recorded", audit.some((x) => x.action === "resume_changed"), audit.map((x) => x.action));
+}
+
+const PHASES = { 0: phase0, 1: phase1, 2: phase2, 3: phase3, 4: phase4, 5: phase5, 6: phase6, 7: phase7, "1b": resumeChange };
 
 (async () => {
   const up = await call("POST", "/auth/signup", { fullName: "Feature Smoke", email, password });

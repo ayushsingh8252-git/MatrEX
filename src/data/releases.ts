@@ -18,6 +18,13 @@ export const BADGE_DAYS = 14;
 
 export const RELEASES: Release[] = [
   {
+    id: "resume-change",
+    title: "Change your resume by typing",
+    body: "Under a tailored resume, type what you want (\"focus on backend\", \"make it shorter\"). You see every change before keeping it; nothing new is ever added.",
+    to: "/applications",
+    date: "2026-12-11",
+  },
+  {
     id: "chat-history",
     title: "Assistant: saved chats and next steps",
     body: "Keep your chats with the assistant (off until you turn it on; 90 days), and get one-tap links to your next step under each answer.",

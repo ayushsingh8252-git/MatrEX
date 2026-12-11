@@ -7,6 +7,7 @@ import { NewBadge } from "@/components/ui/NewBadge";
 import { markFeatureSeen } from "@/hooks/useFeatureSeen";
 import { api, ApiError, type TailoredResume } from "@/services/api";
 import { useAppState } from "@/store/AppState";
+import { ResumeChangeBox } from "@/components/applications/ResumeChangeBox";
 
 /**
  * "Tailored resume" inside an application's package: the candidate's own
@@ -121,6 +122,7 @@ export function TailorSection({ applicationId }: { applicationId: string }) {
           {busy ? "Tailoring…" : "Tailor again"}
         </button>
       </div>
+      <ResumeChangeBox applicationId={applicationId} tailored={t} onChange={setT} />
       {details && (
         <div className="mt-2 space-y-2">
           {aiControl}

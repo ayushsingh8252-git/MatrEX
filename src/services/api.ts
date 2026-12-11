@@ -350,6 +350,10 @@ export const api = {
   chooseTailored: (applicationId: string, chosen: boolean) =>
     http<TailoredResume>("PUT", `/me/applications/${applicationId}/tailor/choose`, { chosen }),
   tailoredFileUrl: (applicationId: string) => `${API_BASE_URL}/api/me/applications/${applicationId}/tailor/file`,
+  proposeResumeChange: (applicationId: string, instruction: string) =>
+    http<ResumeProposal>("POST", `/me/applications/${applicationId}/tailor/change`, { instruction }),
+  keepResumeChange: (applicationId: string) => http<TailoredResume>("PUT", `/me/applications/${applicationId}/tailor/change`),
+  discardResumeChange: (applicationId: string) => http<TailoredResume>("DELETE", `/me/applications/${applicationId}/tailor/change`),
 
   getCoverLetter: (applicationId: string) => http<CoverLetter>("GET", `/me/applications/${applicationId}/cover-letter`),
   writeCoverLetter: (applicationId: string, ai: boolean) => http<CoverLetter>("POST", `/me/applications/${applicationId}/cover-letter`, { ai }),
@@ -498,6 +502,21 @@ export interface TailoredResume {
   aiLines: number;
   chosen: boolean;
   createdAt: string;
+  /** A "Change it" proposal waiting to be kept or discarded. */
+  proposal?: ResumeProposal | null;
+}
+
+export type ResumeChange =
+  | { kind: "reworded"; lineId: string; before: string; after: string }
+  | { kind: "removed"; lineId: string; text: string }
+  | { kind: "sectionsReordered"; order: string[] }
+  | { kind: "linesReordered"; heading: string };
+
+export interface ResumeProposal {
+  instruction: string;
+  changes: ResumeChange[];
+  refused: string[];
+  note: string | null;
 }
 
 export interface MemoryFact {

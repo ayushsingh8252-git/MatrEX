@@ -17,6 +17,7 @@ mod error;
 mod factcheck;
 mod followups;
 mod insights;
+mod tailor_change;
 mod learn;
 mod llm;
 mod mailer;
