@@ -56,6 +56,7 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `LANGFUSE_ENVIRONMENT` | API | `development`; `production` with `docker-compose.prod.yml` |
 | `LANGFUSE_CAPTURE_CONTENT` | API | `false`. Also send prompts and replies, with emails, phone numbers, links and `Name:` lines masked |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | unset. Turn on **Continue with Google** (set both). The Google client's redirect URI must be `${APP_URL}/api/auth/google/callback`. Setup: `deploy/EC2.md` |
+| `PASSWORD_LOGIN` | API | `false`. Once Google sign-in is on, the login page hides the email and password form; `true` shows both. Without Google the form always shows. `/login?password=1` opens it for accounts whose address isn't a Google account; the password endpoints stay on |
 | `APP_URL` | API | `CORS_ORIGIN`. Public frontend address, used in links the bot sends. "View in MATRIX" buttons appear only when it isn't localhost |
 | `VITE_API_PROXY` | Vite | `http://localhost:8080` |
 | `VITE_API_BASE_URL` | frontend | empty (same origin). Set it only when the API is on another origin |
@@ -77,6 +78,9 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `GET/POST /me/applications`, `PATCH/DELETE /me/applications/{id}` | tracker. Creating one never contacts the employer |
 | `GET /me/saved`, `PUT/DELETE /me/saved/{jobId}` | saved jobs |
 | `GET/PUT /me/settings`, `GET /me/activity` | preferences, activity derived from real events |
+| `POST /me/resume/review` `{sections?}` | ATS score, slop rate, what to add; for the uploaded file, or for edited sections. Rules only, nothing stored |
+| `POST /me/resume/suggest` `{sections}` | AI rewrites (fact-checked) and ideas; needs AI help and "Keep my resume text"; 15 a day |
+| `GET/PUT /me/resume/document`, `GET …/document/file`, `POST …/document/reread` | the editable resume text, as a Word file, and read again from the upload |
 | `GET/PUT/DELETE /me/telegram`, `POST /me/telegram/link` | Telegram status, pause/resume alerts, disconnect; one-time connect link (valid 15 min) |
 | `GET/DELETE /me/extension`, `POST /me/extension/token` | browser extension status, disconnect; a new connection code (shown once, replaces the old) |
 | `POST /me/agent/runs/{id}/browser`, `/submit`, `/self`; `GET /me/agent/runs/{id}/shots/{seq}` | cloud browser: fill the form, submit the approved filled form, finish it yourself; step screenshots |
@@ -113,7 +117,7 @@ With a text AI key set (`GROQ_API_KEY`, or `ANTHROPIC_API_KEY`), and only for ca
 
 **Live test with the real providers:** `scripts/ai-live-e2e.mjs` (needs the keys in `.env`, the worker profile and internet; it makes a few dozen small API calls).
 
-**AI tracing.** With the Langfuse keys set, every AI task is one trace (`answer-question`, `write-application-email`, `draft-form-answers`, `write-cover-letter`, `tailor-resume`, `change-resume`, `match-form-labels`, `find-apply-button`, `check-filled-form`, `read-submit-result`). Inside it, each request to a model is a generation (model, tokens, cost, time to first word; a retry is its own generation) and each check on the reply is a guardrail. `outcome` in the metadata says how it ended, and `prompt_version` changes when the system prompt does. Traces of one agent run share a session. Keep these names stable: dashboards and evaluators filter on them. Langfuse has no price for Groq's `gpt-oss-120b`, so `server/src/observe.rs` holds it; update it when Groq changes its prices. Screenshots and form page text are never sent.
+**AI tracing.** With the Langfuse keys set, every AI task is one trace (`answer-question`, `write-application-email`, `draft-form-answers`, `write-cover-letter`, `tailor-resume`, `change-resume`, `review-resume`, `match-form-labels`, `find-apply-button`, `check-filled-form`, `read-submit-result`). Inside it, each request to a model is a generation (model, tokens, cost, time to first word; a retry is its own generation) and each check on the reply is a guardrail. `outcome` in the metadata says how it ended, and `prompt_version` changes when the system prompt does. Traces of one agent run share a session. Keep these names stable: dashboards and evaluators filter on them. Langfuse has no price for Groq's `gpt-oss-120b`, so `server/src/observe.rs` holds it; update it when Groq changes its prices. Screenshots and form page text are never sent.
 
 Testing without a real key: `scripts/llm-e2e.mjs` runs a mock Claude API on port 8098. Start the API with `GROQ_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY=test-key-not-real ANTHROPIC_BASE_URL=http://host.docker.internal:8098 docker compose up -d` (the empty values keep the real keys in `.env` out of the mock test), then run `node scripts/llm-e2e.mjs`. Run `scripts/api-smoke.mjs` without the key: it checks the template wording.
 
@@ -211,7 +215,7 @@ curl -X POST -H "x-admin-token: $ADMIN_TOKEN" http://localhost:8080/api/admin/cr
 
 `server/src/matching.rs` (and its browser copy `src/lib/matching.ts`, used for the signed-out preview) scores skills 60 · experience 20 · location 10 · role 10. Skills are compared through one shared dictionary (`server/src/skills.rs`), so "ReactJS" on a resume matches "React" on a job. A listing with no stated experience gets a neutral experience score.
 
-Uploaded PDF and DOCX resumes are read once to find skills; only the skill names are stored, not the text. The candidate chooses which suggested skills to add. Legacy `.doc` files and scanned PDFs are stored but not read.
+Uploaded PDF and DOCX resumes are read once to find skills; only the skill names are stored, not the text (unless "Keep my resume text" is on). PDFs are read with Poppler's `pdftotext` (in the image), which keeps words, bullets and columns together; `pdf-extract` is the fallback. The candidate chooses which suggested skills to add. Legacy `.doc` files and scanned PDFs are stored but not read.
 
 After each crawl, new listings are scored for every candidate with job alerts on; matches at or above their threshold appear in the bell menu.
 

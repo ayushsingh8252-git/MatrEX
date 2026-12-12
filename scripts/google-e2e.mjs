@@ -155,7 +155,8 @@ try {
 
   /* 1. providers and the redirect to Google */
   let r = await api("GET", "/api/auth/providers");
-  check("providers: Google offered", r.status === 200 && r.data.google === true && r.data.password === true, JSON.stringify(r.data));
+  // The login page hides the password form once Google is on (PASSWORD_LOGIN=true shows both).
+  check("providers: Google offered", r.status === 200 && r.data.google === true && typeof r.data.password === "boolean", JSON.stringify(r.data));
 
   const start = await fetch(`${BASE}/api/auth/google?next=${encodeURIComponent("/jobs?q=react")}`, { redirect: "manual" });
   const to = new URL(start.headers.get("location") ?? "http://x");

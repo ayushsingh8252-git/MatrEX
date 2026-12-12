@@ -61,6 +61,12 @@ pub const STANDARD: &[Standard] = &[
         required: false,
     },
     Standard {
+        key: "leetcode_url",
+        question: "LeetCode or coding profile URL",
+        hint: "Optional.",
+        required: false,
+    },
+    Standard {
         key: "portfolio_url",
         question: "Portfolio or website URL",
         hint: "Optional.",

@@ -345,6 +345,11 @@ export const api = {
   resumeCheck: () => http<ResumeCheck>("GET", "/me/resume/check"),
   getResumeDocument: () => http<ResumeDocument>("GET", "/me/resume/document"),
   saveResumeDocument: (sections: ResumeSection[]) => http<ResumeDocument>("PUT", "/me/resume/document", { sections }),
+  rereadResumeDocument: () => http<ResumeDocument>("POST", "/me/resume/document/reread"),
+  resumeDocumentFileUrl: () => `${API_BASE_URL}/api/me/resume/document/file`,
+  /** ATS score, slop rate and what to add; without sections, for the uploaded file. Nothing is stored. */
+  reviewResume: (sections?: ResumeSection[]) => http<ResumeReview>("POST", "/me/resume/review", { sections }),
+  suggestResume: (sections: ResumeSection[]) => http<ResumeSuggestions>("POST", "/me/resume/suggest", { sections }),
   getTailored: (applicationId: string) => http<TailoredResume>("GET", `/me/applications/${applicationId}/tailor`),
   tailorResume: (applicationId: string, ai: boolean) => http<TailoredResume>("POST", `/me/applications/${applicationId}/tailor`, { ai }),
   chooseTailored: (applicationId: string, chosen: boolean) =>
@@ -472,6 +477,36 @@ export interface ResumeCheck {
   missingKeywords: string[];
 }
 
+export interface ResumeSuggestion {
+  id: string;
+  kind: "link" | "project-link" | "result" | "section" | "keywords" | "wording";
+  title: string;
+  detail: string;
+  answerKey?: string;
+  entryId?: string;
+}
+
+export interface ResumeReview {
+  ats: ResumeCheck;
+  /** Share of lines that sound generic: about wording, not who wrote them. */
+  slop: { rate: number; lines: number; flagged: { id: string; text: string; reasons: string[] }[] };
+  suggestions: ResumeSuggestion[];
+  links: { key: string; url: string }[];
+}
+
+export interface ResumeSuggestions {
+  rewrites: { lineId: string; before: string; after: string }[];
+  ideas: { entryId?: string; about: string; text: string }[];
+  refused: number;
+}
+
+export interface ResumeEntry {
+  id: string;
+  heading: string;
+  link?: string;
+  bullets: ResumeBullet[];
+}
+
 export interface ResumeBullet {
   id: string;
   text: string;
@@ -481,7 +516,7 @@ export interface ResumeSection {
   id: string;
   kind: string;
   title: string;
-  entries: { id: string; heading: string; bullets: ResumeBullet[] }[];
+  entries: ResumeEntry[];
 }
 
 export interface ResumeDocument {
@@ -511,6 +546,8 @@ export interface TailoredResume {
   aiLines: number;
   chosen: boolean;
   createdAt: string;
+  /** The resume's text changed after this was made. */
+  stale: boolean;
   /** A "Change it" proposal waiting to be kept or discarded. */
   proposal?: ResumeProposal | null;
 }

@@ -28,7 +28,11 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [google, setGoogle] = useState(false);
+  const [providers, setProviders] = useState<{ password: boolean; google: boolean }>();
+  // "?password=1" brings the email form back, for accounts made with a
+  // password on an address that isn't a Google account.
+  const google = providers?.google ?? false;
+  const passwordForm = params.get("password") === "1" || (providers ? providers.password : !apiAvailable);
   const stats = usePublicStats();
   const googleError = GOOGLE_ERRORS[params.get("error") ?? ""];
 
@@ -37,8 +41,8 @@ export default function Login() {
     let live = true;
     api
       .providers()
-      .then((p) => live && setGoogle(p.google))
-      .catch(() => {});
+      .then((p) => live && setProviders(p))
+      .catch(() => live && setProviders({ password: true, google: false }));
     return () => {
       live = false;
     };
@@ -154,14 +158,17 @@ export default function Login() {
                 <GoogleG className="size-[18px]" />
                 {mode === "signup" ? "Sign up with Google" : "Continue with Google"}
               </a>
+              {passwordForm && (
               <div className="mt-6 flex items-center gap-3 text-[11px] font-medium tracking-[0.18em] text-ink-400 uppercase">
                 <span className="h-px flex-1 bg-ink-200" />
                 or with email
                 <span className="h-px flex-1 bg-ink-200" />
               </div>
+              )}
             </>
           )}
 
+          {passwordForm && (
           <form onSubmit={submit} className={cn("space-y-4", google ? "mt-5" : "mt-6")} noValidate>
             {mode === "signup" && (
               <Field label="Full name" htmlFor="l-name" error={errors.name}>
@@ -190,11 +197,14 @@ export default function Login() {
               {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Log in"}
             </Button>
           </form>
+          )}
 
           <p className="mt-5 flex items-start gap-2 text-[12.5px] leading-relaxed text-ink-500">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-signal-600" />
-            Passwords are hashed with Argon2 and never stored in plain text. MATRIX never contacts employers without
-            your approval.
+            {passwordForm
+              ? "Passwords are hashed with Argon2 and never stored in plain text."
+              : "MATRIX only gets your name and email address from Google, never your password or your mail."}{" "}
+            MATRIX never contacts employers without your approval.
           </p>
         </div>
       </div>

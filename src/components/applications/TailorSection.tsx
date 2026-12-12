@@ -108,6 +108,11 @@ export function TailorSection({ applicationId }: { applicationId: string }) {
         {t.aiLines > 0 && `, ${t.aiLines} rephrased by AI`}.
         {c.missing.length > 0 && ` Not on your resume: ${c.missing.slice(0, 4).join(", ")} (never added).`}
       </p>
+      {t.stale && (
+        <p className="mt-1.5 rounded-md bg-amber-50 px-2 py-1 text-[12px] text-amber-800">
+          Your resume&apos;s text has changed since this was made. Tailor again to use the new text and layout.
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <a
           href={api.tailoredFileUrl(applicationId)}

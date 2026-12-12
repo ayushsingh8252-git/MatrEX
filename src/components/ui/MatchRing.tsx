@@ -4,13 +4,13 @@ import { matchTone } from "@/lib/matching";
 const toneColor = { high: "var(--color-signal-500)", mid: "#f59e0b", low: "var(--color-ink-400)" };
 
 /** Circular match-percentage indicator. */
-export function MatchRing({ score, size = 44, className }: { score: number; size?: number; className?: string }) {
+export function MatchRing({ score, size = 44, className, label = "match" }: { score: number; size?: number; className?: string; label?: string }) {
   const stroke = size > 50 ? 5 : 3.5;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const tone = matchTone(score);
   return (
-    <div className={cn("relative shrink-0", className)} style={{ width: size, height: size }} title={`${score}% match`}>
+    <div className={cn("relative shrink-0", className)} style={{ width: size, height: size }} title={`${score}% ${label}`}>
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-ink-100)" strokeWidth={stroke} />
         <circle
@@ -33,7 +33,7 @@ export function MatchRing({ score, size = 44, className }: { score: number; size
         )}
       >
         {score}
-        <span className="sr-only">% match</span>
+        <span className="sr-only">% {label}</span>
       </span>
     </div>
   );

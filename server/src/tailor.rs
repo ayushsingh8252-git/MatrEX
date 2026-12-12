@@ -51,6 +51,8 @@ pub struct Line {
 pub struct TEntry {
     pub id: String,
     pub heading: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     pub lines: Vec<Line>,
     /// Lines left out as less relevant to this job.
     #[serde(default)]
@@ -101,6 +103,59 @@ fn score(line: &str, job_keys: &HashSet<String>, job_words: &HashSet<String>) ->
     shows(line, job_keys).len() * 3 + words(line).intersection(job_words).count()
 }
 
+/// The skills section, the job's skills first. "Languages: Java, SQL" groups
+/// stay groups. Skills are kept as the candidate wrote them; from the profile
+/// only ones the job asks for are added.
+fn skill_lines(s: &Section, candidate_skills: &[String], job_keys: &HashSet<String>) -> Vec<Line> {
+    let asked = |item: &str| skills::extract(item).iter().any(|k| job_keys.contains(&skills::key(k)));
+    let mut groups: Vec<(Option<String>, Vec<String>)> = Vec::new();
+    for b in s.entries.iter().flat_map(|e| e.bullets.iter()) {
+        let (label, list) = match b.text.split_once(':') {
+            Some((l, rest)) if l.chars().count() <= 40 && !rest.trim().is_empty() => (Some(l.trim().to_string()), rest),
+            _ => (None, b.text.as_str()),
+        };
+        // Commas inside brackets belong to one skill: "AWS (EC2, S3)".
+        let mut items = vec![String::new()];
+        let mut depth = 0i32;
+        for c in list.chars() {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            if depth <= 0 && matches!(c, ',' | '|' | ';' | '•') {
+                items.push(String::new());
+            } else {
+                items.last_mut().expect("one item").push(c);
+            }
+        }
+        let items: Vec<String> = items.iter().map(|i| i.trim().trim_end_matches('.').to_string()).filter(|i| !i.is_empty()).collect();
+        match groups.last_mut() {
+            Some((None, last)) if label.is_none() => last.extend(items),
+            _ => groups.push((label, items)),
+        }
+    }
+    let mut seen: HashSet<String> =
+        groups.iter().flat_map(|(_, items)| items.iter().flat_map(|i| skills::extract(i).into_iter().chain([i.clone()]))).map(|k| skills::key(&k)).collect();
+    let extra: Vec<String> = candidate_skills.iter().filter(|k| job_keys.contains(&skills::key(k)) && seen.insert(skills::key(k))).cloned().collect();
+    if !extra.is_empty() {
+        match groups.iter_mut().find(|(label, _)| label.is_none()) {
+            Some((_, items)) => items.extend(extra),
+            None => groups.push((Some("Also".into()), extra)),
+        }
+    }
+    groups
+        .into_iter()
+        .enumerate()
+        .map(|(i, (label, mut items))| {
+            items.sort_by_key(|k| !asked(k));
+            let list = items.join(", ");
+            let text = label.map(|l| format!("{l}: {list}")).unwrap_or(list);
+            Line { id: format!("{}e1skills{}", s.id, if i == 0 { String::new() } else { i.to_string() }), text, original: None, ai: false, shows: Vec::new() }
+        })
+        .collect()
+}
+
 /// The rules part: pick and order the candidate's lines for the job.
 pub fn by_rules(sections: &[Section], candidate_skills: &[String], job: &JobInfo) -> Tailored {
     let job_keys: HashSet<String> = job.skills.iter().map(|s| skills::key(s)).collect();
@@ -125,6 +180,7 @@ pub fn by_rules(sections: &[Section], candidate_skills: &[String], job: &JobInfo
         TEntry {
             id: e.id.clone(),
             heading: e.heading.clone(),
+            link: e.link.clone(),
             lines: ranked
                 .iter()
                 .take(keep)
@@ -146,6 +202,7 @@ pub fn by_rules(sections: &[Section], candidate_skills: &[String], job: &JobInfo
                 .map(|e| TEntry {
                     id: e.id.clone(),
                     heading: e.heading.clone(),
+                    link: e.link.clone(),
                     lines: e.bullets.iter().map(|b| Line { id: b.id.clone(), text: b.text.clone(), original: None, ai: false, shows: shows(&b.text, &job_keys) }).collect(),
                     dropped: 0,
                 })
@@ -159,16 +216,9 @@ pub fn by_rules(sections: &[Section], candidate_skills: &[String], job: &JobInfo
             moved += entries.iter().zip(&before).filter(|(e, id)| &e.id != *id).count();
         }
         if s.kind == "skills" {
-            // One skills line: the job's skills the candidate has, then the rest.
-            let mut have: Vec<String> = skills::canonical_list(candidate_skills.iter().cloned().chain(entries.iter().flat_map(|e| e.lines.iter().flat_map(|l| skills::extract(&l.text))))).into_iter().collect();
-            have.sort_by_key(|s| !job_keys.contains(&skills::key(s)));
-            if !have.is_empty() {
-                entries = vec![TEntry {
-                    id: format!("{}e1", s.id),
-                    heading: String::new(),
-                    lines: vec![Line { id: format!("{}e1skills", s.id), text: have.join(", "), original: None, ai: false, shows: Vec::new() }],
-                    dropped: 0,
-                }];
+            let lines = skill_lines(s, candidate_skills, &job_keys);
+            if !lines.is_empty() {
+                entries = vec![TEntry { id: format!("{}e1", s.id), heading: String::new(), link: None, lines, dropped: 0 }];
             }
         }
         out.push(TSection { id: s.id.clone(), kind: s.kind.clone(), title: s.title.clone(), entries });
@@ -248,7 +298,7 @@ pub fn to_sections(t: &Tailored) -> Vec<Section> {
             entries: s
                 .entries
                 .iter()
-                .map(|e| Entry { id: e.id.clone(), heading: e.heading.clone(), bullets: e.lines.iter().map(|l| Bullet { id: l.id.clone(), text: l.text.clone() }).collect() })
+                .map(|e| Entry { id: e.id.clone(), heading: e.heading.clone(), link: e.link.clone(), bullets: e.lines.iter().map(|l| Bullet { id: l.id.clone(), text: l.text.clone() }).collect() })
                 .collect(),
         })
         .collect()

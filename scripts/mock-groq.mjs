@@ -31,6 +31,15 @@ http
           reply.rewrite = { [entry.lines[0].lineId]: `${entry.lines[0].text} using Kubernetes and Terraform` };
         }
         text = JSON.stringify(reply);
+      } else if (system.startsWith("You help a candidate improve their own resume")) {
+        // Resume suggestions: one line with an added skill (must be refused),
+        // one good idea and one with a made-up figure (must be refused).
+        const resume = JSON.parse(/<resume>\n([\s\S]*?)\n<\/resume>/.exec(user)?.[1] ?? "[]");
+        const weak = resume.flatMap((s) => s.entries).flatMap((e) => e.lines).find((l) => l.weak);
+        text = JSON.stringify({
+          rewrites: weak ? { [weak.lineId]: `${weak.text} with Kubernetes` } : {},
+          ideas: [{ entryId: "", text: "How many people used it? Add the real number." }, { entryId: "", text: "Say you cut costs by 87%." }],
+        });
       } else {
         const tags = ["memory", "insights", "applications"].filter((t) => system.includes(`<${t}>`)).map((t) => `[${t}]`);
         text = `Mock answer. ${tags.join(" ")}`.trim();

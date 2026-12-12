@@ -13,8 +13,7 @@ import { MatchRing } from "@/components/ui/MatchRing";
 import { ProgressBar } from "@/components/ui/Feedback";
 import { TagInput } from "@/components/profile/TagInput";
 import { ResumeUpload } from "@/components/profile/ResumeUpload";
-import { ResumeCheckCard } from "@/components/profile/ResumeCheckCard";
-import { ResumeTextCard } from "@/components/profile/ResumeTextCard";
+import { ResumeStudio } from "@/components/profile/ResumeStudio";
 import { GoalsCard } from "@/components/profile/GoalsCard";
 import { SkillGapCard } from "@/components/insights/SkillGapCard";
 import { initials } from "@/components/layout/Sidebar";
@@ -82,7 +81,7 @@ export default function Profile() {
     <>
       <PageHeader
         title="Resume & profile"
-        description="Your profile powers match scores and, in later phases, tailored applications. Keep it accurate — MATRIX never invents experience."
+        description="Your profile powers match scores and the applications MATRIX prepares for you. Keep it accurate — MATRIX never invents experience."
         actions={
           editing ? (
             <>
@@ -116,6 +115,8 @@ export default function Profile() {
               </div>
             </div>
           </Card>
+
+          {candidate.resume && <ResumeStudio resumeKey={candidate.resume.uploadedAt} />}
 
           <Section title="Personal details" description="How employers and MATRIX can reach you.">
             {editing ? (
@@ -328,13 +329,6 @@ export default function Profile() {
 
           <GoalsCard />
           <SkillGapCard />
-
-          {candidate.resume && (
-            <>
-              <ResumeCheckCard resumeKey={candidate.resume.uploadedAt} />
-              <ResumeTextCard resumeKey={candidate.resume.uploadedAt} />
-            </>
-          )}
 
           {candidate.resume && (
             <Card>

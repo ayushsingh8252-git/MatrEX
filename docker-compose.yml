@@ -83,6 +83,8 @@ services:
       # Leave both empty to offer email and password only.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # With Google on, the login page hides email and password unless true.
+      PASSWORD_LOGIN: ${PASSWORD_LOGIN:-false}
       # Only for tests against a mock Google; leave unset in real use.
       GOOGLE_AUTH_URL: ${GOOGLE_AUTH_URL:-}
       GOOGLE_TOKEN_URL: ${GOOGLE_TOKEN_URL:-}

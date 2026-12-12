@@ -145,6 +145,28 @@ async function phase1() {
   const pb = await call("PUT", "/me/resume/document", { sections: bad });
   check("resume text: contact line refused", pb.status === 400, pb.status);
 
+
+  // Improve your resume: score, slop rate, suggestions; nothing is stored.
+  const r0 = await call("POST", "/me/resume/review", {});
+  check("review: uploaded file", r0.status === 200 && r0.data.ats.score > 0 && r0.data.slop.lines > 0 && r0.data.suggestions.length > 0, r0.data);
+  const edited = structuredClone(d1.data.sections);
+  const entry = edited.find((s) => ["experience", "projects"].includes(s.kind)).entries[0];
+  entry.bullets[0].text = "Passionate about leveraging cutting-edge technologies";
+  const r1 = await call("POST", "/me/resume/review", { sections: edited });
+  check("review: generic line flagged", r1.data.slop?.flagged.some((f) => f.id === entry.bullets[0].id), r1.data);
+  check("review: higher slop rate", r1.data.slop?.rate > r0.data.slop?.rate, [r0.data.slop?.rate, r1.data.slop?.rate]);
+  const same = await call("GET", "/me/resume/document");
+  check("review: stores nothing", JSON.stringify(same.data.sections) === JSON.stringify(d1.data.sections));
+  check("review: contact details refused in lines", (await call("POST", "/me/resume/review", { sections: bad })).status === 400);
+  check("suggest: needs AI help on", (await call("POST", "/me/resume/suggest", { sections: edited })).status === 409);
+  await call("PUT", "/me/answers/github_url", { answer: "github.com/smoke-test" });
+  const r2 = await call("POST", "/me/resume/review", { sections: edited });
+  check("review: saved GitHub link counts", r2.data.links?.some((l) => l.key === "github_url") && !r2.data.suggestions.some((s) => s.id === "github"), r2.data);
+  const word = await call("GET", "/me/resume/document/file");
+  check("resume text as a Word file", word.status === 200 && Buffer.isBuffer(word.data) && word.data.subarray(0, 2).toString() === "PK", word.type);
+  const rr = await call("POST", "/me/resume/document/reread");
+  check("resume text read again", rr.status === 200 && rr.data.sections.length === d1.data.sections.length && rr.data.editedAt === null, rr.data);
+
   const t1 = await call("POST", `/me/applications/${app.data.id}/tailor`, { ai: false });
   check("tailored", t1.status === 200 && t1.data.content.sections.length > 0 && t1.data.chosen === false, t1.data);
   const source = d1.data.sections.flatMap((x) => x.entries.flatMap((e) => e.bullets.map((b) => b.text)));
@@ -436,6 +458,9 @@ async function resumeChange() {
   if (!st.available) return console.log("  (no AI on this server: skipping Change it checks)");
   await setSettings({ aiDrafts: true, keepResumeText: true });
   const before = (await call("POST", `/me/applications/${id}/tailor`, { ai: false })).data;
+  const doc = (await call("GET", "/me/resume/document")).data.sections;
+  const sg = await call("POST", "/me/resume/suggest", { sections: doc });
+  check("suggest: only checked suggestions", sg.status === 200 && sg.data.rewrites.length === 0 && sg.data.ideas.length === 1 && sg.data.refused >= 1, sg.data);
   const empty = await call("POST", `/me/applications/${id}/tailor/change`, { instruction: "  " });
   check("change it: empty instruction refused", empty.status === 400 || empty.status === 422, empty.status);
   const p = await call("POST", `/me/applications/${id}/tailor/change`, { instruction: "Make it shorter and mention Kubernetes" });

@@ -184,6 +184,7 @@ mod tests {
                     entries: vec![TEntry {
                         id: "e1".into(),
                         heading: "Backend Developer, Acme".into(),
+                        link: None,
                         lines: vec![
                             line("l1", "Built REST APIs in Java serving 2 million requests a day"),
                             line("l2", "Organised the team's weekly knowledge-sharing sessions"),

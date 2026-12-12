@@ -47,6 +47,10 @@ function describe(e: AuditEntry): string | null {
           : "AI (Google Gemini) read the page shown after Submit.";
     case "ai_assistant":
       return `You asked the assistant something; AI${d.to ? ` (${str(d.to)})` : ""} answered from your profile facts, applications and open jobs.`;
+    case "ai_tailor":
+      return `AI${d.to ? ` (${str(d.to)})` : ""} read your resume's lines, without contact details, to ${d.instruction ? "make the change you asked for" : "reword them for a job"}.`;
+    case "ai_resume_review":
+      return `AI${d.to ? ` (${str(d.to)})` : ""} read your resume's lines, without contact details, to suggest improvements.`;
     case "ai_consent_given":
       return "You turned on AI help.";
     case "ai_consent_withdrawn":

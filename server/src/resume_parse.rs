@@ -29,9 +29,15 @@ pub fn docx_xml(bytes: &[u8]) -> anyhow::Result<String> {
 
 pub(crate) fn docx_text(bytes: &[u8]) -> anyhow::Result<String> {
     let xml = docx_xml(bytes)?;
+    // List items have no bullet character in the file: give them one.
     let xml = xml
-        .replace("</w:p>", "\n")
-        .replace("<w:tab/>", " ")
+        .split("</w:p>")
+        .map(|p| {
+            let item = p.contains("<w:numPr>") || p.contains("w:val=\"ListBullet") || p.contains("w:val=\"ListParagraph");
+            format!("{}{p}\n", if item { "• " } else { "" })
+        })
+        .collect::<String>()
+        .replace("<w:tab/>", crate::pdf_text::GAP)
         .replace("<w:br/>", "\n");
     let mut out = String::with_capacity(xml.len() / 3);
     let mut in_tag = false;
@@ -53,7 +59,11 @@ pub(crate) fn docx_text(bytes: &[u8]) -> anyhow::Result<String> {
 
 fn extract_text(bytes: &[u8], content_type: &str) -> anyhow::Result<Option<String>> {
     match content_type {
-        "application/pdf" => Ok(Some(pdf_extract::extract_text_from_mem(bytes)?)),
+        // Poppler reads far more resumes correctly; the crate is the fallback.
+        "application/pdf" => match crate::pdf_text::read(bytes) {
+            Some(t) => Ok(Some(t)),
+            None => Ok(Some(pdf_extract::extract_text_from_mem(bytes)?)),
+        },
         t if t.contains("wordprocessingml") => Ok(Some(docx_text(bytes)?)),
         // legacy .doc (binary) is stored but not parsed
         _ => Ok(None),

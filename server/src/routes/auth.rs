@@ -205,5 +205,5 @@ pub async fn me(
 
 /// Which ways to sign in this server offers (public).
 pub async fn providers(State(state): State<AppState>) -> Json<serde_json::Value> {
-    Json(json!({ "password": true, "google": state.config.google.is_some() }))
+    Json(json!({ "password": state.config.password_login, "google": state.config.google.is_some() }))
 }

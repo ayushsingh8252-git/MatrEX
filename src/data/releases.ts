@@ -18,6 +18,13 @@ export const BADGE_DAYS = 14;
 
 export const RELEASES: Release[] = [
   {
+    id: "resume-studio",
+    title: "Improve your resume in MATRIX",
+    body: "On your Resume page: your ATS score and AI slop rate, what to add (GitHub, LeetCode, project links), an editor, and a clean Word file to download or send.",
+    to: "/profile#resume-check",
+    date: "2026-12-12",
+  },
+  {
     id: "contacts",
     title: "People to reach, every day",
     body: "HR, careers and founder contacts that matching companies publish on their own websites, each with where it was found and when it was last checked.",
@@ -78,13 +85,6 @@ export const RELEASES: Release[] = [
     title: "Resumes tailored to each job",
     body: "In an application's package: your own lines, picked and ordered for the job. Nothing invented; you choose whether to send it.",
     to: "/applications",
-    date: "2026-12-10",
-  },
-  {
-    id: "resume-check",
-    title: "Resume check",
-    body: "On your Resume page: will applicant-tracking systems read your resume, and what to fix.",
-    to: "/profile#resume-check",
     date: "2026-12-10",
   },
   {

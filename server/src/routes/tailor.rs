@@ -19,6 +19,7 @@ use crate::{
     error::{ApiResult, AppError},
     resume_doc::{self, Section},
     resume_parse::Text,
+    resume_review,
     tailor, AppState,
 };
 
@@ -43,8 +44,14 @@ pub async fn check(State(state): State<AppState>, user: AuthUser) -> ApiResult<J
         Text::Read(t) => Some(t),
         _ => None,
     };
-    // Skills the best matches ask for and the candidate lacks, most common first.
-    let mut scored = super::discovery::score_open_jobs(&state.db, user.id).await?;
+    let missing = best_match_missing(&state, user.id).await?;
+    let report = crate::resume_check::run(&bytes, &kind, text.as_deref(), &missing);
+    Ok(Json(serde_json::to_value(report).map_err(|e| AppError::Internal(e.into()))?))
+}
+
+/// Skills the best matches ask for and the candidate lacks, most common first.
+async fn best_match_missing(state: &AppState, user_id: Uuid) -> ApiResult<Vec<String>> {
+    let mut scored = super::discovery::score_open_jobs(&state.db, user_id).await?;
     scored.retain(|(_, m)| !m.hidden);
     scored.sort_by_key(|(_, m)| std::cmp::Reverse(m.score));
     let mut freq: HashMap<String, usize> = HashMap::new();
@@ -55,9 +62,136 @@ pub async fn check(State(state): State<AppState>, user: AuthUser) -> ApiResult<J
     }
     let mut missing: Vec<(String, usize)> = freq.into_iter().filter(|(_, n)| *n >= 2).collect();
     missing.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    let missing: Vec<String> = missing.into_iter().map(|(s, _)| s).collect();
-    let report = crate::resume_check::run(&bytes, &kind, text.as_deref(), &missing);
-    Ok(Json(serde_json::to_value(report).map_err(|e| AppError::Internal(e.into()))?))
+    Ok(missing.into_iter().map(|(s, _)| s).collect())
+}
+
+/* ------------------------------------------- the review while editing */
+
+#[derive(Deserialize, Default)]
+pub struct ReviewBody {
+    /// The edited sections; without them the uploaded file is reviewed.
+    #[serde(default)]
+    sections: Option<Vec<Section>>,
+}
+
+/// ATS score, slop rate and what to add, for the uploaded file or an edited
+/// version of it. Rules only, and nothing is stored.
+pub async fn review(State(state): State<AppState>, user: AuthUser, Json(body): Json<ReviewBody>) -> ApiResult<Json<Value>> {
+    let Some((_, kind, bytes)) = resume_file(&state, user.id).await? else {
+        return Err(AppError::NotFound("Upload your resume first.".into()));
+    };
+    let text = match crate::resume_parse::read_text(bytes.clone(), kind.clone()).await {
+        Text::Read(t) => Some(t),
+        _ => None,
+    };
+    let missing = best_match_missing(&state, user.id).await?;
+    let links = links_for(&state, user.id, text.as_deref()).await?;
+    let (ats, sections) = match body.sections {
+        Some(sections) => {
+            resume_doc::validate(&sections).map_err(AppError::BadRequest)?;
+            let docx = build_docx(&state, user.id, &sections).await?;
+            let read = crate::resume_parse::docx_text(&docx).map_err(AppError::Internal)?;
+            (crate::resume_check::run(&docx, crate::docx::CONTENT_TYPE, Some(&read), &missing), sections)
+        }
+        None => (
+            crate::resume_check::run(&bytes, &kind, text.as_deref(), &missing),
+            text.as_deref().map(resume_doc::structure).unwrap_or_default(),
+        ),
+    };
+    let suggestions = if sections.is_empty() { Vec::new() } else { resume_review::suggestions(&sections, &links, &ats.missing_keywords) };
+    Ok(Json(json!({
+        "slop": resume_review::slop(&sections),
+        "suggestions": suggestions,
+        "links": links.iter().map(|(k, l)| json!({ "key": k, "url": l })).collect::<Vec<_>>(),
+        "ats": ats,
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct SuggestBody {
+    sections: Vec<Section>,
+}
+
+/// AI suggestions for the edited resume: checked rewrites, and ideas for
+/// true things to add. Nothing is changed or stored.
+pub async fn suggest(State(state): State<AppState>, user: AuthUser, Json(body): Json<SuggestBody>) -> ApiResult<Json<Value>> {
+    if !keep_text(&state, user.id).await? {
+        return Err(AppError::Conflict("Turn on \"Keep my resume text\" first.".into()));
+    }
+    resume_doc::validate(&body.sections).map_err(AppError::BadRequest)?;
+    let sections = body.sections;
+    if sections.iter().flat_map(|s| &s.entries).all(|e| e.bullets.is_empty()) {
+        return Err(AppError::BadRequest("Add a few lines first.".into()));
+    }
+    let Some(ai) = super::agent::ai_for(&state, user.id).await? else {
+        return Err(AppError::Conflict("Turn on AI help in Settings to get AI suggestions.".into()));
+    };
+    if crate::audit::count_today(&state.db, user.id, "ai_resume_review").await? >= resume_review::DAILY_SUGGEST {
+        crate::audit::record(&state.db, user.id, "limit_hit", json!({ "limit": "ai_resume_review" })).await?;
+        return Err(AppError::TooManyRequests(format!("You can ask for AI suggestions {} times a day. Try again tomorrow.", resume_review::DAILY_SUGGEST)));
+    }
+    let role: String = sqlx::query_scalar("SELECT role_title FROM candidate_profiles WHERE user_id = $1").bind(user.id).fetch_one(&state.db).await?;
+    let have: std::collections::HashSet<String> = crate::skills::extract(&resume_doc::all_text(&sections)).iter().map(|s| crate::skills::key(s)).collect();
+    let missing: Vec<String> = best_match_missing(&state, user.id).await?.into_iter().filter(|s| !have.contains(&crate::skills::key(s))).take(6).collect();
+    let weak = resume_review::weak_lines(&sections);
+    let lines: usize = sections.iter().flat_map(|s| &s.entries).map(|e| e.bullets.len()).sum();
+    crate::audit::record(
+        &state.db,
+        user.id,
+        "ai_resume_review",
+        json!({ "lines": lines, "sent": ["your resume's lines (no contact details or links)", "your target role"], "to": ai.vendor() }),
+    )
+    .await?;
+    let trace = state.observe.trace("review-resume", user.id, None, resume_review::SYSTEM);
+    trace.input(json!({ "lines": lines, "weak": weak.len() }), &role);
+    let reply = ai
+        .stream(&trace, "generate-suggestions", resume_review::SYSTEM, &resume_review::prompt(&sections, &weak, &missing, &role), |_| {})
+        .await
+        .map_err(|e| {
+            trace.finish("failed", "");
+            tracing::warn!("resume review: AI failed: {e:#}");
+            AppError::Conflict("The AI is busy right now. Try again in a minute.".into())
+        })?;
+    let Some(v) = crate::llm::parse_json_object(&reply.text).filter(|_| reply.stop_reason.as_deref() == Some("end_turn")) else {
+        trace.finish("failed", "");
+        return Err(AppError::Conflict("The AI's answer couldn't be used. Try again.".into()));
+    };
+    let (rewrites, ideas, refused) = resume_review::read_reply(&sections, &weak, &v);
+    trace.check("check-suggestions", refused == 0, json!({ "rewrites": rewrites.len(), "ideas": ideas.len(), "refused": refused }));
+    trace.finish(if rewrites.is_empty() && ideas.is_empty() { "no_change" } else { "proposed" }, &reply.text);
+    Ok(Json(json!({ "rewrites": rewrites, "ideas": ideas, "refused": refused })))
+}
+
+/// The saved resume text as a Word file.
+pub async fn document_file(State(state): State<AppState>, user: AuthUser) -> ApiResult<Response> {
+    let Some((sections, _, _)) = load_document(&state, user.id).await? else {
+        return Err(AppError::NotFound("There's no resume text to download yet.".into()));
+    };
+    let bytes = build_docx(&state, user.id, &sections).await?;
+    let name: String = sqlx::query_scalar("SELECT full_name FROM candidate_profiles WHERE user_id = $1").bind(user.id).fetch_one(&state.db).await?;
+    Ok(word_file(bytes, &file_name(&name, "")))
+}
+
+/// Forgets the edits and reads the uploaded file again.
+pub async fn reread_document(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<Value>> {
+    if !keep_text(&state, user.id).await? {
+        return Err(AppError::Conflict("Turn on \"Keep my resume text\" first.".into()));
+    }
+    sqlx::query("DELETE FROM resume_documents WHERE user_id = $1").bind(user.id).execute(&state.db).await?;
+    get_document(State(state), user).await
+}
+
+fn word_file(bytes: Vec<u8>, name: &str) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, crate::docx::CONTENT_TYPE.to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
+            (header::CACHE_CONTROL, "private, no-store".to_string()),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
+        ],
+        bytes,
+    )
+        .into_response()
 }
 
 /* --------------------------------------------- the structured resume */
@@ -145,6 +279,8 @@ struct TailoredRow {
     ai_lines: i32,
     chosen: bool,
     created_at: DateTime<Utc>,
+    /// The resume's text changed (or was read again) after this was made.
+    stale: bool,
 }
 
 fn view(r: &TailoredRow, application_id: Uuid) -> Value {
@@ -154,12 +290,18 @@ fn view(r: &TailoredRow, application_id: Uuid) -> Value {
         "aiLines": r.ai_lines,
         "chosen": r.chosen,
         "createdAt": r.created_at,
+        "stale": r.stale,
         "proposal": r.proposal.as_ref().map(|p| &p.0),
     })
 }
 
 async fn load_tailored(state: &AppState, user_id: Uuid, application_id: Uuid) -> ApiResult<Option<TailoredRow>> {
-    Ok(sqlx::query_as("SELECT content, proposal, ai_lines, chosen, created_at FROM tailored_resumes WHERE application_id = $1 AND user_id = $2")
+    Ok(sqlx::query_as(
+        "SELECT t.content, t.proposal, t.ai_lines, t.chosen, t.created_at, \
+           t.created_at < COALESCE(GREATEST(d.parsed_at, d.edited_at), now()) AS stale \
+         FROM tailored_resumes t LEFT JOIN resume_documents d ON d.user_id = t.user_id \
+         WHERE t.application_id = $1 AND t.user_id = $2",
+    )
         .bind(application_id)
         .bind(user_id)
         .fetch_optional(&state.db)
@@ -202,13 +344,8 @@ pub async fn make_tailored(
     let Some((sections, _, _)) = load_document(&state, user.id).await? else {
         return Err(AppError::Conflict("MATRIX couldn't read your resume's sections. Upload a PDF or DOCX with text in it.".into()));
     };
-    type P = (String, String, String, String, Option<String>, String, Vec<String>);
-    let (name, email, phone, city, headline, role, profile_skills): P = sqlx::query_as(
-        "SELECT full_name, contact_email, phone, current_location, headline, role_title, skills FROM candidate_profiles WHERE user_id = $1",
-    )
-    .bind(user.id)
-    .fetch_one(&state.db)
-    .await?;
+    let profile_skills: Vec<String> =
+        sqlx::query_scalar("SELECT skills FROM candidate_profiles WHERE user_id = $1").bind(user.id).fetch_one(&state.db).await?;
     let resume_skills: Vec<String> = sqlx::query_scalar("SELECT unnest(extracted_skills) FROM resumes WHERE user_id = $1")
         .bind(user.id)
         .fetch_all(&state.db)
@@ -257,8 +394,7 @@ pub async fn make_tailored(
         }
     }
 
-    let _ = (name, email, phone, city, headline, role);
-    let docx = build_docx(&state, user.id, &t).await?;
+    let docx = build_docx(&state, user.id, &tailor::to_sections(&t)).await?;
     sqlx::query(
         "INSERT INTO tailored_resumes (application_id, user_id, content, docx, ai_lines) VALUES ($1, $2, $3, $4, $5) \
          ON CONFLICT (application_id) DO UPDATE SET content = EXCLUDED.content, docx = EXCLUDED.docx, ai_lines = EXCLUDED.ai_lines, \
@@ -282,19 +418,49 @@ pub async fn make_tailored(
     Ok(Json(view(&row, id)))
 }
 
-/// The Word file for a tailored resume, with the candidate's name, contact
+/// The Word file for a resume, with the candidate's name, contact
 /// line and headline.
-async fn build_docx(state: &AppState, user_id: Uuid, t: &tailor::Tailored) -> ApiResult<Vec<u8>> {
+async fn build_docx(state: &AppState, user_id: Uuid, sections: &[Section]) -> ApiResult<Vec<u8>> {
     let (name, email, phone, city, headline, role): (String, String, String, String, Option<String>, String) = sqlx::query_as(
         "SELECT full_name, contact_email, phone, current_location, headline, role_title FROM candidate_profiles WHERE user_id = $1",
     )
     .bind(user_id)
     .fetch_one(&state.db)
     .await?;
+    let text = match resume_file(state, user_id).await? {
+        Some((_, kind, bytes)) => match crate::resume_parse::read_text(bytes, kind).await {
+            Text::Read(t) => Some(t),
+            _ => None,
+        },
+        None => None,
+    };
+    let phone = if phone.trim().is_empty() { text.as_deref().and_then(resume_doc::header_phone).unwrap_or_default() } else { phone };
     let contact: Vec<&str> = [email.as_str(), phone.as_str(), city.as_str()].into_iter().filter(|s| !s.trim().is_empty()).collect();
     let headline = headline.filter(|h| !h.trim().is_empty()).unwrap_or(role);
-    crate::docx::build(&name, &contact.join(" · "), &headline, &tailor::to_sections(t)).map_err(AppError::Internal)
+    let links = links_for(state, user_id, text.as_deref()).await?.into_iter().map(|(_, l)| l).collect::<Vec<_>>();
+    crate::docx::build(&name, &contact.join("  |  "), &links, &headline, sections).map_err(AppError::Internal)
 }
+
+/// The profile links a resume shows, in order: the candidate's saved ones,
+/// and those at the top of the resume they uploaded.
+async fn links_for(state: &AppState, user_id: Uuid, resume_text: Option<&str>) -> ApiResult<Vec<(String, String)>> {
+    let saved: Vec<(String, String)> = sqlx::query_as("SELECT key, answer FROM answer_bank WHERE user_id = $1 AND key = ANY($2)")
+        .bind(user_id)
+        .bind(LINK_KEYS)
+        .fetch_all(&state.db)
+        .await?;
+    let found = resume_text.map(resume_doc::header_links).unwrap_or_default();
+    Ok(LINK_KEYS
+        .iter()
+        .filter_map(|k| {
+            let own = saved.iter().find(|(key, _)| key == k).and_then(|(_, v)| resume_doc::web_address(v));
+            let link = own.or_else(|| found.iter().find(|(key, _)| key == k).map(|(_, l)| l.clone()))?;
+            Some((k.to_string(), link))
+        })
+        .collect())
+}
+
+const LINK_KEYS: &[&str] = &["linkedin_url", "github_url", "leetcode_url", "portfolio_url"];
 
 #[derive(Deserialize)]
 pub struct ChangeBody {
@@ -357,7 +523,7 @@ pub async fn keep_change(State(state): State<AppState>, user: AuthUser, Path(id)
     };
     let t = p.0.content;
     let ai_lines = t.sections.iter().flat_map(|s| &s.entries).flat_map(|e| &e.lines).filter(|l| l.ai).count();
-    let docx = build_docx(&state, user.id, &t).await?;
+    let docx = build_docx(&state, user.id, &tailor::to_sections(&t)).await?;
     sqlx::query("UPDATE tailored_resumes SET content = $3, docx = $4, ai_lines = $5, proposal = NULL, created_at = now() WHERE application_id = $1 AND user_id = $2")
         .bind(id)
         .bind(user.id)
@@ -438,16 +604,7 @@ pub async fn download(State(state): State<AppState>, user: AuthUser, Path(id): P
     .fetch_optional(&state.db)
     .await?;
     let (bytes, name, company) = row.ok_or_else(|| AppError::NotFound("No tailored resume yet.".into()))?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, crate::docx::CONTENT_TYPE.to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}\"", file_name(&name, &company))),
-            (header::CACHE_CONTROL, "private, no-store".to_string()),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
-        ],
-        bytes,
-    )
-        .into_response())
+    Ok(word_file(bytes, &file_name(&name, &company)))
 }
 
 /// For the data export: tailored resumes without the file bytes.

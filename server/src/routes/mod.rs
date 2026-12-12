@@ -186,6 +186,10 @@ pub fn router(state: AppState) -> Router {
         .route("/me/resume/file", get(resume::download))
         .route("/me/resume/check", get(tailor::check))
         .route("/me/resume/document", get(tailor::get_document).put(tailor::put_document))
+        .route("/me/resume/document/file", get(tailor::document_file))
+        .route("/me/resume/document/reread", post(tailor::reread_document))
+        .route("/me/resume/review", post(tailor::review))
+        .route("/me/resume/suggest", post(tailor::suggest))
         .route(
             "/me/applications/{id}/tailor",
             get(tailor::get_tailored).post(tailor::make_tailored),

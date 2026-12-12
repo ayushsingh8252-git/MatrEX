@@ -111,6 +111,9 @@ pub struct Config {
     /// GOOGLE_CLIENT_SECRET are both set (a "Web application" OAuth client
     /// whose redirect URI is `{APP_URL}/api/auth/google/callback`).
     pub google: Option<GoogleOAuth>,
+    /// Offer email and password on the login page. Off by default once
+    /// Google sign-in is on; PASSWORD_LOGIN=true brings it back.
+    pub password_login: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -193,6 +196,7 @@ impl Config {
             _ => anyhow::bail!("set both LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY, or neither"),
         };
         Ok(Self {
+            password_login: google.is_none() || flag("PASSWORD_LOGIN", false),
             google,
             langfuse,
             database_url: std::env::var("DATABASE_URL")
