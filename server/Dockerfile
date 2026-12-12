@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && mkdir -p /data/uploads && chown matrix /data/uploads
 COPY --from=build /usr/local/bin/matrix-api /usr/local/bin/matrix-api
 USER matrix
-ENV BIND_ADDR=0.0.0.0:8080 UPLOAD_DIR=/data/uploads RUST_LOG=matrix_api=info,tower_http=info
+ENV BIND_ADDR=0.0.0.0:8080 UPLOAD_DIR=/data/uploads RUST_LOG=matrix_api=info,tower_http=info,opentelemetry=warn
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD curl -fsS http://localhost:8080/api/health || exit 1
 CMD ["matrix-api"]

@@ -144,22 +144,33 @@ pub async fn draft(state: &AppState, user_id: Uuid, run_id: Uuid, application_id
         "<candidate>\n{candidate}\n</candidate>\n<job>\n{job_text}\n</job>\n<questions>\n{}\n</questions>",
         asked.iter().map(|q| serde_json::to_string(q).unwrap_or_default()).collect::<Vec<_>>().join("\n")
     );
-    let reply = match ai.stream(SYSTEM, &user_msg, |_| {}).await {
+    let trace = state.observe.trace("draft-form-answers", user_id, Some(run_id), SYSTEM);
+    trace.input(json!({ "questions": asked.len() }), &asked.join("\n"));
+    let reply = match ai.stream(&trace, "generate-answers", SYSTEM, &user_msg, |_| {}).await {
         Ok(r) if r.stop_reason.as_deref() == Some("end_turn") => r.text,
         Ok(r) => {
             tracing::info!("answer drafts: none (stop reason {:?})", r.stop_reason);
+            trace.finish("failed", "");
             return Ok(Map::new());
         }
         Err(e) => {
             tracing::warn!("answer drafts failed: {e:#}");
+            trace.finish("failed", "");
             return Ok(Map::new());
         }
     };
-    Ok(parse_reply(&reply, &asked)
+    let drafts: Map<String, Value> = parse_reply(&reply, &asked)
         .into_iter()
         .filter(|(q, a)| acceptable(a.as_str().unwrap_or_default(), &facts, min_chars(q)))
         .map(|(q, a)| (q, Value::String(a.as_str().unwrap_or_default().trim().to_string())))
-        .collect())
+        .collect();
+    trace.check("check-answers", drafts.len() == asked.len(), json!({ "asked": asked.len(), "kept": drafts.len() }));
+    if drafts.is_empty() {
+        trace.finish("rejected", "");
+    } else {
+        trace.finish("used", &json!(drafts).to_string());
+    }
+    Ok(drafts)
 }
 
 #[cfg(test)]

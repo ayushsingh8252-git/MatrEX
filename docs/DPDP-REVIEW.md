@@ -22,6 +22,8 @@ with counsel. Everything below is planned as if it applies now.
     API);
   - Google (Gemini API), for reading the cloud browser's screenshots, only
     when the candidate opts in;
+  - Langfuse, for monitoring the AI calls (cost, speed, failures), when a
+    deployment sets its keys;
   - MATRIX's own cloud browser worker.
 - **Google sign-in** (optional) is a sign-in method the candidate picks.
   MATRIX sends Google nothing about the candidate. Google tells MATRIX the
@@ -49,6 +51,7 @@ with counsel. Everything below is planned as if it applies now.
 | AI prompts: name, role, experience, location, skills, job description; form labels | AI help | Groq, **only with opt-in** | Not stored by MATRIX; see Groq's API retention terms |
 | Assistant chats: the candidate's messages, first name, role, experience, locations, skills, missing profile details, goals and what MATRIX remembers, their applications with what was sent (no contact details), market insights, open jobs (no phone, email or resume file) | Ask MATRIX | Groq, **only with opt-in** | Not stored on the server unless the candidate turns on "Keep my chat history" (off by default): then kept **90 days** after the last message (daily job), deletable per chat or all, in the data download, and all deleted when the setting is turned off. Otherwise kept in the browser tab until it is closed. The audit log records that a message was sent, not its text |
 | Cloud browser screenshots and page text sent for reading (the filled form shows the candidate's answers and contact details) | Finding the form, checking it before approval, reading the result | Google (Gemini API), **only with opt-in** | Not stored by MATRIX beyond the screenshot itself; see Google's Gemini API terms (paid tier: not used for training) |
+| AI call records: feature, model, token counts, cost, timing, text lengths, outcome, the id of the agent run, application or chat, and a keyed hash instead of the user id. No prompts, replies, screenshots or contact details | Watching the cost and quality of AI help | Langfuse, only for calls the candidate opted in to | Not stored by MATRIX; until deleted in Langfuse (set a retention period there) |
 | Telegram chat id and username; phone if shared at Telegram sign-up | Alerts and the apply loop | Telegram | Until disconnected or deleted |
 | Extension connection code (SHA-256 only) | Signing in the extension | No one | Until replaced or disconnected |
 | What MATRIX remembers (`user_facts`): goals the candidate set, answers they gave the agent, and preferences learned from activity (learned ones only with "Learn from what I do" on) | Better matches; the assistant and agent know the same facts | No one; Groq as part of an assistant message, **only with opt-in** | Until the candidate deletes the item or the account; replaced values kept with their dates, visible and deletable |
@@ -160,7 +163,14 @@ AI help sends the opted-in facts to Groq and screenshots to Google, which
 process them outside India (mainly the US). Transfers are allowed unless the Government restricts the destination
 country.
 - [ ] Name this in the notice.
-- [ ] Have data processing agreements with Groq and Google.
+- [ ] Have data processing agreements with Groq and Google, and with Langfuse
+  if tracing is on. Name Langfuse in the notice too.
+- [ ] Keep `LANGFUSE_CAPTURE_CONTENT` off in production until the notice and
+  the AI help switch say that prompts and replies also go to Langfuse. Masking
+  removes emails, phone numbers, links and `Name:` lines, but not names,
+  employers or other personal facts inside sentences.
+- [ ] Account deletion doesn't reach Langfuse: its records hold only the keyed
+  hash, but delete that user's traces there too, or set a short retention.
 - [ ] Use a paid Gemini API tier in production: on the free tier Google may
   use inputs to improve its products, which the consent doesn't cover.
 - [ ] Confirm both providers' API data retention terms, and decide whether to

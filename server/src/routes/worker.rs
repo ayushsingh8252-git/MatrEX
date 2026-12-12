@@ -377,9 +377,21 @@ pub async fn look(
         json!({ "runId": run_id, "purpose": body.purpose, "sent": ["a screenshot of the page", "the page's text"], "to": "Google" }),
     )
     .await?;
-    let answer = match vision.look(&prompt, &jpeg, schema).await {
-        Ok(v) => v,
+    let name = match body.purpose.as_str() {
+        "find_form" => "find-apply-button",
+        "filled" => "check-filled-form",
+        _ => "read-submit-result",
+    };
+    let trace = state.observe.trace(name, user_id, Some(run_id), "");
+    trace.input(json!({ "purpose": body.purpose, "page_chars": page.chars().count() }), "");
+    let answer = match vision.look(&trace, &prompt, &jpeg, schema).await {
+        Ok(v) => {
+            trace.finish("answered", &v.to_string());
+            drop(trace);
+            v
+        }
         Err(e) => {
+            trace.finish("failed", "");
             tracing::warn!("run {run_id}: vision ({}) failed: {e:#}", body.purpose);
             return Ok(Json(json!({ "skipped": true, "reason": "The AI couldn't read the screenshot." })));
         }

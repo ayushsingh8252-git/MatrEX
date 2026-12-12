@@ -14,6 +14,19 @@ impl Secret {
     }
 }
 
+/// Where AI traces go (see `observe`).
+#[derive(Clone, Debug)]
+pub struct Langfuse {
+    pub public_key: String,
+    pub secret_key: Secret,
+    /// LANGFUSE_BASE_URL: it decides the region the data is kept in.
+    pub base_url: String,
+    /// LANGFUSE_ENVIRONMENT, e.g. "production".
+    pub environment: String,
+    /// LANGFUSE_CAPTURE_CONTENT: also send prompts and replies (masked).
+    pub capture_content: bool,
+}
+
 impl fmt::Debug for Secret {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Secret(…)")
@@ -77,6 +90,8 @@ pub struct Config {
     pub gemini_base_url: String,
     /// GEMINI_MODELS, comma-separated, tried in order.
     pub gemini_models: Vec<String>,
+    /// AI tracing, when LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are set.
+    pub langfuse: Option<Langfuse>,
     /// Shared secret of the cloud browser worker (Phase G), WORKER_TOKEN,
     /// at least 32 characters. Unset: the worker API is off.
     pub worker_token: Option<Secret>,
@@ -166,8 +181,20 @@ impl Config {
             (None, None) => None,
             _ => anyhow::bail!("set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither"),
         };
+        let langfuse = match (text("LANGFUSE_PUBLIC_KEY"), secret("LANGFUSE_SECRET_KEY")) {
+            (Some(public_key), Some(secret_key)) => Some(Langfuse {
+                public_key,
+                secret_key,
+                base_url: text("LANGFUSE_BASE_URL").unwrap_or_else(|| "https://cloud.langfuse.com".into()),
+                environment: text("LANGFUSE_ENVIRONMENT").unwrap_or_else(|| "development".into()),
+                capture_content: flag("LANGFUSE_CAPTURE_CONTENT", false),
+            }),
+            (None, None) => None,
+            _ => anyhow::bail!("set both LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY, or neither"),
+        };
         Ok(Self {
             google,
+            langfuse,
             database_url: std::env::var("DATABASE_URL")
                 .map_err(|_| anyhow::anyhow!("DATABASE_URL must be set"))?,
             bind_addr: var("BIND_ADDR", "0.0.0.0:8080"),

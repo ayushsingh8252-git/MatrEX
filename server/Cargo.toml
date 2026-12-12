@@ -14,6 +14,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "serd
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hex = "0.4"
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-rustls-tls"] }
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-json", "internal-logs", "reqwest-blocking-client", "trace"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"] }
 pdf-extract = "0.12.1"
 rand = "0.8"
 regex = "1.13.2"
@@ -33,6 +36,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["testing", "trace"] }
 tokio = { version = "1", features = ["net", "io-util"] }
 
 [profile.release]

@@ -22,6 +22,8 @@ services:
 
   api:
     build: ./server
+    # Time to finish open requests and send the last AI traces.
+    stop_grace_period: 20s
     depends_on:
       db:
         condition: service_healthy
@@ -55,6 +57,14 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
       ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
+      # AI tracing in Langfuse (tokens, cost, timing, outcome of each AI call).
+      # Set both keys to turn it on. Prompts and replies are sent only with
+      # LANGFUSE_CAPTURE_CONTENT=true: read docs/DPDP-REVIEW.md first.
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
+      LANGFUSE_ENVIRONMENT: ${LANGFUSE_ENVIRONMENT:-development}
+      LANGFUSE_CAPTURE_CONTENT: ${LANGFUSE_CAPTURE_CONTENT:-false}
       # Frontend address used in links the bot sends.
       APP_URL: ${APP_URL:-http://localhost:5173}
       # Shared secret of the cloud browser worker; empty turns it off.

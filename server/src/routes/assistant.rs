@@ -166,17 +166,24 @@ pub async fn chat(
     let db = state.db.clone();
     let system = format!("{SYSTEM}\n\n{data}");
     let user_id = user.id;
+    let trace = state.observe.trace("answer-question", user_id, chat_id, SYSTEM);
+    trace.input(json!({ "turns": turns.len(), "question_chars": question.chars().count(), "jobs_given": cards.len() }), &question);
     tokio::spawn(async move {
         let mut sent = 0usize;
         let out = tx.clone();
         let reply = llm
-            .stream_chat(&system, &turns, |full| {
+            .stream_chat(&trace, "generate-answer", &system, &turns, |full| {
                 if full.len() > sent {
                     let _ = out.send(Event::default().event("text").data(json!({ "t": &full[sent..] }).to_string()));
                     sent = full.len();
                 }
             })
             .await;
+        match &reply {
+            Ok(r) if r.stop_reason.as_deref() != Some("refusal") && !r.text.trim().is_empty() => trace.finish("answered", &r.text),
+            _ => trace.finish("failed", ""),
+        }
+        drop(trace);
         let last = match reply {
             Ok(r) if r.stop_reason.as_deref() == Some("refusal") || r.text.trim().is_empty() => {
                 Event::default().event("error").data(json!({ "message": "I couldn't answer that. Try asking another way." }).to_string())

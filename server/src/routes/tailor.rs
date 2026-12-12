@@ -234,10 +234,22 @@ pub async fn make_tailored(
                         json!({ "applicationId": id, "lines": asked.len(), "sent": ["resume lines (no contact details)", "the job's title and skills"], "to": ai.vendor() }),
                     )
                     .await?;
-                    match ai.stream(tailor::AI_SYSTEM, &tailor::ai_prompt(&asked, &info), |_| {}).await {
-                        Ok(r) if r.stop_reason.as_deref() == Some("end_turn") => ai_lines = tailor::apply_ai(&mut t, &r.text, &asked),
-                        Ok(r) => tracing::info!("tailor: AI stopped early ({:?})", r.stop_reason),
-                        Err(e) => tracing::warn!("tailor: AI failed: {e:#}"),
+                    let trace = state.observe.trace("tailor-resume", user.id, Some(id), tailor::AI_SYSTEM);
+                    trace.input(json!({ "lines": asked.len() }), &title);
+                    match ai.stream(&trace, "generate-rephrased-lines", tailor::AI_SYSTEM, &tailor::ai_prompt(&asked, &info), |_| {}).await {
+                        Ok(r) if r.stop_reason.as_deref() == Some("end_turn") => {
+                            ai_lines = tailor::apply_ai(&mut t, &r.text, &asked);
+                            trace.check("check-lines", ai_lines > 0, json!({ "asked": asked.len(), "used": ai_lines }));
+                            trace.finish(if ai_lines > 0 { "used" } else { "rejected" }, &r.text);
+                        }
+                        Ok(r) => {
+                            trace.finish("failed", "");
+                            tracing::info!("tailor: AI stopped early ({:?})", r.stop_reason);
+                        }
+                        Err(e) => {
+                            trace.finish("failed", "");
+                            tracing::warn!("tailor: AI failed: {e:#}");
+                        }
                     }
                     ai_vendor = Some(ai.vendor());
                 }
@@ -314,14 +326,20 @@ pub async fn propose_change(State(state): State<AppState>, user: AuthUser, Path(
         json!({ "applicationId": id, "instruction": true, "sent": ["your tailored resume lines (no contact details)", "your instruction", "the job's title and skills"], "to": ai.vendor() }),
     )
     .await?;
-    let reply = ai.stream(change::SYSTEM, &change::prompt(&row.content.0, &instruction, &title, &job_skills), |_| {}).await.map_err(|e| {
+    let trace = state.observe.trace("change-resume", user.id, Some(id), change::SYSTEM);
+    trace.input(json!({ "instruction_chars": instruction.chars().count() }), &instruction);
+    let reply = ai.stream(&trace, "generate-edits", change::SYSTEM, &change::prompt(&row.content.0, &instruction, &title, &job_skills), |_| {}).await.map_err(|e| {
+        trace.finish("failed", "");
         tracing::warn!("tailor change: AI failed: {e:#}");
         AppError::Conflict("The AI is busy right now. Try again in a minute.".into())
     })?;
     let Some(v) = crate::llm::parse_json_object(&reply.text).filter(|_| reply.stop_reason.as_deref() == Some("end_turn")) else {
+        trace.finish("failed", "");
         return Err(AppError::Conflict("The AI's answer couldn't be used. Try saying it another way.".into()));
     };
     let proposal = change::apply(&row.content.0, &v, &instruction);
+    trace.finish(if proposal.changes.is_empty() { "no_change" } else { "proposed" }, &reply.text);
+    drop(trace);
     sqlx::query("UPDATE tailored_resumes SET proposal = $3 WHERE application_id = $1 AND user_id = $2")
         .bind(id)
         .bind(user.id)

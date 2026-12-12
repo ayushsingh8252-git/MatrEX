@@ -51,6 +51,10 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `CANARY_HOURS` | API | 24. Hours between the nightly dry-run checks of real apply forms; 0 turns them off |
 | `CANARY_ALERT_CHAT_ID` | API | unset. Telegram chat told when a checked form stopped opening or lost fields (needs `TELEGRAM_BOT_TOKEN`) |
 | `WORKER_ALLOW_HOSTS` | worker | unset. Tests only: private hosts the browser may open, comma-separated |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | API | unset. Trace AI calls in Langfuse (set both) |
+| `LANGFUSE_BASE_URL` | API | `https://cloud.langfuse.com` (EU). The project's region, e.g. `https://us.cloud.langfuse.com` |
+| `LANGFUSE_ENVIRONMENT` | API | `development`; `production` with `docker-compose.prod.yml` |
+| `LANGFUSE_CAPTURE_CONTENT` | API | `false`. Also send prompts and replies, with emails, phone numbers, links and `Name:` lines masked |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | unset. Turn on **Continue with Google** (set both). The Google client's redirect URI must be `${APP_URL}/api/auth/google/callback`. Setup: `deploy/EC2.md` |
 | `APP_URL` | API | `CORS_ORIGIN`. Public frontend address, used in links the bot sends. "View in MATRIX" buttons appear only when it isn't localhost |
 | `VITE_API_PROXY` | Vite | `http://localhost:8080` |
@@ -108,6 +112,8 @@ With a text AI key set (`GROQ_API_KEY`, or `ANTHROPIC_API_KEY`), and only for ca
 **Ask MATRIX (the assistant, `/assistant`).** With the same key and consent, candidates can chat about their job search. Each message sends the AI the conversation so far (the last 12 turns) and a short snapshot from MATRIX's own data: the candidate's first name, role, experience, locations and skills, which profile details are missing, their applications, and up to 14 open jobs picked for the question (keyword hits, best matches, newest). Phone number, email address and resume file are not sent. The AI recommends jobs by tag, and the page turns each tag into a job card with **Details** and **Auto apply**, so it can only show jobs that exist. It can't apply or send anything itself. Chats are not stored on the server; the page keeps them in the browser tab until it is closed. Each message is recorded in the activity log, and there is a limit of 60 messages per candidate per day. On Groq's free tier (8000 tokens per minute) a burst of questions can be rate-limited; the page then asks the candidate to wait a few seconds.
 
 **Live test with the real providers:** `scripts/ai-live-e2e.mjs` (needs the keys in `.env`, the worker profile and internet; it makes a few dozen small API calls).
+
+**AI tracing.** With the Langfuse keys set, every AI task is one trace (`answer-question`, `write-application-email`, `draft-form-answers`, `write-cover-letter`, `tailor-resume`, `change-resume`, `match-form-labels`, `find-apply-button`, `check-filled-form`, `read-submit-result`). Inside it, each request to a model is a generation (model, tokens, cost, time to first word; a retry is its own generation) and each check on the reply is a guardrail. `outcome` in the metadata says how it ended, and `prompt_version` changes when the system prompt does. Traces of one agent run share a session. Keep these names stable: dashboards and evaluators filter on them. Langfuse has no price for Groq's `gpt-oss-120b`, so `server/src/observe.rs` holds it; update it when Groq changes its prices. Screenshots and form page text are never sent.
 
 Testing without a real key: `scripts/llm-e2e.mjs` runs a mock Claude API on port 8098. Start the API with `GROQ_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY=test-key-not-real ANTHROPIC_BASE_URL=http://host.docker.internal:8098 docker compose up -d` (the empty values keep the real keys in `.env` out of the mock test), then run `node scripts/llm-e2e.mjs`. Run `scripts/api-smoke.mjs` without the key: it checks the template wording.
 

@@ -129,17 +129,29 @@ pub async fn write(State(state): State<AppState>, user: AuthUser, Path(id): Path
                 )
                 .await?;
                 vendor = Some(ai.vendor());
-                match ai.stream(cover_letter::AI_SYSTEM, &format!("<facts>\n{all}\n</facts>"), |_| {}).await {
+                let trace = state.observe.trace("write-cover-letter", user.id, Some(id), cover_letter::AI_SYSTEM);
+                trace.input(json!({ "matched_skills": matched.len(), "resume_lines": highlights.len() }), &format!("{title} at {company}"));
+                match ai.stream(&trace, "generate-letter", cover_letter::AI_SYSTEM, &format!("<facts>\n{all}\n</facts>"), |_| {}).await {
                     Ok(r) if r.stop_reason.as_deref() == Some("end_turn") => {
                         if cover_letter::acceptable_middle(&r.text, &all, &cover_letter::candidate_text(&facts)) {
                             middle = r.text.trim().to_string();
                             used_ai = true;
+                            trace.check("check-facts", true, json!({}));
+                            trace.finish("used", &middle);
                         } else {
                             tracing::info!("cover letter: AI text failed the check; template used");
+                            trace.check("check-facts", false, json!({}));
+                            trace.finish("template", "");
                         }
                     }
-                    Ok(r) => tracing::info!("cover letter: AI stopped early ({:?})", r.stop_reason),
-                    Err(e) => tracing::warn!("cover letter: AI failed: {e:#}"),
+                    Ok(r) => {
+                        trace.finish("failed", "");
+                        tracing::info!("cover letter: AI stopped early ({:?})", r.stop_reason);
+                    }
+                    Err(e) => {
+                        trace.finish("failed", "");
+                        tracing::warn!("cover letter: AI failed: {e:#}");
+                    }
                 }
             }
         }

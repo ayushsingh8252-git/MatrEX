@@ -683,12 +683,14 @@ async fn ai_email(
     // told which words to leave out, before falling back to the template.
     let mut prompt = user.clone();
     let mut rewrites = 0;
+    let trace = state.observe.trace("write-application-email", user_id, Some(run_id), AI_SYSTEM);
+    trace.input(json!({ "matched_skills": matched.len() }), &format!("{} at {}", job.title, job.company));
     let (reply, problem) = loop {
         // Write the growing text to the step at most every 300 ms.
         let (tx, mut rx) = tokio::sync::watch::channel(String::new());
         let generate = async {
             let reply = ai
-                .stream(AI_SYSTEM, &prompt, |t| {
+                .stream(&trace, if rewrites == 0 { "generate-opening" } else { "rewrite-opening" }, AI_SYSTEM, &prompt, |t| {
                     let _ = tx.send(t.to_string());
                 })
                 .await;
@@ -719,6 +721,9 @@ async fn ai_email(
             Ok(r) => check_opening(&r.text, &allowed),
         };
         let invented = reply.as_ref().map(|r| invented_skills(&r.text, &allowed)).unwrap_or_default();
+        if reply.is_ok() {
+            trace.check("check-opening", problem.is_none(), json!({ "skills_not_in_profile": invented.len() }));
+        }
         if rewrites == 0 && problem.is_some() && !invented.is_empty() {
             rewrites += 1;
             sqlx::query("UPDATE agent_steps SET detail = $3, data = $4 WHERE run_id = $1 AND seq = $2")
@@ -751,6 +756,12 @@ async fn ai_email(
         }
         break (reply, problem);
     };
+    match &reply {
+        Ok(r) if problem.is_none() => trace.finish("used", &r.text),
+        Ok(_) => trace.finish("template", ""),
+        Err(_) => trace.finish("failed", ""),
+    }
+    drop(trace);
     crate::audit::record(
         db,
         user_id,

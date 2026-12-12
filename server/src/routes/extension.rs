@@ -331,8 +331,11 @@ pub(crate) async fn label_map(
         keys.iter().map(|(k, l)| format!("{k}: {l}")).collect::<Vec<_>>().join("\n"),
         labels.iter().map(|l| serde_json::to_string(l).unwrap_or_default()).collect::<Vec<_>>().join("\n"),
     );
-    let reply = ai.stream(MAP_SYSTEM, &user_msg, |_| {}).await;
-    Ok(match reply {
+    let trace = state.observe.trace("match-form-labels", user_id, Some(run_id), MAP_SYSTEM);
+    trace.input(json!({ "labels": labels.len(), "saved_fields": keys.len() }), &labels.join("\n"));
+    let reply = ai.stream(&trace, "generate-mapping", MAP_SYSTEM, &user_msg, |_| {}).await;
+    let complete = matches!(&reply, Ok(r) if r.stop_reason.as_deref() == Some("end_turn"));
+    let mapping = match reply {
         Ok(r) if r.stop_reason.as_deref() == Some("end_turn") => parse_mapping(&r.text, &labels, &keys),
         Ok(r) => {
             tracing::info!("label map: no mapping (stop reason {:?})", r.stop_reason);
@@ -342,7 +345,13 @@ pub(crate) async fn label_map(
             tracing::warn!("label map failed: {e:#}");
             serde_json::Map::new()
         }
-    })
+    };
+    match (complete, mapping.is_empty()) {
+        (false, _) => trace.finish("failed", ""),
+        (true, true) => trace.finish("no_match", ""),
+        (true, false) => trace.finish("used", &json!(mapping).to_string()),
+    }
+    Ok(mapping)
 }
 
 /// Keeps only labels that were asked about and keys the candidate has.

@@ -17,6 +17,7 @@ services:
       COOKIE_SECURE: "true"
       # Real jobs only: no sample listings.
       SEED_DEMO_JOBS: "false"
+      LANGFUSE_ENVIRONMENT: production
     logging: &logs
       driver: json-file
       options: { max-size: "20m", max-file: "10" }

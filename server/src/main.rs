@@ -25,6 +25,7 @@ mod mailer;
 mod matching;
 mod memory;
 mod models;
+mod observe;
 mod resume_check;
 mod resume_doc;
 mod resume_parse;
@@ -57,6 +58,8 @@ pub struct AppState {
     pub llm: Option<Arc<llm::Llm>>,
     /// Gemini, for reading the cloud browser's screenshots.
     pub vision: Option<Arc<llm::Vision>>,
+    /// Traces AI calls in Langfuse, when its keys are set.
+    pub observe: observe::Observer,
     /// Sends approved application emails, when SMTP_URL and SMTP_FROM are set.
     pub mailer: Option<Arc<mailer::Mailer>>,
     /// When the cloud browser worker last asked for work (unix seconds).
@@ -79,7 +82,7 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "matrix_api=info,tower_http=info".into()),
+                .unwrap_or_else(|_| "matrix_api=info,tower_http=info,opentelemetry=warn".into()),
         )
         .init();
 
@@ -131,6 +134,21 @@ async fn main() -> anyhow::Result<()> {
         Some(v) => tracing::info!("AI vision on (Gemini: {})", v.models.join(", ")),
         None => tracing::info!("AI vision off (GEMINI_API_KEY not set)"),
     }
+    let observe = match &config.langfuse {
+        Some(c) => {
+            tracing::info!(
+                "AI tracing on (Langfuse {}, {}; prompts and replies {})",
+                c.base_url,
+                c.environment,
+                if c.capture_content { "recorded, masked" } else { "not recorded" }
+            );
+            observe::Observer::langfuse(c)?
+        }
+        None => {
+            tracing::info!("AI tracing off (no LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY)");
+            observe::Observer::default()
+        }
+    };
     let mailer = match (&config.smtp_url, &config.smtp_from) {
         (Some(url), Some(from)) => Some(Arc::new(mailer::Mailer::new(url.expose(), from)?)),
         _ => None,
@@ -144,6 +162,7 @@ async fn main() -> anyhow::Result<()> {
         telegram,
         llm,
         vision,
+        observe: observe.clone(),
         mailer,
         worker_seen: Arc::new(std::sync::atomic::AtomicI64::new(0)),
         live: Arc::default(),
@@ -165,8 +184,15 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     tracing::info!("MATRIX API listening on http://{bind}");
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown())
+        .with_graceful_shutdown({
+            let observe = observe.clone();
+            async move {
+                shutdown().await;
+                observe.flush_soon();
+            }
+        })
         .await?;
+    observe.shutdown().await;
     Ok(())
 }
 

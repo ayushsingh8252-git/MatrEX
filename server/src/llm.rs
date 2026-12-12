@@ -19,6 +19,7 @@ use futures_util::StreamExt;
 use serde_json::{json, Value};
 
 use crate::config::Secret;
+use crate::observe::{Generation, Trace, Usage};
 
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
@@ -77,13 +78,51 @@ impl Llm {
     }
 
     /// Streams one reply. `on_text` gets the full text so far after each delta.
-    pub async fn stream(&self, system: &str, user: &str, on_text: impl FnMut(&str)) -> anyhow::Result<Reply> {
-        self.stream_chat(system, &[("user", user.to_string())], on_text).await
+    /// `step` names the request in `trace`.
+    pub async fn stream(&self, trace: &Trace, step: &'static str, system: &str, user: &str, on_text: impl FnMut(&str)) -> anyhow::Result<Reply> {
+        self.stream_chat(trace, step, system, &[("user", user.to_string())], on_text).await
     }
 
     /// Streams the next reply of a conversation: `turns` are ("user" |
     /// "assistant", text), oldest first, ending with the user's message.
-    pub async fn stream_chat(&self, system: &str, turns: &[(&str, String)], mut on_text: impl FnMut(&str)) -> anyhow::Result<Reply> {
+    pub async fn stream_chat(
+        &self,
+        trace: &Trace,
+        step: &'static str,
+        system: &str,
+        turns: &[(&str, String)],
+        on_text: impl FnMut(&str),
+    ) -> anyhow::Result<Reply> {
+        let mut gen = self.generation(trace, step, system, turns);
+        let reply = self.request(trace, step, &mut gen, system, turns, on_text).await;
+        if let Err(e) = &reply {
+            gen.fail(&e.to_string());
+        }
+        reply
+    }
+
+    fn generation(&self, trace: &Trace, step: &'static str, system: &str, turns: &[(&str, String)]) -> Generation {
+        let params = match self.provider {
+            Provider::Groq => json!({ "temperature": 0.4, "reasoning_effort": "low", "max_completion_tokens": 4096 }),
+            Provider::Anthropic => json!({ "effort": "low", "max_tokens": 64000 }),
+        };
+        let mut gen = trace.generation(step, self.vendor(), &self.model, params);
+        let messages: Vec<Value> = std::iter::once(json!({ "role": "system", "content": system }))
+            .chain(turns.iter().map(|(role, content)| json!({ "role": role, "content": content })))
+            .collect();
+        gen.input(&messages);
+        gen
+    }
+
+    async fn request(
+        &self,
+        trace: &Trace,
+        step: &'static str,
+        gen: &mut Generation,
+        system: &str,
+        turns: &[(&str, String)],
+        mut on_text: impl FnMut(&str),
+    ) -> anyhow::Result<Reply> {
         let messages: Vec<Value> = turns.iter().map(|(role, content)| json!({ "role": role, "content": content })).collect();
         let openai_messages: Vec<Value> = std::iter::once(json!({ "role": "system", "content": system })).chain(messages.iter().cloned()).collect();
         let request = || match self.provider {
@@ -94,6 +133,7 @@ impl Llm {
                 .json(&json!({
                     "model": self.model,
                     "stream": true,
+                    "stream_options": { "include_usage": true },
                     // gpt-oss reasons first; low effort keeps a short email quick.
                     "reasoning_effort": "low",
                     "max_completion_tokens": 4096,
@@ -130,7 +170,10 @@ impl Llm {
                 .and_then(|v| v.parse::<f64>().ok())
                 .unwrap_or(2.0)
                 .clamp(0.5, 8.0);
+            // Each request is its own generation in the trace.
+            gen.fail(&format!("{vendor} API returned {}", res.status()));
             tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+            *gen = self.generation(trace, step, system, turns);
             res = request()
                 .send()
                 .await
@@ -143,6 +186,8 @@ impl Llm {
         }
 
         let mut text = String::new();
+        let mut reasoning = String::new();
+        let mut usage = Usage::default();
         let mut stop_reason = None;
         let mut buf = String::new();
         let mut bytes = res.bytes_stream();
@@ -166,7 +211,12 @@ impl Llm {
                         Provider::Groq => {
                             let choice = &v["choices"][0];
                             // `reasoning` deltas are the model thinking: never shown.
+                            reasoning.push_str(choice["delta"]["reasoning"].as_str().unwrap_or_default());
+                            if let Some(u) = Usage::openai(&v["usage"]).or_else(|| Usage::openai(&v["x_groq"]["usage"])) {
+                                gen.usage(&self.model, u);
+                            }
                             if let Some(t) = choice["delta"]["content"].as_str().filter(|t| !t.is_empty()) {
+                                gen.first_token();
                                 text.push_str(t);
                                 on_text(&text);
                             }
@@ -184,20 +234,34 @@ impl Llm {
                         }
                         Provider::Anthropic => match v["type"].as_str() {
                             Some("content_block_delta") if v["delta"]["type"] == "text_delta" => {
+                                gen.first_token();
                                 text.push_str(v["delta"]["text"].as_str().unwrap_or_default());
                                 on_text(&text);
                             }
+                            Some("message_start") => {
+                                let m = &v["message"];
+                                if let Some(model) = m["model"].as_str() {
+                                    gen.served_by(model);
+                                }
+                                usage.input = m["usage"]["input_tokens"].as_u64().unwrap_or(0);
+                                usage.cached = m["usage"]["cache_read_input_tokens"].as_u64().unwrap_or(0);
+                            }
                             Some("message_delta") => {
+                                if let Some(n) = v["usage"]["output_tokens"].as_u64() {
+                                    usage.output = n;
+                                    gen.usage(&self.model, usage);
+                                }
                                 if let Some(r) = v["delta"]["stop_reason"].as_str() {
                                     stop_reason = Some(r.to_string());
                                 }
                             }
-                            _ => {} // message_start, thinking and fallback blocks, pings
+                            _ => {} // thinking and fallback blocks, pings
                         },
                     }
                 }
             }
         }
+        gen.finish(&text, &reasoning, stop_reason.as_deref());
         Ok(Reply { text, stop_reason })
     }
 }
@@ -229,8 +293,9 @@ impl Vision {
     }
 
     /// Shows Gemini one JPEG and the prompt; returns the JSON object it
-    /// answers with. `schema` is an OpenAPI-style response schema.
-    pub async fn look(&self, prompt: &str, jpeg: &[u8], schema: Value) -> anyhow::Result<Value> {
+    /// answers with. `schema` is an OpenAPI-style response schema. The trace
+    /// never holds the screenshot, nor the page text in the prompt.
+    pub async fn look(&self, trace: &Trace, prompt: &str, jpeg: &[u8], schema: Value) -> anyhow::Result<Value> {
         let image = base64::engine::general_purpose::STANDARD.encode(jpeg);
         let mut last = anyhow::anyhow!("no Gemini model configured");
         // The worker is waiting with a live page: give up rather than stall it.
@@ -257,6 +322,8 @@ impl Vision {
                 "generationConfig": config,
             });
             for attempt in 0..2 {
+                let mut gen = trace.generation("read-screenshot", "Google", model, json!({ "temperature": 0, "maxOutputTokens": 1024 }));
+                gen.input_facts(json!({ "prompt_chars": prompt.chars().count(), "image_bytes": jpeg.len() }));
                 let res = self
                     .http
                     .post(format!("{}/v1beta/models/{model}:generateContent", self.base))
@@ -268,6 +335,7 @@ impl Vision {
                     Ok(r) => r,
                     Err(e) => {
                         last = anyhow::anyhow!("Gemini ({model}) unreachable: {}", e.without_url());
+                        gen.fail(&last.to_string());
                         break; // timeouts: the next model rather than the same again
                     }
                 };
@@ -279,17 +347,27 @@ impl Vision {
                         .map(|parts| parts.iter().filter_map(|p| p["text"].as_str()).collect())
                         .unwrap_or_default();
                     tracing::debug!("vision ({model}) answered: {text}");
-                    return parse_json_object(&text).ok_or_else(|| {
-                        anyhow::anyhow!(
-                            "Gemini ({model}) gave no JSON (finish reason {})",
-                            v["candidates"][0]["finishReason"].as_str().unwrap_or("none")
-                        )
-                    });
+                    // Aliases such as gemini-flash-latest are priced by the model behind them.
+                    if let Some(served) = v["modelVersion"].as_str() {
+                        gen.served_by(served);
+                    }
+                    if let Some(u) = Usage::gemini(&v["usageMetadata"]) {
+                        gen.usage(model, u);
+                    }
+                    let finish = v["candidates"][0]["finishReason"].as_str();
+                    let Some(answer) = parse_json_object(&text) else {
+                        let e = anyhow::anyhow!("Gemini ({model}) gave no JSON (finish reason {})", finish.unwrap_or("none"));
+                        gen.fail(&e.to_string());
+                        return Err(e);
+                    };
+                    gen.finish(&text, "", finish);
+                    return Ok(answer);
                 }
                 last = anyhow::anyhow!(
                     "Gemini ({model}) returned {status}: {}",
                     v["error"]["message"].as_str().unwrap_or("").chars().take(200).collect::<String>()
                 );
+                gen.fail(&last.to_string());
                 if !retryable(status) {
                     break;
                 }
@@ -364,7 +442,7 @@ mod tests {
         let (base, req) = serve(vec![(200, "text/event-stream", sse.into())]).await;
         let c = Llm::anthropic(Secret::new("k-test".into()), &base, "claude-opus-5-5").unwrap();
         let mut seen = Vec::new();
-        let reply = c.stream("sys", "user", |t| seen.push(t.to_string())).await.unwrap();
+        let reply = c.stream(&Trace::off(), "t", "sys", "user", |t| seen.push(t.to_string())).await.unwrap();
         assert_eq!(reply.text, "Hello team");
         assert_eq!(reply.stop_reason.as_deref(), Some("end_turn"));
         assert_eq!(seen, vec!["Hello ", "Hello team"]);
@@ -381,6 +459,7 @@ mod tests {
                    data: {\"choices\":[{\"delta\":{\"content\":\"Hello \"}}]}\n\n\
                    data: {\"choices\":[{\"delta\":{\"content\":\"team\"},\"finish_reason\":null}]}\n\n\
                    data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n\
+                   data: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}\n\n\
                    data: [DONE]\n\n";
         let (base, req) = serve(vec![
             (429, "application/json", "{\"error\":{\"message\":\"rate limited\"}}".into()),
@@ -388,8 +467,18 @@ mod tests {
         ])
         .await;
         let c = Llm::groq(Secret::new("gsk-test".into()), &base, "openai/gpt-oss-120b").unwrap();
-        let reply = c.stream("sys", "user", |_| {}).await.unwrap();
+        let (obs, out) = crate::observe::tests::recording(false);
+        let trace = obs.trace("t", uuid::Uuid::new_v4(), None, "");
+        let reply = c.stream(&trace, "generate", "sys", "user", |_| {}).await.unwrap();
         assert_eq!(reply.text, "Hello team");
+        // Two generations: the refused request, then the answer with its tokens.
+        let spans = out.get_finished_spans().unwrap();
+        let attr = crate::observe::tests::attr;
+        assert_eq!(spans.len(), 2);
+        assert!(attr(&spans[0], "langfuse.observation.status_message").contains("429"));
+        assert!(attr(&spans[1], "langfuse.observation.usage_details").contains("\"input\":7"));
+        assert!(!attr(&spans[1], "langfuse.observation.cost_details").is_empty());
+        assert!(!attr(&spans[1], "langfuse.observation.completion_start_time").is_empty());
         assert_eq!(reply.stop_reason.as_deref(), Some("end_turn"));
         let reqs = req.await.unwrap();
         assert_eq!(reqs.len(), 2);
@@ -404,7 +493,7 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"length\"}]}\n\n";
         let (base, _req) = serve(vec![(200, "text/event-stream", sse.into())]).await;
         let c = Llm::groq(Secret::new("k".into()), &base, "m").unwrap();
-        assert_eq!(c.stream("s", "u", |_| {}).await.unwrap().stop_reason.as_deref(), Some("max_tokens"));
+        assert_eq!(c.stream(&Trace::off(), "t", "s", "u", |_| {}).await.unwrap().stop_reason.as_deref(), Some("max_tokens"));
     }
 
     #[tokio::test]
@@ -418,7 +507,7 @@ mod tests {
         ])
         .await;
         let v = Vision::gemini(Secret::new("g".into()), &base, vec!["gemini-a".into(), "gemini-b".into()]).unwrap();
-        let out = v.look("p", &[0xFF, 0xD8, 0xFF], json!({ "type": "object" })).await.unwrap();
+        let out = v.look(&Trace::off(), "p", &[0xFF, 0xD8, 0xFF], json!({ "type": "object" })).await.unwrap();
         assert_eq!(out["submitted"], true);
         let reqs = req.await.unwrap();
         assert!(reqs[0].contains("/models/gemini-a:generateContent") && reqs[1].contains("gemini-a"));
