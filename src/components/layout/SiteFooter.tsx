@@ -62,7 +62,7 @@ export function SiteFooter() {
           ))}
         </div>
         <div className="mt-12 flex flex-col gap-3 border-t border-ink-100 pt-6 text-[12.5px] text-ink-500 md:flex-row md:items-center md:justify-between">
-          <p>© {new Date().getFullYear()} MATRIX. Phase 1 preview — job listings shown are demo data.</p>
+          <p>© {new Date().getFullYear()} MATRIX.</p>
           <p>MATRIX does not guarantee employment or recruiter responses.</p>
         </div>
       </div>

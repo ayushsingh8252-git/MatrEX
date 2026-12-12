@@ -85,8 +85,8 @@ export function AgentsRoadmap() {
             className="mt-2 block font-display text-[3.1rem] leading-none font-extrabold tracking-[-0.03em] text-sun-400 [text-shadow:4px_4px_0_rgb(110_60_30/0.9)] sm:text-[5.5rem]"
           />
           <p className="mt-7 max-w-2xl text-[16px] leading-relaxed text-pretty text-ink-300 sm:text-[17px]">
-            Phase 1 is the foundation: directory, discovery, matching and tracking. These agents plug in next — none of
-            them run yet.
+            From finding the role to sending your application — each agent does one job, and nothing goes out without
+            your approval.
           </p>
         </div>
 
@@ -117,9 +117,7 @@ export function AgentsRoadmap() {
                   style={{ background: k.face, ["--edge" as string]: k.edge, ["--glow" as string]: k.glow } as CSSProperties}
                 >
                   <span className="font-display text-[1.6rem] leading-none font-extrabold sm:text-[2.6rem]">{a.key}</span>
-                  <span className="hidden text-[11px] leading-tight font-semibold sm:block">{a.name.replace(" Agent", "")}</span>
-                  <span className="font-mono text-[8.5px] font-semibold tracking-wide opacity-70 sm:hidden">{a.phase.replace("Phase ", "P")}</span>
-                </button>
+                  <span className="hidden text-[11px] leading-tight font-semibold sm:block">{a.name.replace(" Agent", "")}</span>                </button>
               );
             })}
           </div>
@@ -141,15 +139,7 @@ export function AgentsRoadmap() {
           className="mx-auto mt-10 grid max-w-5xl grid-cols-1 gap-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur sm:p-8 md:grid-cols-[1.15fr_1fr] animate-fade-up"
         >
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-white/15 px-2 py-0.5 font-mono text-[11px] text-ink-200">
-                0{index + 1} · {agent.phase}
-              </span>
-              <span className="rounded-md border border-dashed border-amber-400/60 px-2 py-0.5 font-mono text-[10.5px] font-semibold tracking-wide text-amber-300 uppercase">
-                Not in Phase 1
-              </span>
-            </div>
-            <h3 className="mt-4 text-2xl font-semibold tracking-tight">{agent.name}</h3>
+            <h3 className="text-2xl font-semibold tracking-tight">{agent.name}</h3>
             <p className="mt-2 text-[15px] leading-relaxed text-ink-300">{agent.description}</p>
             <p className="mt-6 inline-flex items-center gap-2 rounded-lg border border-signal-400/25 bg-signal-400/10 px-3 py-2 text-[13px] text-signal-200">
               <ShieldCheck className="size-4 shrink-0 text-signal-400" /> {agent.guardrail}

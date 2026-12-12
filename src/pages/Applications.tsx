@@ -442,8 +442,8 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
       >
         <div className="space-y-4 text-[13.5px] leading-relaxed text-ink-600">
           <Notice icon={<Info className="size-4" />}>
-            Automated submission isn't available in Phase 1. In later phases the Application Agent will fill the form and
-            wait for this exact approval before submitting.
+            Use this if you applied on your own. To have the Application Agent fill the form for you, use Auto apply — it
+            waits for your approval before anything is submitted.
           </Notice>
           <p>To apply now, open the company's official career page, find the role and submit your application there. Then mark it as submitted to keep tracking it here.</p>
           <ButtonAnchor href={job.sourceUrl} className="w-full" rightIcon={<ExternalLink className="size-3.5" />}>

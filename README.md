@@ -4,7 +4,7 @@
 
 **An AI job agent that finds the right openings, fills the application, and waits for your yes before anything is sent.**
 
-[![Live](https://img.shields.io/badge/live-matrexai.duckdns.org-22c55e?style=for-the-badge)](https://matrexai.duckdns.org)
+[![Live](https://img.shields.io/badge/live-matrix.ayushships.in-22c55e?style=for-the-badge)](https://matrix.ayushships.in)
 
 ![Rust](https://img.shields.io/badge/Rust-axum-000?logo=rust)
 ![React](https://img.shields.io/badge/React_19-TypeScript-61dafb?logo=react&logoColor=000)
@@ -13,7 +13,7 @@
 ![LLM](https://img.shields.io/badge/LLM-Groq_+_Gemini_Vision-f55036)
 ![Docker](https://img.shields.io/badge/Docker-Caddy_HTTPS-2496ed?logo=docker&logoColor=fff)
 
-**[Open the app →](https://matrexai.duckdns.org)**
+**[Open the app →](https://matrix.ayushships.in)**
 
 </div>
 

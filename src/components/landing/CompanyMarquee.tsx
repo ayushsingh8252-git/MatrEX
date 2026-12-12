@@ -4,13 +4,15 @@ import { CompanyLogo } from "@/components/ui/CompanyLogo";
 export function CompanyMarquee({ companies }: { companies: Company[] }) {
   if (!companies.length) return <div className="h-[104px]" />;
   const row = [...companies, ...companies];
+  // About 5s per company, so the row drifts slowly however many there are.
+  const duration = `${Math.max(60, companies.length * 5)}s`;
   return (
     <section className="relative border-y border-ink-200/70 bg-white/60 py-7" aria-label="Companies in the directory">
       <p className="text-center font-mono text-[11px] tracking-[0.16em] text-ink-400 uppercase">
         Indexing official career pages of Gujarat technology employers
       </p>
       <div className="mt-5 overflow-hidden mask-fade-x">
-        <div className="flex w-max animate-marquee gap-3 hover:[animation-play-state:paused]">
+        <div className="flex w-max animate-marquee gap-3 hover:[animation-play-state:paused]" style={{ animationDuration: duration }}>
           {row.map((c, i) => (
             <div
               key={`${c.id}-${i}`}

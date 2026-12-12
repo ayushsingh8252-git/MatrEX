@@ -5,7 +5,9 @@
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
+		# Only the app itself and the portfolio at ayushships.in may embed it in an iframe.
+		-X-Frame-Options
+		Content-Security-Policy "frame-ancestors 'self' https://ayushships.in https://www.ayushships.in"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
