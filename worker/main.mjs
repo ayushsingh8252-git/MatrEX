@@ -116,7 +116,7 @@ async function work(browser, job) {
   // answers, no page text.
   const started = Date.now();
   const pipe = new Pipeline({ start: task === "fill" ? "MATCHED" : "APPROVED", approved: task !== "fill" });
-  const metrics = { adapter: null, detectedBy: null, steps: 0, fields: 0, understood: 0, filled: 0, left: 0, requiredLeft: 0, resumeAsked: false, resumeVerified: false, multiStep: false };
+  const metrics = { adapter: null, detectedBy: null, steps: 0, fields: 0, understood: 0, filled: 0, left: 0, requiredLeft: 0, resumeAsked: false, resumeVerified: false, multiStep: false, fieldRecords: [] };
   /** The state a result ends in; a move the table refuses is recorded, not hidden. */
   const finalState = (body) => {
     const o = body.outcome;
@@ -302,6 +302,12 @@ async function work(browser, job) {
     metrics.filled = new Set(r.filled.map((f) => f.label)).size;
     metrics.requiredLeft = r.requiredLeft?.length ?? 0;
     metrics.left = r.left?.length ?? 0;
+    // Keep only field metadata and provenance, never the candidate's value.
+    // This supports audits and per-ATS metrics without storing form answers.
+    metrics.fieldRecords = [
+      ...r.filled.map((f) => ({ label: f.label, key: f.key, source: f.how, result: "filled" })),
+      ...r.left.map((label) => ({ label, source: "none", result: "left_blank" })),
+    ].slice(0, 200);
     for (const f of r.filled) {
       const title = f.key === "consent" ? `Ticked “${f.label}”` : f.key === "consent_refused" ? `Answered No to “${f.label}”` : `Filled ${f.label}`;
       const how = f.key.startsWith("ai_")

@@ -32,12 +32,27 @@ pub struct RunFacts {
 
 /// A rate as numerator / denominator; no percentage without a denominator.
 pub fn rate(numerator: u64, denominator: u64) -> Value {
+    let interval = if denominator == 0 {
+        json!({ "low": null, "high": null })
+    } else {
+        let z = 1.96_f64;
+        let n = denominator as f64;
+        let p = numerator.min(denominator) as f64 / n;
+        let d = 1.0 + z * z / n;
+        let center = (p + z * z / (2.0 * n)) / d;
+        let margin = z * ((p * (1.0 - p) / n + z * z / (4.0 * n * n)).sqrt()) / d;
+        json!({
+            "low": (((center - margin).max(0.0) * 1000.0).round() / 10.0),
+            "high": (((center + margin).min(1.0) * 1000.0).round() / 10.0),
+        })
+    };
     json!({
         "numerator": numerator,
         "denominator": denominator,
         "sampleSize": denominator,
         "percent": if denominator == 0 { Value::Null } else { json!(((numerator as f64) * 1000.0 / denominator as f64).round() / 10.0) },
         "smallSample": denominator < SMALL_SAMPLE,
+        "wilson95": interval,
     })
 }
 
@@ -143,7 +158,10 @@ mod tests {
         assert_eq!(r["denominator"], 4);
         assert_eq!(r["percent"], 75.0);
         assert_eq!(r["smallSample"], true);
+        assert_eq!(r["wilson95"]["low"], 30.1);
+        assert_eq!(r["wilson95"]["high"], 95.4);
         assert_eq!(rate(0, 0)["percent"], Value::Null, "no rate without a denominator");
+        assert_eq!(rate(0, 0)["wilson95"]["low"], Value::Null);
     }
 
     #[test]

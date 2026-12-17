@@ -767,6 +767,22 @@ pub fn clean_metrics(m: &Value) -> Option<Value> {
                 .collect()
         })
         .unwrap_or_default();
+    // Field-level provenance is useful for accuracy/coverage metrics, but the
+    // browser must never persist entered values or arbitrary page text.
+    let field_records: Vec<Value> = o
+        .get("fieldRecords")
+        .and_then(Value::as_array)
+        .map(|records| {
+            records.iter().take(200).filter_map(|r| {
+                let safe = |key: &str, max: usize| r[key].as_str().filter(|s| s.len() <= max && s.chars().all(|c| c.is_ascii_alphanumeric() || " _-./()'?:".contains(c))).map(str::to_owned);
+                let label = safe("label", 160)?;
+                let source = safe("source", 24).unwrap_or_else(|| "none".into());
+                let result = safe("result", 24).unwrap_or_else(|| "unknown".into());
+                let key = safe("key", 40);
+                Some(json!({ "label": label, "source": source, "result": result, "key": key }))
+            }).collect()
+        })
+        .unwrap_or_default();
     Some(json!({
         "adapter": word("adapter"),
         "detectedBy": word("detectedBy"),
@@ -784,6 +800,7 @@ pub fn clean_metrics(m: &Value) -> Option<Value> {
         "multiStep": flag("multiStep"),
         "ms": num("ms"),
         "stateError": o.get("stateError").is_some(),
+        "fieldRecords": field_records,
     }))
 }
 
@@ -1143,6 +1160,23 @@ fn reason_kind(reason: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn field_telemetry_keeps_provenance_but_never_values_or_page_text() {
+        let raw = serde_json::json!({
+            "fieldRecords": [
+                {"label":"Email address", "key":"email", "source":"saved", "result":"filled", "value":"candidate@example.test"},
+                {"label":"Question <script>alert(1)</script>", "key":"x", "source":"ai", "result":"filled"},
+                {"label":"Portfolio", "key":"portfolio", "source":"none", "result":"left_blank"}
+            ]
+        });
+        let clean = super::clean_metrics(&raw).unwrap();
+        assert_eq!(clean["fieldRecords"].as_array().unwrap().len(), 2);
+        assert_eq!(clean["fieldRecords"][0]["source"], "saved");
+        assert_eq!(clean["fieldRecords"][1]["result"], "left_blank");
+        assert!(!clean.to_string().contains("candidate@example.test"));
+        assert!(!clean.to_string().contains("<script>"));
+    }
+
     #[test]
     fn optional_fields_are_not_flagged_twice() {
         let left = vec!["LinkedIn profile".to_string(), "Anything else? *".to_string()];
