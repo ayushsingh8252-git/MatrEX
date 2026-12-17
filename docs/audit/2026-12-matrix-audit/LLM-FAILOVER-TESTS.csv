@@ -1,0 +1,22 @@
+scenario,description,provider,environment,requests_made,keys_or_models,elapsed_ms,outcome,verdict,comment
+1,First Groq key works,groq,"mock server, real MATRIX client",1,second_key_used=false,3,"OK text=""READY"" stop=Some(""end_turn"")",PASS,
+2,First Groq key fails authentication,groq,"mock server, real MATRIX client",1,second_key_used=false,3,"ERR Groq API returned 401 Unauthorized: {""error"":{""message"":""Invalid API Key""}}",GAP,No second key is tried
+3a,Groq rate-limited once,groq,"mock server, real MATRIX client",2,second_key_used=false,2008,"OK text=""READY"" stop=Some(""end_turn"")",PASS,One retry after 2 s
+3b,Groq rate-limited twice,groq,"mock server, real MATRIX client",2,second_key_used=false,2007,ERR Groq API returned 429 Too Many Requests: {},GAP,Gives up after 1 retry; no other key or provider
+4,Groq never answers,groq,"mock server, real MATRIX client",1,second_key_used=false,120194,ERR Groq API unreachable: error sending request,FAIL,User waits 2 minutes; timeouts are never retried
+4b,Every Gemini model hangs,gemini,"mock server, real MATRIX client",3,"models=m-a,m-b,m-c",60008,ERR Gemini (m-c) unreachable: error sending request,GAP,60 s before giving up
+5,Second Groq key works after the first fails,groq,code + mock,n/a,second_key_used=false,n/a,Not implemented: the numbered keys are never read,FAIL,No key failover exists
+6,Groq 500 on every call,groq,"mock server, real MATRIX client",2,second_key_used=false,2005,ERR Groq API returned 500 Internal Server Error: {},GAP,Gives up after 1 retry; no other provider
+7,Gemini primary works,gemini,"mock server, real MATRIX client",1,models=m-a,2,"OK {""a"":1}",PASS,
+8,Gemini primary key refused (403),gemini,"mock server, real MATRIX client",3,"models=m-a,m-b,m-c",5,ERR Gemini (m-c) returned 403 Forbidden: ,FAIL,Same refused key sent to all 3 models
+9,"Gemini primary busy, fallback model succeeds",gemini,"mock server, real MATRIX client",3,"models=m-a,m-a,m-b",1511,"OK {""a"":1}",PASS,Model fallback works
+9b,Gemini quota exhausted on every model,gemini,"mock server, real MATRIX client",6,"models=m-a,m-a,m-b,m-b,m-c,m-c",4518,ERR Gemini (m-c) returned 429 Too Many Requests: ,FAIL,6 requests spent on an exhausted quota; no cooldown
+10,Both providers unavailable,both,AI provider unreachable end to end; browser-e2e without AI,n/a,n/a,n/a,Email uses the fixed template; unknown labels and questions go to the candidate; the assistant shows an error,PASS,Applications keep working without AI
+11,Invalid Groq model name,groq,"mock server, real MATRIX client",1,second_key_used=false,2,"ERR Groq API returned 404 Not Found: {""error"":{""message"":""model_not_found""}}",PASS,"Permanent error, not retried"
+11b,First Gemini model gone (404),gemini,"mock server, real MATRIX client",2,"models=m-a,m-b",3,"OK {""a"":1}",PASS,Moves to the next model
+12a,Groq malformed response,groq,"mock server, real MATRIX client",1,second_key_used=false,2,"OK text="""" stop=None",FAIL,Returned as a successful empty answer
+12b,Groq answer cut off,groq,"mock server, real MATRIX client",1,second_key_used=false,2,"OK text=""I have bui"" stop=None",FAIL,Half an answer returned as success
+12c,Gemini answers without JSON,gemini,"mock server, real MATRIX client",1,models=m-a,2,ERR Gemini (m-a) gave no JSON (finish reason none),GAP,Next model is not tried
+13,Groq empty response,groq,"mock server, real MATRIX client",1,second_key_used=false,2,"OK text="""" stop=None",FAIL,Returned as success
+13b,Gemini empty response,gemini,"mock server, real MATRIX client",1,models=m-a,2,ERR Gemini (m-a) gave no JSON (finish reason none),GAP,Next model is not tried
+14,Groq stalls during generation,groq,"mock server, real MATRIX client",1,second_key_used=false,120214,ERR Groq stream broke: error decoding response body,FAIL,"2-minute wait, text lost, no retry"

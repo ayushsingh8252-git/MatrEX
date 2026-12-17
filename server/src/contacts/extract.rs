@@ -140,7 +140,7 @@ fn brand(domain: &str) -> &str {
 }
 
 /// Whether an email's domain belongs to the company.
-fn own_domain(email_domain: &str, site: &str) -> bool {
+pub fn own_domain(email_domain: &str, site: &str) -> bool {
     email_domain == site || email_domain.ends_with(&format!(".{site}")) || {
         let b = brand(site);
         b.len() >= 4 && brand(email_domain) == b

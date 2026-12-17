@@ -6,7 +6,9 @@
 //! and in-app job alerts (Phase 2c), and job alerts on Telegram (Phase 2d).
 
 mod answer_drafts;
+mod apply_email;
 mod ats;
+mod ats_analytics;
 mod audit;
 mod auth;
 mod config;
@@ -32,8 +34,10 @@ mod resume_doc;
 mod resume_parse;
 mod resume_review;
 mod routes;
+mod run_state;
 mod seed;
 mod skills;
+mod submissions;
 mod tailor;
 mod telegram;
 
@@ -95,6 +99,10 @@ async fn main() -> anyhow::Result<()> {
     sqlx::migrate!("./migrations").run(&db).await?;
     seed::run(&db, config.seed_demo_jobs).await?;
     crawler::seed_sources(&db).await?;
+    match submissions::recover_interrupted(&db).await? {
+        0 => {}
+        n => tracing::warn!("{n} application emails were cut off by the last restart; their candidates are asked whether they arrived"),
+    }
 
     let cors = CorsLayer::new()
         .allow_origin(config.cors_origin.parse::<HeaderValue>()?)
@@ -155,7 +163,8 @@ async fn main() -> anyhow::Result<()> {
         (Some(url), Some(from)) => Some(Arc::new(mailer::Mailer::new(url.expose(), from)?)),
         _ => None,
     };
-    tracing::info!("application email {}", if mailer.is_some() { "on (SMTP)" } else { "off (no SMTP_URL / SMTP_FROM): candidates send it themselves" });
+    // Configured, not proven: GET /api/admin/smtp connects and logs in.
+    tracing::info!("application email {}", if mailer.is_some() { "configured (SMTP); GET /api/admin/smtp checks that it works" } else { "off (no SMTP_URL / SMTP_FROM): candidates send it themselves" });
     let state = AppState {
         db,
         config: Arc::new(config),
@@ -179,6 +188,8 @@ async fn main() -> anyhow::Result<()> {
     followups::spawn(state.db.clone());
     insights::spawn(state.db.clone());
     contacts::spawn(state.clone());
+    // runs left "Preparing" by a crash or restart are resumed or ended (MX-12)
+    routes::agent::spawn_sweeper(state.clone());
     let app = routes::router(state)
         .layer(cors)
         .layer(TraceLayer::new_for_http());

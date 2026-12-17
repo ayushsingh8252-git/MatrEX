@@ -75,6 +75,7 @@ pub async fn signup(
 ) -> ApiResult<Response> {
     let name = body.full_name.trim().to_string();
     let email = body.email.trim().to_lowercase();
+    state.limiter.ip_hit("signup", &auth::client_ip(&headers), auth::ip_limits::SIGNUP)?;
     Validator::default()
         .check(!name.is_empty(), "fullName", "Please enter your name.")
         .check(name.chars().count() <= 120, "fullName", "Name is too long.")
@@ -142,6 +143,9 @@ pub async fn login(
     Json(body): Json<LoginBody>,
 ) -> ApiResult<Response> {
     let email = body.email.trim().to_lowercase();
+    let ip = auth::client_ip(&headers);
+    // across all accounts from one address (MX-15), then per account
+    state.limiter.ip_hit("login", &ip, auth::ip_limits::LOGIN)?;
     state.limiter.check(&email)?;
 
     let row: Option<(Uuid, Option<String>, DateTime<Utc>, bool)> = sqlx::query_as(

@@ -1,0 +1,21 @@
+no,test,result,observed,environment,evidence
+1,SMTP connection,PASS,"STARTTLS, TLS 1.3, 1.7 s","real Gmail SMTP, through MATRIX where noted",harness/smtplive.py
+2,SMTP authentication,PASS,"235 2.7.0 Accepted, 0.5 s","real Gmail SMTP, through MATRIX where noted",harness/smtplive.py
+3,Test email sending (POST /api/admin/smtp/test),PASS,"250 OK in 9.5 s, to the mailbox in SMTP_USER","real Gmail SMTP, through MATRIX where noted",harness/smtplive.py
+4,Subject generation,PASS,"""Application for Audit Test Role 1 - MATRIX Audit Test""","real Gmail SMTP, through MATRIX where noted",harness/smtpflow.py
+5,Body generation,PASS,"Greeting, role, saved answers, sign-off. Template path, AI off","real Gmail SMTP, through MATRIX where noted",harness/smtpflow.py
+6,Resume attachment,PASS,PDF attached to a real application email to the same mailbox; accepted,"real Gmail SMTP, through MATRIX where noted",harness/smtpflow.py
+7,Attachment integrity,PARTIAL,SHA-256 recorded by MATRIX equals the uploaded file. The received copy has not been opened,real SMTP + hash of the stored record,harness/smtpflow.py
+8,Message ID recording,FAIL,MATRIX sets and stores no Message-ID; only the server reply text is kept,code + real send,server/src/mailer.rs
+9,Invalid recipient,FAIL,nobody@example.invalid was accepted with 250 OK. The later bounce is invisible to MATRIX,"real Gmail SMTP, through MATRIX where noted",harness/smtplive.py
+10,Malformed recipient,PASS,Refused with HTTP 400,MATRIX API,harness/smtplive.py
+11,Authentication failure,PASS,"535 reported, credentials masked, nothing sent",mock server (real account not risked),cargo test mailer
+12,SMTP unreachable / timeout,PASS,"Reported as not sent; limits 20 s to connect, 90 s to send",mock / closed port + code,cargo test mailer
+13,Connection lost mid-send,PASS,Marked may-have-been-sent; candidate is asked,mock,cargo test mailer; reliability-e2e
+14,Retry handling,PASS,"No automatic retry, by design. One resend after the candidate says it did not go out",mock,reliability-e2e
+15,Duplicate prevention,PASS,"3 concurrent sends returned 200, 409, 409; 1 submission stored; later resend 409","real Gmail SMTP, through MATRIX where noted",harness/smtpflow.py
+16,Send before approval,PASS,409,"real Gmail SMTP, through MATRIX where noted",harness/smtpflow.py
+17,Resume changed after approval,PASS,"409, nothing sent","real Gmail SMTP, through MATRIX where noted",harness/smtpflow.py
+18,Error logging without credentials,PASS,API log searched for the password: not found,"real Gmail SMTP, through MATRIX where noted",harness/smtplive.py
+19,Receipt in the inbox,BLOCKED,Needs the mailbox owner to look. The SMTP password was not used to read the mailbox,-,-
+20,"Email with the current .env, unchanged",FAIL,"Email is off: the API reads SMTP_URL and SMTP_FROM, the file has SMTP_HOST/PORT/USER/PASSWORD",startup log + code,server/src/config.rs

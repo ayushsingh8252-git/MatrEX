@@ -20,15 +20,24 @@ use crate::{error::ApiResult, AppState};
 /// At most this many drafts a day per candidate.
 pub const DAILY_DRAFTS: i64 = 20;
 
-/// A question that asks for motivation or a free answer.
+/// A question that asks for motivation or a free answer about the
+/// candidate in general: the allow-list (audit MX-02). Anything not on it is
+/// the candidate's to answer, however it is worded.
 fn open_ended(l: &str) -> bool {
     const OPEN: &[&str] = &[
-        "why", "tell us", "describe", "about yourself", "about you", "introduce", "cover letter", "motivat", "what makes you",
-        "what interests", "what excites", "what attracts", "reason for change", "reason for leaving", "reason for switch",
-        "reason for applying", "reason for job change", "your message", "write your message", "message", "anything else",
-        "additional information", "summary", "interested in this", "what can you bring", "your strengths",
+        "about yourself", "introduce yourself", "cover letter", "motivation", "motivates you", "what makes you", "what interests you",
+        "what excites you", "what attracts you", "reason for change", "reason for leaving", "reason for switch", "reason for applying",
+        "reason for job change", "your message", "write your message", "message to", "anything else", "additional information",
+        "interested in this", "what can you bring", "your strengths", "good fit", "right fit", "best fit",
     ];
-    OPEN.iter().any(|w| l.contains(w))
+    // "why …" only about wanting this job or company
+    let ws: Vec<&str> = l.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let why = ws.contains(&"why")
+        && (["join", "work", "apply", "interested", "company", "want", "choose", "fit", "us"].iter().any(|w| ws.contains(w))
+            || ["this role", "this job", "this position", "this opportunity", "hire you"].iter().any(|p| l.contains(p)));
+    // "tell us / describe …" only about the candidate in general
+    let general = (l.contains("tell us") || l.contains("describe")) && ["yourself", "about you", "your strengths", "your interest", "your motivation", "why"].iter().any(|w| l.contains(w));
+    why || general || OPEN.iter().any(|w| l.contains(w)) || l.trim() == "message" || l.trim() == "summary"
 }
 
 /// A question about a fact only the candidate can state.
@@ -41,8 +50,14 @@ fn factual(l: &str) -> bool {
         "relatives", "bond", "consent", "agree", "link", "url", "website", "linkedin", "github", "portfolio", "percentage", "cgpa",
         "gpa", "marks", "grade", "qualification", "degree", "college", "university", "employer", "designation", "location",
         "city", "shift", "available", "availability", "joining", "expected", "experience", "internship", "source",
+        // the audit's misses (MX-02): personal facts worded as open questions
+        "eligibility", "eligible", "start", "starting", "certification", "certifications", "certificate", "certified",
+        "remuneration", "rate", "pay", "stipend", "project", "projects", "result", "results", "achievement", "achievements",
+        "accomplishment", "accomplishments", "award", "awards", "backlog", "backlogs", "led", "managed",
+        "permit", "health", "medical", "arrest", "pending", "earliest", "when", "gap", "dates", "education", "skills", "skill",
+        "tools", "technologies", "language", "languages", "salary", "current", "previous", "last", "family", "married",
     ];
-    const PHRASES: &[&str] = &["how many", "current company", "previous company", "last company", "authori", "disab", "convict", "referr", "relocat", "hear about", "know about"];
+    const PHRASES: &[&str] = &["how many", "how much", "how long", "current company", "previous company", "last company", "authori", "disab", "convict", "referr", "relocat", "hear about", "know about", "per hour", "work permit", "right to work", "team size"];
     let words: Vec<&str> = l.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
     words.iter().any(|w| WORDS.contains(w)) || PHRASES.iter().any(|p| l.contains(p))
 }
@@ -66,8 +81,8 @@ pub fn min_chars(label: &str) -> Option<usize> {
 
 /// A draft is used only if it passes every check; otherwise the question is
 /// left for the candidate. (Shared with every other AI text: `factcheck`.)
-pub fn acceptable(answer: &str, facts: &str, min: Option<usize>) -> bool {
-    crate::factcheck::acceptable(answer, facts, min)
+pub fn acceptable(answer: &str, g: &crate::factcheck::Grounding<'_>, min: Option<usize>) -> bool {
+    crate::factcheck::acceptable(answer, g, min)
 }
 
 /// The drafts the reply holds for questions that were asked.
@@ -132,7 +147,9 @@ pub async fn draft(state: &AppState, user_id: Uuid, run_id: Uuid, application_id
         headline.as_deref().unwrap_or("not given"),
     );
     let job_text = format!("Title: {title}\nCompany: {company_name}\nSkills: {}\nSummary: {}", job_skills.join(", "), summary.chars().take(1500).collect::<String>());
-    let facts = format!("{candidate}\n{job_text}");
+    // Claims are checked against the candidate's facts alone; the job may be named.
+    let identity = format!("{title}\n{company_name}");
+    let grounding = crate::factcheck::Grounding { candidate: &candidate, job_identity: &identity, job_text: &job_text };
     crate::audit::record(
         &state.db,
         user_id,
@@ -161,7 +178,14 @@ pub async fn draft(state: &AppState, user_id: Uuid, run_id: Uuid, application_id
     };
     let drafts: Map<String, Value> = parse_reply(&reply, &asked)
         .into_iter()
-        .filter(|(q, a)| acceptable(a.as_str().unwrap_or_default(), &facts, min_chars(q)))
+        .filter(|(q, a)| {
+            let a = a.as_str().unwrap_or_default();
+            let why = crate::factcheck::unsupported_claim(a, &grounding);
+            if let Some(why) = &why {
+                tracing::info!("answer draft refused: {why}");
+            }
+            acceptable(a, &grounding, min_chars(q))
+        })
         .map(|(q, a)| (q, Value::String(a.as_str().unwrap_or_default().trim().to_string())))
         .collect();
     trace.check("check-answers", drafts.len() == asked.len(), json!({ "asked": asked.len(), "kept": drafts.len() }));
@@ -194,8 +218,27 @@ mod tests {
             "Native Place",
             "Internship taken",
             "From where did you get to know about this job opening?",
+            // the seven the audit found reaching the AI (MX-02)
+            "Tell us about your eligibility to work",
+            "Tell us when you can start",
+            "Describe your certifications",
+            "Tell us your remuneration",
+            "Describe a project you led and its results",
+            "Tell us about your backlogs",
+            "Tell us your hourly rate",
+            // and more of the same kind
+            "Describe your experience with Kubernetes",
+            "Tell us about your education",
+            "Describe your achievements",
+            "Why is there a gap in your employment?",
+            "Tell us about your family",
+            "Describe the team size you managed",
+            "Anything else? Your expected salary",
         ] {
             assert!(!draftable(q), "{q}");
+        }
+        for q in ["What makes you a good fit for our team?", "Why do you want to work with us?", "Why should we hire you?", "Cover letter", "Additional information", "What excites you about this role?"] {
+            assert!(draftable(q), "{q}");
         }
     }
 
@@ -208,7 +251,11 @@ mod tests {
 
     #[test]
     fn checks_drafts() {
-        let facts = "Name: Asha\nYears of experience: 3\nSkills: React, Node.js\nCompany: Acme Labs";
+        let facts = &crate::factcheck::Grounding {
+            candidate: "Name: Asha\nYears of experience: 3\nSkills: React, Node.js\nCompany: Acme Labs",
+            job_identity: "Frontend Developer\nKestrel",
+            job_text: "We need 10 years of Kubernetes.",
+        };
         let good = "I have spent 3 years building React and Node.js applications, and I would like to bring that experience to a team that ships products used every day. The role matches what I enjoy most.";
         assert!(acceptable(good, facts, None));
         assert!(!acceptable(&good.replace("3 years", "7 years"), facts, None), "a number the profile doesn't state");
@@ -216,6 +263,7 @@ mod tests {
         assert!(!acceptable(&format!("{good} [Company Name]"), facts, None), "placeholders");
         assert!(!acceptable("I like React.", facts, None), "too short");
         assert!(!acceptable(good, facts, Some(400)), "shorter than the form's minimum");
+        assert!(!acceptable(&good.replace("3 years", "10 years"), facts, None), "a number from the job, not the candidate");
     }
 
     #[test]

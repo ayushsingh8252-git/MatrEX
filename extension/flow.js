@@ -74,5 +74,5 @@ export async function fillTab(api, runId, tabUrl, inject, step = 1) {
     left,
     resume: first.resume,
   });
-  return { filled, left, resume: first.resume, run };
+  return { filled, left, resume: first.resume, resumeProblem: first.resumeProblem, run };
 }

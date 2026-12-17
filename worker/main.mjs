@@ -6,9 +6,15 @@
  * as the browser extension) and posts a screenshot after every action.
  *
  * - task "fill": stop at the filled form; the candidate approves the screenshot.
- * - task "submit": fill again, check the same fields were filled, tell the
- *   API we're about to submit (it refuses if the candidate cancelled), press
- *   Submit once, and report what the page said.
+ * - task "submit": fill again, check the same fields were filled and the
+ *   form is ready, tell the API we're about to submit (it refuses if the
+ *   candidate cancelled), press Submit once, and report the evidence: a
+ *   click is never reported as an application.
+ *
+ * "Ready" is judged by readiness.mjs, never by fields filled alone: nothing
+ * required missing or refused, consent given, the resume on the form, and a
+ * Submit button that works. A sign-in page is reported as one, with the
+ * company's own address for applications when the page gives it.
  *
  * With the candidate's consent to AI help, the API has Gemini read some of
  * the screenshots (POST /look): to find the Apply button when the usual
@@ -20,31 +26,21 @@
  * candidate ticks it in a live view of this browser (frames go to the API,
  * the candidate's clicks come back), and Submit is pressed once it passes.
  *
- * It never logs in, solves captchas or opens private addresses.
+ * It never logs in, solves captchas or opens private addresses: every
+ * connection Chromium makes goes through egress.mjs.
  */
 import { chromium } from "playwright";
-import { matrixFill } from "./fill.js";
 import { makeGuard } from "./guard.mjs";
-import {
-  VIEW,
-  captchaOn,
-  captchaPassed,
-  captchaToView,
-  CODE_BOX,
-  checkForm,
-  clickApply,
-  formFrame,
-  guardedContext,
-  markSubmit,
-  open,
-  outcome,
-  pageBlockers,
-  toForm,
-} from "./forms.mjs";
+import { startEgress } from "./egress.mjs";
+import { VIEW, CODE_BOX, applyEmail, captchaIn, captchaPassed, captchaToView, checkForm, checkReady, clickApply, emailRoutes, fillSteps, findWall, formFrame, guardedContext, open, pressSubmit, readyAfterCheck, toForm } from "./forms.mjs";
+import { emailFromUrl } from "./readiness.mjs";
+import { Pipeline, detectAdapter, stopState } from "./adapters.mjs";
+import { matrixFill } from "./fill.js";
 
 const API = (process.env.MATRIX_API ?? "http://api:8080").replace(/\/+$/, "");
 const TOKEN = process.env.WORKER_TOKEN ?? "";
-const allowed = makeGuard((process.env.WORKER_ALLOW_HOSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+const ALLOW_HOSTS = (process.env.WORKER_ALLOW_HOSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+const allowed = makeGuard(ALLOW_HOSTS);
 const IDLE_MS = 1000;
 const MAX_SHOT = 2_500_000;
 /** How long the candidate has to finish an "I'm not a robot" check. */
@@ -76,22 +72,27 @@ async function screenshot(page) {
   return buf && buf.length <= MAX_SHOT ? buf.toString("base64") : undefined;
 }
 
-/* ---------------------------------------------------------------- canary */
+/* ------------------------------------------------------- readiness audit */
 /**
- * The nightly form check: opens one real apply form per ATS and company
- * site and runs the filler dry. Nothing is typed, ticked, attached or
- * submitted. The API compares each result with the last one and raises an
- * alert when a form stopped opening or lost fields.
+ * The nightly readiness check of the apply forms: one at a time, so a
+ * candidate's run never waits for more than one. Each form is filled with a
+ * made-up profile after its browser was cut off from the network; nothing
+ * is sent or submitted (forms.mjs, checkForm). The API keeps the results,
+ * compares them with the last ones and reports what changed.
  */
 async function canary(browser, { targets, fields }) {
-  const results = [];
   for (const t of targets) {
-    const r = await Promise.race([checkForm(browser, t, fields, allowed), sleep(60_000).then(() => ({ problem: "timed out" }))]);
-    results.push({ target: t.target, ats: t.ats, jobId: t.jobId, url: t.url, opened: false, fields: 0, filled: 0, requiredLeft: [], captcha: false, ...r });
-    log(`canary ${t.target}: ${r.opened ? `${r.filled}/${r.fields} fields` : r.problem}`);
+    const r = await Promise.race([checkForm(browser, t, fields, allowed), sleep(90_000).then(() => ({ status: "failed", codes: ["timeout"], problem: "timed out" }))]);
+    const result = { target: t.target, ats: t.ats, jobId: t.jobId, url: t.url, opened: false, fields: 0, filled: 0, requiredLeft: [], captcha: false, ...r };
+    log(`readiness ${t.target}: ${r.status}${r.codes?.length ? ` (${r.codes.join(", ")})` : ""}`);
+    const res = await api("POST", "/api/worker/canary", { results: [result] });
+    for (const a of res.data?.alerts ?? []) log(`readiness alert: ${a}`);
+    if (res.status !== 200) {
+      log(`readiness ${t.target}: the API didn't store it (${res.status})`);
+      return false; // it would hand out the same one again: wait for the next poll
+    }
   }
-  const res = await api("POST", "/api/worker/canary", { results });
-  for (const a of res.data?.alerts ?? []) log(`canary alert: ${a}`);
+  return true;
 }
 
 /* ------------------------------------------------------------------ work */
@@ -110,7 +111,34 @@ async function work(browser, job) {
     const r = await api("POST", `/api/worker/runs/${runId}/look`, { purpose, seq, pageText: pageText.slice(0, 6000) }).catch(() => null);
     return r?.status === 200 && !r.data?.skipped ? r.data : null;
   };
-  const result = (body) => api("POST", `/api/worker/runs/${runId}/result`, body);
+  // The application's path through the states (adapters.mjs), and what this
+  // run measured, for the ATS-wise analytics. Counts and states only: no
+  // answers, no page text.
+  const started = Date.now();
+  const pipe = new Pipeline({ start: task === "fill" ? "MATCHED" : "APPROVED", approved: task !== "fill" });
+  const metrics = { adapter: null, detectedBy: null, steps: 0, fields: 0, understood: 0, filled: 0, left: 0, requiredLeft: 0, resumeAsked: false, resumeVerified: false, multiStep: false };
+  /** The state a result ends in; a move the table refuses is recorded, not hidden. */
+  const finalState = (body) => {
+    const o = body.outcome;
+    if (o === "filled") return "APPROVAL_REQUIRED";
+    if (o === "submitted") return "SUBMITTED_CONFIRMED";
+    if (o === "unconfirmed") return pressed ? "SUBMITTED_UNCONFIRMED" : null;
+    if (o === "rejected") return "SUBMISSION_FAILED";
+    if (o === "auth_required") return "LOGIN_REQUIRED";
+    if (pressed) return "SUBMISSION_UNKNOWN";
+    return body.code ? stopState(body.code) : null;
+  };
+  const result = (body) => {
+    const end = finalState(body);
+    if (end && pipe.state !== end) {
+      try {
+        pipe.to(end, body.code);
+      } catch (e) {
+        metrics.stateError = String(e.message).slice(0, 120);
+      }
+    }
+    return api("POST", `/api/worker/runs/${runId}/result`, { ...body, metrics: { ...metrics, task, ms: Date.now() - started, state: pipe.state, states: pipe.trace() } });
+  };
   /**
    * The candidate ticks "I'm not a robot" in a live view of this page.
    * Returns true once it passed, false when time ran out, "stopped" when
@@ -174,9 +202,13 @@ async function work(browser, job) {
     let openedSeq = await step("act", `Opened ${host}`, (await page.title()).slice(0, 200) || undefined, page);
     if (await toForm(page)) openedSeq = await step("act", "Opened the application form", undefined, page);
 
-    let blocker = await page.evaluate(pageBlockers);
+    // Where the company takes applications by email, if this page says so.
+    const viaApply = await applyEmail(page);
+    let emails = await emailRoutes(page, viaApply);
     let { frame, fields, ready } = await formFrame(page);
-    if (!blocker && !ready) {
+    let wall = await findWall(page, frame, fields);
+    if (!wall && !ready && viaApply) wall = { code: "auth_required", provider: "email", reason: "The company's Apply button writes an email instead of opening a form." };
+    if (!wall && !ready) {
       // a job page: the form is behind an Apply button or link
       let opened = await clickApply(ctx, page);
       let found = "Clicked Apply";
@@ -194,68 +226,133 @@ async function work(browser, job) {
         page = opened;
         await step("act", found, how, page);
       }
-      blocker = await page.evaluate(pageBlockers);
       ({ frame, fields } = await formFrame(page));
+      wall = await findWall(page, frame, fields);
+      const composed = emailFromUrl(page.url()); // Apply opened Gmail's compose page
+      if (composed && !emails.some((e) => e.email === composed)) emails = [{ email: composed, source: "apply_link", context: "The job's Apply button writes to this address.", page: job.applyUrl }, ...emails].slice(0, 5);
     }
-    if (!blocker && frame !== page.mainFrame()) blocker = await frame.evaluate(pageBlockers).catch(() => null);
-    if (!blocker && fields < 2) blocker = "I couldn't find the application form on the page.";
-    if (blocker) {
-      await step("observe", "Stopped here", blocker, page);
-      return await result({ outcome: "blocked", reason: blocker });
+    const found = await detectAdapter(page, frame, job.applyUrl);
+    const adapter = found.adapter;
+    metrics.adapter = adapter.id;
+    metrics.detectedBy = found.by;
+    metrics.fields = fields;
+    if (wall) {
+      await step("observe", "The company asks you to sign in", wall.reason, page);
+      return await result({ outcome: "auth_required", code: "auth_required", provider: wall.provider, reason: wall.reason, emails, page: page.url().split("?")[0] });
+    }
+    if (adapter.mode === "assisted") {
+      // Login-heavy systems stay with the candidate until tests show more is safe.
+      const reason = `${adapter.name} forms are filled by you, with the MATRIX extension: ${adapter.limitations[0]}`;
+      await step("observe", "Over to you on this site", reason, page);
+      return await result({ outcome: "blocked", code: "assisted_ats", reason, emails });
+    }
+    if (fields < 2) {
+      const reason = "I couldn't find the application form on the page.";
+      await step("observe", "Stopped here", reason, page);
+      return await result({ outcome: "blocked", code: "no_form", reason, emails });
     }
     if (frame !== page.mainFrame()) await step("observe", "The form is embedded in the page", `It's served by ${new URL(frame.url()).hostname}.`.slice(0, 200));
+    pipe.to("FORM_REACHED", adapter.id);
+    // Understood: how many of its fields the candidate's answers can fill (a dry run: nothing typed).
+    const plan = await frame.evaluate(matrixFill, { fields: job.fields, dryRun: true }).catch(() => null);
+    metrics.understood = plan ? new Set(plan.filled.map((f) => f.label)).size : 0;
+    pipe.to("FORM_UNDERSTOOD", `${fields} fields`);
+    pipe.to("FILLING", "step 1");
+    metrics.steps = 1;
 
-    let r = await frame.evaluate(matrixFill, { fields: job.fields, resume: job.resume });
-    if (r.unmatched.length) {
+    const post = (path, body) => api("POST", `/api/worker/runs/${runId}/${path}`, body).catch(() => null);
+    const fillOptions = {
+      fields: job.fields,
+      resume: job.resume,
+      resumeAlt: job.resumeAlt,
       // Labels no rule knows: the API asks the AI which saved answer each
       // means (with the candidate's consent; at submit, the same answer as
       // at fill). Values still come only from the candidate's answers.
-      const m = await api("POST", `/api/worker/runs/${runId}/labels`, { labels: r.unmatched.slice(0, 30) }).catch(() => null);
-      const mapping = m?.status === 200 ? m.data?.mapping ?? {} : {};
-      if (Object.keys(mapping).length) {
-        const again = await frame.evaluate(matrixFill, { fields: job.fields, resume: job.resume, mapping });
-        r = { ...again, filled: [...r.filled, ...again.filled], resume: r.resume || again.resume };
-      }
-    }
-    if (r.openLeft?.length) {
+      labels: async (labels) => {
+        const m = await post("labels", { labels });
+        return m?.status === 200 ? m.data?.mapping : {};
+      },
       // Required free-text questions ("Why do you want to join us?"): the API
       // may draft answers from the profile and the job, checked, with consent.
       // Kept on the run, so the submit task types the same text that was approved.
-      const d = await api("POST", `/api/worker/runs/${runId}/drafts`, { questions: r.openLeft.slice(0, 10) }).catch(() => null);
-      const answers = d?.status === 200 ? d.data?.answers ?? {} : {};
-      const extra = Object.entries(answers).map(([label, value], i) => ({ key: `ai_${i}`, label, value }));
-      if (extra.length) {
-        const mapping = Object.fromEntries(extra.map((f) => [f.label, f.key]));
-        const again = await frame.evaluate(matrixFill, { fields: [...job.fields, ...extra], resume: job.resume, mapping });
-        r = { ...again, filled: [...r.filled, ...again.filled], resume: r.resume || again.resume };
-      }
+      drafts: async (questions) => {
+        const d = await post("drafts", { questions });
+        return d?.status === 200 ? d.data?.answers : {};
+      },
+    };
+    const done = await fillSteps(page, frame, fillOptions, {
+      multiStep: adapter.multiStep,
+      values: job.fields.map((f) => f.value),
+      onStep: async (n, next) => {
+        metrics.multiStep = true;
+        metrics.steps = n;
+        pipe.to("FILLING", `step ${n}`);
+        await step("act", `Pressed “${next}”`, `Step ${n} of the form. Nothing has been sent to the company.`, page);
+      },
+    });
+    frame = done.frame;
+    let r = done.fill;
+    let v;
+    const resumeName = r.resumeName;
+    if (done.stop) {
+      await step("observe", done.stop.code === "step_saves_data" ? "Stopped at a step that saves" : "Stopped here", done.stop.reason, page);
+      return await result({ outcome: "blocked", code: done.stop.code, reason: done.stop.reason, emails });
     }
+    pipe.to("FILLED", `${r.filled.length} fields`);
+    metrics.filled = new Set(r.filled.map((f) => f.label)).size;
+    metrics.requiredLeft = r.requiredLeft?.length ?? 0;
+    metrics.left = r.left?.length ?? 0;
     for (const f of r.filled) {
-      const title = f.key === "consent" ? `Ticked “${f.label}”` : `Filled ${f.label}`;
+      const title = f.key === "consent" ? `Ticked “${f.label}”` : f.key === "consent_refused" ? `Answered No to “${f.label}”` : `Filled ${f.label}`;
       const how = f.key.startsWith("ai_")
         ? "AI wrote this answer from your profile and the job. Read it before you approve."
         : f.how === "ai"
           ? "AI matched this question to your saved answer."
-          : undefined;
+          : f.how === "saved"
+            ? "Your own answer to this question."
+            : f.key === "consent"
+              ? "You allowed this in Settings → Application answers."
+              : undefined;
       await step("act", title.slice(0, 200), how);
     }
-    if (r.resume) await step("act", "Attached your resume");
     const filledKeys = [...new Set(r.filled.map((f) => f.key))].sort();
-    const captchaIn = async () => (await page.evaluate(captchaOn)) || (frame !== page.mainFrame() && (await frame.evaluate(captchaOn).catch(() => null)));
-    const captchaKind = (await captchaIn()) || null;
+    const captchaKind = await captchaIn(page, frame);
     const captcha = !!captchaKind;
-    const report = { filled: r.filled.map(({ label, key }) => ({ label, key })), left: r.left, page: page.url(), captcha, captchaKind };
-
-    if (r.requiredLeft.length) {
-      const reason = `These required fields need answers MATRIX doesn't have: ${r.requiredLeft.join(", ")}. Add them in Settings → Application answers, or fill them yourself.`;
+    v = await checkReady(page, frame, r, { resumeName, captcha: captcha ? "pending" : "none" });
+    metrics.resumeAsked = v.resume !== "not asked for";
+    metrics.resumeVerified = metrics.resumeAsked && v.resume !== "missing" && !/not confirmed/.test(v.resume);
+    if (r.resume) {
+      const note = r.usedAlt ? "This form doesn't take Word files, so I attached the PDF you uploaded instead of the tailored resume." : "";
+      const checked = v.resume === "missing" || /not confirmed/.test(v.resume) ? "" : `Checked: ${v.resume}.`;
+      await step("act", "Attached your resume", `${note} ${checked}`.trim() || undefined);
+    }
+    const report = {
+      filled: r.filled.map(({ label, key, how }) => ({ label, key, how })),
+      left: r.left,
+      page: page.url(),
+      resumeAlt: r.usedAlt,
+      captcha,
+      captchaKind,
+      readiness: { ready: v.ready, checks: v.checks, blockers: v.blockers, resume: v.resume, submit: v.submit?.text ?? null },
+    };
+    /** Reports why it stopped; questions the candidate can answer go with it. */
+    const stop = async (reason, code, extra = {}) => {
       await step("observe", "Stopped here", reason, page);
-      return await result({ outcome: "blocked", reason, ...report, requiredLeft: r.requiredLeft });
+      return await result({ outcome: "blocked", code, reason, ...report, ...extra });
+    };
+    if (v.ready) pipe.to("VALIDATED");
+    if (!v.ready) {
+      const code = v.blockers[0].code;
+      const asks = r.asks.filter((a) => a.label);
+      const onlyAnswers = v.blockers.every((b) => b.code === "required" || b.code === "consent" || b.code === "submit_disabled");
+      const help = code === "required" ? " Add them in Settings → Application answers, or fill them yourself." : "";
+      return await stop(v.blockers.map((b) => b.detail).join(" ").slice(0, 900) + help, code, onlyAnswers ? { requiredLeft: r.requiredLeft, asks } : {});
     }
     if (task === "fill") {
       const seq = await step(
         "observe",
         "Here's the filled form",
-        `${r.filled.length} fields filled${r.resume ? ", resume attached" : ""}. Nothing submitted.${captcha ? " The form has an “I'm not a robot” check, which you'll tick when you submit." : ""}`,
+        `${r.filled.length} fields filled${r.resume ? ", resume attached" : v.resume === "not asked for" ? " (this form doesn't ask for a resume)" : ""}, and its “${v.submit.text}” button ${captcha ? "waits only for its robot check, which you'll do when you submit" : "works"}. Nothing submitted.`,
         page,
       );
       await look("filled", seq, page); // the API adds the AI's check to the live screen
@@ -264,62 +361,45 @@ async function work(browser, job) {
 
     // task "submit": the form must be filled exactly as the candidate saw it
     const approved = [...new Set(job.approved ?? [])].sort();
-    if (JSON.stringify(approved) !== JSON.stringify(filledKeys)) {
-      const reason = "The form isn't the same as the one you approved, so I didn't submit it.";
-      await step("observe", "Stopped here", reason, page);
-      return await result({ outcome: "blocked", reason, ...report });
-    }
-    const button = await frame.evaluate(markSubmit);
-    if (!button) {
-      const reason = "I couldn't find the form's Submit button, so I didn't submit it.";
-      await step("observe", "Stopped here", reason, page);
-      return await result({ outcome: "blocked", reason, ...report });
-    }
+    if (JSON.stringify(approved) !== JSON.stringify(filledKeys)) return await stop("The form isn't the same as the one you approved, so I didn't submit it.", "changed");
     if (captcha) {
+      pipe.to("CAPTCHA_REQUIRED", captchaKind);
       const passed = await humanCheck(page, frame, captchaKind);
       if (passed === "stopped") {
         log(`run ${runId}: stopped during the robot check`);
         return; // nothing pressed
       }
-      if (!passed) {
-        const reason = "The “I'm not a robot” check wasn't finished in time, so nothing was submitted.";
-        await step("observe", "Stopped here", reason, page);
-        return await result({ outcome: "blocked", reason, ...report });
-      }
+      if (!passed) return await stop("The “I'm not a robot” check wasn't finished in time, so nothing was submitted.", "captcha_timeout");
+      // The page may have changed: Submit switched on, or fields reset.
+      const again = await readyAfterCheck(page, frame, r, { resumeName });
+      if (!again.ready) return await stop(`The check passed, but the form isn't ready: ${again.blockers.map((b) => b.detail).join(" ")} Nothing was submitted.`.slice(0, 900), again.blockers[0].code);
       await step("act", "The check passed", "Pressing the company's Submit button now.", page);
-      await frame.evaluate(markSubmit); // the widget may have moved it
     }
     const go = await api("POST", `/api/worker/runs/${runId}/submitting`);
     if (go.status !== 200) {
       log(`run ${runId}: not submitting (${go.status})`);
-      return; // cancelled meanwhile: nothing pressed
+      return; // cancelled meanwhile, or already sent once: nothing pressed
     }
     pressed = true;
-    const nav = frame.waitForNavigation({ timeout: 10_000 }).catch(() => null);
-    await frame.locator("[data-matrix-submit]").first().click();
-    await nav;
-    await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
-    // An embedded form shows its confirmation in its frame, or the page moves on.
-    let o = frame !== page.mainFrame() && !frame.isDetached() ? await frame.evaluate(outcome).catch(() => null) : null;
-    if (!o?.submitted) {
-      const onPage = await page.evaluate(outcome);
-      if (onPage.submitted || !o) o = onPage;
-    }
-    const afterSeq = await step("observe", "The page after Submit", o.text, page);
-    if (!o.submitted) {
+    pipe.to("SUBMITTING");
+    const o = await pressSubmit(page, frame);
+    const afterSeq = await step("observe", "The page after Submit", o.evidence?.text ?? o.text, page);
+    if (o.status !== "verified") {
       // The usual wording isn't there: the AI reads the page. Its answer only
-      // counts with a sentence the page really shows (checked by the API).
+      // counts with a sentence the page really shows (checked by the API) and
+      // didn't show before Submit.
       const seen = await look("after_submit", afterSeq, page);
-      if (seen?.outcome === "submitted" && seen.quote) {
-        o.submitted = true;
-        o.text = seen.quote;
+      if (seen?.outcome === "submitted" && seen.quote && !o.before.text.includes(seen.quote)) {
+        o.status = "verified";
+        o.evidence = { kind: "ai_read", text: seen.quote.slice(0, 200), url: page.url() };
         await step("think", "AI read the confirmation", `Gemini read the page: “${seen.quote}”`.slice(0, 2000));
       } else if (seen?.outcome === "error" && seen.quote) {
+        o.status = "rejected";
         o.text = `The page shows: ${seen.quote}`;
-        o.rejected = true;
       }
     }
-    return await result({ outcome: o.submitted ? "submitted" : o.rejected ? "rejected" : "unconfirmed", reason: o.text, ...report });
+    if (o.status === "verified") return await result({ outcome: "submitted", reason: o.evidence.text, evidence: o.evidence, ...report });
+    return await result({ outcome: o.status === "rejected" ? "rejected" : "unconfirmed", reason: o.text, ...report });
   } catch (e) {
     log(`run ${runId}: ${e.message}`);
     const reason = `The page didn't load or respond as expected (${String(e.message).split("\n")[0].slice(0, 160)}).`;
@@ -330,7 +410,15 @@ async function work(browser, job) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ args: ["--disable-dev-shm-usage"] });
+  // Every connection the browser makes goes through the egress proxy, which
+  // refuses private and reserved addresses and connects to the one it checked.
+  const egress = await startEgress({ allowHosts: ALLOW_HOSTS, onRefuse: (r) => log(`egress refused ${r.host}:${r.port}: ${r.why}`) });
+  const browser = await chromium.launch({ args: ["--disable-dev-shm-usage", ...egress.chromiumArgs] });
+  // Without its browser every claim would fail: start over (Docker restarts it).
+  browser.on("disconnected", () => {
+    log("the browser closed; restarting");
+    process.exit(1);
+  });
   log(`worker ready, asking ${API} for work`);
   let canaryAt = Date.now() + CANARY_FIRST_MS;
   for (;;) {
@@ -347,8 +435,8 @@ async function main() {
         canaryAt = Date.now() + CANARY_POLL_MS;
         const c = await api("GET", "/api/worker/canary");
         if (c.status === 200 && c.data?.due) {
-          log(`canary: checking ${c.data.targets.length} apply forms (dry run, nothing typed or submitted)`);
-          await canary(browser, c.data);
+          // The API hands out a few at a time; the next come right after any candidate's work.
+          if (await canary(browser, c.data)) canaryAt = Date.now() + IDLE_MS;
         }
       }
     } catch (e) {

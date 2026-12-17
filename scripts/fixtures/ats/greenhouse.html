@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- A mock shaped like Greenhouse's hosted application form (field names
+     job_application[...], a resume box, custom questions as selects, the
+     voluntary self-identification block). Written from Greenhouse's public
+     form structure, NOT trimmed from a live page: no live Greenhouse form
+     was opened in this phase. Submit goes to the local test server, then to
+     a /confirmation page as Greenhouse does. -->
+<html><head><title>Apply for Frontend Developer at Acme</title></head><body>
+<div id="app_body"><h1>Frontend Developer</h1>
+<form id="application_form" action="/submit" method="post" enctype="multipart/form-data">
+  <div class="field"><label for="first_name">First Name <span class="asterisk">*</span></label><input type="text" id="first_name" name="job_application[first_name]" aria-required="true" required></div>
+  <div class="field"><label for="last_name">Last Name <span class="asterisk">*</span></label><input type="text" id="last_name" name="job_application[last_name]" aria-required="true" required></div>
+  <div class="field"><label for="email">Email <span class="asterisk">*</span></label><input type="text" id="email" name="job_application[email]" aria-required="true" required></div>
+  <div class="field"><label for="phone">Phone <span class="asterisk">*</span></label><input type="text" id="phone" name="job_application[phone]" aria-required="true" required></div>
+  <div class="field"><label for="job_application_location">Location (City)</label><input type="text" id="job_application_location" name="job_application[location]" autocomplete="off"></div>
+  <div class="field" id="resume_fieldset"><label for="resume">Resume/CV <span class="asterisk">*</span></label><input type="file" id="resume" name="job_application[resume]" accept=".pdf,.doc,.docx,.txt,.rtf" required></div>
+  <div class="field"><label for="q_linkedin">LinkedIn Profile</label><input type="text" id="q_linkedin" name="job_application[answers_attributes][0][text_value]"></div>
+  <div class="field"><label for="q_website">Website</label><input type="text" id="q_website" name="job_application[answers_attributes][1][text_value]"></div>
+  <div class="field"><label for="q_notice">What is your notice period? <span class="asterisk">*</span></label><input type="text" id="q_notice" name="job_application[answers_attributes][2][text_value]" required></div>
+  <div class="field"><label for="q_hear">How did you hear about this job? <span class="asterisk">*</span></label>
+    <select id="q_hear" name="job_application[answers_attributes][3][answer_selected_options_attributes][0][question_option_id]" required><option value="">--</option><option value="1">LinkedIn</option><option value="2">Company website</option><option value="3">Referral</option></select></div>
+  <div class="field" id="eeoc_fields"><h3>Voluntary Self-Identification</h3>
+    <label for="gender">Gender</label><select id="gender" name="job_application[gender]"><option value="">Please select</option><option value="1">Male</option><option value="2">Female</option><option value="3">Decline To Self Identify</option></select></div>
+  <div class="field"><label for="emergency_phone">Emergency contact phone</label><input type="text" id="emergency_phone" name="job_application[answers_attributes][4][text_value]"></div>
+  <input type="submit" id="submit_app" value="Submit Application">
+</form></div>
+<script>
+document.getElementById("application_form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await fetch("/submit", { method: "POST", body: new FormData(e.target) });
+  if ((await r.json()).ok) location.href = location.pathname.replace(/\/apply$/, "") + "/confirmation";
+});
+</script></body></html>

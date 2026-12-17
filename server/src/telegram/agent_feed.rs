@@ -197,6 +197,22 @@ Answer them once in MATRIX: I save them for every form that asks, and fill this 
             "🧩 <b>One check only you can do.</b> The company's form shows a picture code. Open the live view in MATRIX, type the characters you see, and I'll press Submit right after.".to_string(),
             edit_url.map(|u| json!([[url_button("Open the live view", u)]])),
         )),
+        // Submit was pressed, or an email may have left: one answer settles it.
+        ("act", "Over to you") if step.detail.as_deref().is_some_and(|d| d.starts_with("Check your email for a confirmation")) => Some((
+            format!("📝 <b>Over to you</b>\n{detail}"),
+            Some(json!([
+                [button("✅ The confirmation arrived", format!("ag:got:{run_id}"))],
+                [button("❌ It didn't go through", format!("ag:not:{run_id}"))],
+            ])),
+        )),
+        ("observe", "I couldn't confirm the email was sent") => Some((
+            format!("⚠️ <b>I couldn't confirm the email was sent</b>\n{detail}"),
+            Some(json!([
+                [button("✅ It's in my inbox", format!("ag:sent:{run_id}"))],
+                [button("❌ It didn't go out", format!("ag:not:{run_id}"))],
+            ])),
+        )),
+        ("think", "Applying by email instead") => Some((format!("✉️ <b>Applying by email instead</b>\n{detail}"), None)),
         ("act", "Over to you") => {
             let url = draft.and_then(|d| d["applyUrl"].as_str()).unwrap_or_default();
             let mut rows = Vec::new();
@@ -404,6 +420,8 @@ pub async fn on_callback(state: &AppState, bot: &Bot, query: &CallbackQuery, use
             "ok" => agent::approve_run(state, user_id, id, None, None).await.map(|_| ("Approved.", "✅ Approved")),
             "stop" => agent::cancel_run(state, user_id, id).await.map(|_| ("Stopped. Nothing was sent.", "Stopped")),
             "sent" => agent::confirm_run(state, user_id, id).await.map(|_| ("Recorded as sent.", "✅ Sent")),
+            "got" => agent::reconcile_run(state, user_id, id, true).await.map(|_| ("Great, it's confirmed.", "✅ Confirmed")),
+            "not" => agent::reconcile_run(state, user_id, id, false).await.map(|_| ("Okay, it counts as not sent.", "❌ Not sent")),
             "mail" => agent::send_run(state, user_id, id).await.map(|_| ("Sent.", "📤 Sent by MATRIX")),
             "cont" => agent::answer_run(state, user_id, id, "resume", "").await.map(|_| ("Continuing.", "✅ Resume received")),
             "fill" => agent::browser_fill_run(state, user_id, id).await.map(|_| ("Filling the form…", "🤖 MATRIX is filling it")),
@@ -595,6 +613,16 @@ mod tests {
         let (html, kb) = step_message(id, "email", &step("act", "You approved the email", None, None), Some(&draft), None, false).unwrap();
         let kb = kb.unwrap().to_string();
         assert!(html.contains("careers@acme.in") && kb.contains("ag:mail:") && kb.contains("ag:sent:"), "{kb}");
+    }
+
+    #[test]
+    fn an_unconfirmed_submission_is_settled_not_resent() {
+        let id = Uuid::nil();
+        let draft = json!({"applyUrl":"https://acme.in/apply","ats":"Company site","fields":[]});
+        let s = step("act", "Over to you", Some("Check your email for a confirmation from the company, then tell me whether it arrived."), None);
+        let (_, kb) = step_message(id, "page", &s, Some(&draft), None, true).unwrap();
+        let kb = kb.unwrap().to_string();
+        assert!(kb.contains("ag:got:") && kb.contains("ag:not:") && !kb.contains("acme.in"), "no way to send it twice from here: {kb}");
     }
 
     #[test]

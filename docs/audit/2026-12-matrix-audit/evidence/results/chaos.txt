@@ -1,0 +1,24 @@
+CHK|session cookie attributes|matrix_session=<hidden>; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000
+CHK|user B on user A's data|{"GET /api/me/agent/runs/{run}":404,"GET /api/me/agent/runs/{run}/events":404,"POST /api/me/agent/runs/{run}/approve":404,"POST /api/me/agent/runs/{run}/submit":404,"POST /api/me/agent/runs/{run}/send":404,"POST /api/me/agent/runs/{run}/cancel":404,"GET /api/me/agent/runs/{run}/shots/1":404,"GET /api/me/agent/runs/{run}/live":404,"PATCH /api/me/applications/{app}":404,"DELETE /api/me/applications/{app}":404,"GET /api/me/applications/{app}/pack":404}
+CHK|anonymous|{"/api/me/profile":401,"/api/me/export":401,"/api/me/agent/runs/{run}":401,"/api/me/resume/file":401,"/api/admin/metrics":401,"/api/admin/smtp":401,"/api/ext/runs":401,"POST /worker/claim":401,"worker wrong token":401}
+CHK|CORS for evil origin|http://localhost:5173
+CHK|SQL-like input|404
+CHK|14 wrong passwords, one account|401,401,401,401,401,401,401,401,429,429,429,429,429,429
+CHK|30 accounts sprayed from one IP|401
+CHK|30 signups from one IP|201
+CHK|40 admin token guesses|401
+CHK|5 concurrent creates|201,200,200,200,200 rows=1
+CHK|5 concurrent agent starts|200,200,201,200,200 runs=1
+CHK|API while the DB is down|500 {"error":{"message":"Something went wrong on our side. Please try again."}} after 7873 ms; health=500
+CHK|after the DB is back|200 in 519 ms, run still awaiting_approval
+CHK|session survives restart|200
+CHK|run left 'running' by a killed API, 4 min later|status=running state=PREPARING
+CHK|  starting again|running
+CHK|  candidate can stop it|200
+CHK|perf GET /jobs|{"n":200,"concurrency":10,"avg":32.8,"p50":26.8,"p95":87.4,"max":116.1,"errors":0,"rps":299}
+CHK|perf GET /companies|{"n":200,"concurrency":10,"avg":38.8,"p50":38.2,"p95":49.5,"max":99.2,"errors":0,"rps":254}
+CHK|perf GET /me/matches|{"n":200,"concurrency":10,"avg":28.6,"p50":26.5,"p95":54.6,"max":70.7,"errors":0,"rps":342}
+CHK|perf GET /me/applications|{"n":200,"concurrency":10,"avg":13.5,"p50":13.1,"p95":18.6,"max":25.7,"errors":0,"rps":730}
+CHK|perf GET run|{"n":200,"concurrency":10,"avg":17.4,"p50":15.4,"p95":35.7,"max":49,"errors":0,"rps":565}
+CHK|perf GET /me/export|{"n":200,"concurrency":10,"avg":74.5,"p50":66.8,"p95":126.4,"max":137.6,"errors":0,"rps":133}
+CHK|api memory|17.21MiB / 3.499GiB

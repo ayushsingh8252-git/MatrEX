@@ -48,6 +48,12 @@ pub struct Reply {
     pub stop_reason: Option<String>,
 }
 
+/// How long the provider has to start answering (MX-08): a hung request
+/// fails in seconds instead of two minutes.
+const FIRST_RESPONSE: Duration = Duration::from_secs(30);
+/// How long a stream may go silent before it counts as broken.
+const STREAM_IDLE: Duration = Duration::from_secs(20);
+
 fn client() -> anyhow::Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
@@ -157,9 +163,9 @@ impl Llm {
                 })),
         };
         let vendor = self.vendor();
-        let mut res = request()
-            .send()
+        let mut res = tokio::time::timeout(FIRST_RESPONSE, request().send())
             .await
+            .map_err(|_| anyhow::anyhow!("{vendor} API didn't answer in {} s", FIRST_RESPONSE.as_secs()))?
             .map_err(|e| anyhow::anyhow!("{vendor} API unreachable: {}", e.without_url()))?;
         if retryable(res.status()) {
             // One more try after a short pause (Groq's free tier rate-limits per minute).
@@ -174,9 +180,9 @@ impl Llm {
             gen.fail(&format!("{vendor} API returned {}", res.status()));
             tokio::time::sleep(Duration::from_secs_f64(wait)).await;
             *gen = self.generation(trace, step, system, turns);
-            res = request()
-                .send()
+            res = tokio::time::timeout(FIRST_RESPONSE, request().send())
                 .await
+                .map_err(|_| anyhow::anyhow!("{vendor} API didn't answer in {} s", FIRST_RESPONSE.as_secs()))?
                 .map_err(|e| anyhow::anyhow!("{vendor} API unreachable: {}", e.without_url()))?;
         }
         if !res.status().is_success() {
@@ -191,7 +197,11 @@ impl Llm {
         let mut stop_reason = None;
         let mut buf = String::new();
         let mut bytes = res.bytes_stream();
-        while let Some(chunk) = bytes.next().await {
+        loop {
+            let next = tokio::time::timeout(STREAM_IDLE, bytes.next())
+                .await
+                .map_err(|_| anyhow::anyhow!("{vendor} stream went silent for {} s", STREAM_IDLE.as_secs()))?;
+            let Some(chunk) = next else { break };
             let chunk = chunk.map_err(|e| anyhow::anyhow!("{vendor} stream broke: {}", e.without_url()))?;
             buf.push_str(&String::from_utf8_lossy(&chunk));
             // Events are separated by a blank line; keep any partial tail.
@@ -260,6 +270,14 @@ impl Llm {
                     }
                 }
             }
+        }
+        // A stream that ended without saying why, or said it was done with
+        // nothing written, is not a finished answer (MX-07): callers only use
+        // text whose stop reason is "end_turn".
+        if stop_reason.is_none() {
+            stop_reason = Some("incomplete".into());
+        } else if stop_reason.as_deref() == Some("end_turn") && text.trim().is_empty() {
+            stop_reason = Some("empty".into());
         }
         gen.finish(&text, &reasoning, stop_reason.as_deref());
         Ok(Reply { text, stop_reason })

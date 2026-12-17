@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- A mock shaped like a Lever /apply page (name="name", urls[LinkedIn],
+     cards[<uuid>][field0] custom questions, resume first). Written from
+     Lever's public form structure, NOT trimmed from a live page. After
+     Submit it moves to /thanks, as Lever does. -->
+<html><head><title>Acme - Frontend Developer</title></head><body>
+<div class="section-wrapper page-full-width"><h2>Submit your application</h2>
+<form id="application-form" method="POST" enctype="multipart/form-data" action="/submit">
+  <ul>
+    <li class="application-question resume"><label for="resume-upload-input"><div class="application-label">Resume/CV<span class="required">✱</span></div></label>
+      <div class="application-field"><a class="visible-resume-upload">ATTACH RESUME/CV</a><input type="file" id="resume-upload-input" name="resume" class="application-file-input" required></div></li>
+    <li class="application-question"><label><div class="application-label">Full name<span class="required">✱</span></div><div class="application-field"><input type="text" name="name" required></div></label></li>
+    <li class="application-question"><label><div class="application-label">Email<span class="required">✱</span></div><div class="application-field"><input type="email" name="email" required></div></label></li>
+    <li class="application-question"><label><div class="application-label">Phone</div><div class="application-field"><input type="text" name="phone"></div></label></li>
+    <li class="application-question"><label><div class="application-label">Current location</div><div class="application-field"><input type="text" name="location" id="location-input"></div></label></li>
+    <li class="application-question"><label><div class="application-label">Current company</div><div class="application-field"><input type="text" name="org"></div></label></li>
+  </ul>
+  <h4>Links</h4>
+  <ul>
+    <li class="application-question"><label><div class="application-label">LinkedIn URL</div><div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+    <li class="application-question"><label><div class="application-label">Portfolio URL</div><div class="application-field"><input type="text" name="urls[Portfolio]"></div></label></li>
+  </ul>
+  <div class="application-additional"><h4>Additional questions</h4>
+    <ul><li class="application-question custom-question"><label><div class="application-label">Why are you interested in Acme?<span class="required">✱</span></div>
+      <div class="application-field"><textarea name="cards[0c8ad6a4-6c4e-4b3e-9b1c-2a0f5f0e1d11][field0]" required></textarea></div></label></li></ul></div>
+  <button type="submit" class="template-btn-submit" id="btn-submit">Submit application</button>
+</form></div>
+<script>
+document.getElementById("application-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await fetch("/submit", { method: "POST", body: new FormData(e.target) });
+  if ((await r.json()).ok) location.href = location.pathname.replace(/\/apply$/, "") + "/thanks";
+});
+</script></body></html>

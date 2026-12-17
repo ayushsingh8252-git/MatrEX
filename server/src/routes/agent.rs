@@ -25,6 +25,7 @@ use super::applications::{build_pack, record_status, Pack};
 use crate::{
     auth::AuthUser,
     error::{ApiResult, AppError, Validator},
+    run_state, submissions,
     AppState,
 };
 
@@ -70,13 +71,27 @@ pub struct Run {
     pub cloud_browser: bool,
     /// MATRIX can send this approved email itself (SMTP is set up).
     pub can_send: bool,
+    /// QUEUED, PREPARING, NEEDS_INPUT, AUTH_REQUIRED, … (run_state.rs)
+    pub state: &'static str,
+    /// FILLED, READY, APPROVED, SUBMITTED_UNVERIFIED, … once there is something to send
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub submission_state: Option<&'static str>,
+    /// Where the application is in the ATS state machine (run_state.rs, pipeline_state).
+    pub pipeline_state: &'static str,
+    /// Why it's with the candidate, when something stopped it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop_code: Option<String>,
+    /// What was sent, and how MATRIX knows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub submission: Option<submissions::Submission>,
 }
 
-type RunRow = (Uuid, Uuid, String, String, String, Option<Value>, DateTime<Utc>, DateTime<Utc>);
+type RunRow = (Uuid, Uuid, String, String, String, Option<Value>, DateTime<Utc>, DateTime<Utc>, Option<String>, Option<String>, bool);
 
 pub async fn load_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
     let row: Option<RunRow> = sqlx::query_as(
-        "SELECT r.id, r.application_id, a.job_id, r.channel, r.status, r.draft, r.created_at, r.updated_at \
+        "SELECT r.id, r.application_id, a.job_id, r.channel, r.status, r.draft, r.created_at, r.updated_at, \
+           r.stop_code, r.browser_task, r.browser_claimed_at IS NOT NULL \
          FROM agent_runs r JOIN applications a ON a.id = r.application_id \
          WHERE r.id = $1 AND r.user_id = $2",
     )
@@ -84,11 +99,26 @@ pub async fn load_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResul
     .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
-    let (id, application_id, job_id, channel, status, draft, created_at, updated_at) =
+    let (id, application_id, job_id, channel, status, draft, created_at, updated_at, stop_code, task, claimed) =
         row.ok_or_else(|| AppError::NotFound("Agent run not found".into()))?;
+    let submission = submissions::of_run(&state.db, id).await?;
+    let facts = run_state::Facts {
+        status: &status,
+        channel: &channel,
+        task: task.as_deref(),
+        claimed,
+        live: super::worker::is_live(state, id),
+        stop: stop_code.as_deref(),
+        submission: submission.as_ref().map(|s| s.status.as_str()),
+    };
     Ok(Run {
         cloud_browser: channel == "page" && state.cloud_browser() && cloud_eligible(draft.as_ref()),
         can_send: channel == "email" && state.mailer.is_some(),
+        state: run_state::state(facts),
+        submission_state: run_state::submission_state(facts),
+        pipeline_state: run_state::pipeline_state(facts),
+        stop_code: stop_code.clone(),
+        submission,
         steps: steps_after(&state.db, id, 0).await?,
         id,
         application_id,
@@ -171,9 +201,26 @@ pub(crate) fn cloud_eligible(draft: Option<&Value>) -> bool {
 
 /// Moves a run from one status to another; false if it was not in `from`.
 pub(crate) async fn transition(db: &sqlx::PgPool, run_id: Uuid, from: &str, to: &str) -> ApiResult<bool> {
+    move_run(db, run_id, from, to, None).await
+}
+
+/// Hands a run the browser had to the candidate, with the reason (a stop code).
+pub(crate) async fn hand_over(db: &sqlx::PgPool, run_id: Uuid, code: &str) -> ApiResult<bool> {
+    move_run(db, run_id, "browser", "handoff", Some(code)).await
+}
+
+/// The one place a run's status changes, besides the worker's lost-lease
+/// cleanup and Stop. A move the state machine doesn't know is a bug, and is
+/// refused.
+async fn move_run(db: &sqlx::PgPool, run_id: Uuid, from: &str, to: &str, stop: Option<&str>) -> ApiResult<bool> {
+    if !run_state::allowed(from, to) {
+        tracing::error!("run {run_id}: refused to move from {from} to {to}");
+        return Err(AppError::Conflict(format!("A run can't go from {from} to {to}.")));
+    }
     let terminal = matches!(to, "done" | "cancelled" | "failed");
     let res = sqlx::query(
-        "UPDATE agent_runs SET status = $3, updated_at = now(), \
+        "UPDATE agent_runs SET status = $3, stop_code = $5, updated_at = now(), \
+           browser_task = CASE WHEN $3 = 'browser' THEN browser_task ELSE NULL END, \
            finished_at = CASE WHEN $4 THEN now() ELSE finished_at END \
          WHERE id = $1 AND status = $2",
     )
@@ -181,6 +228,7 @@ pub(crate) async fn transition(db: &sqlx::PgPool, run_id: Uuid, from: &str, to: 
     .bind(from)
     .bind(to)
     .bind(terminal)
+    .bind(stop)
     .execute(db)
     .await?;
     Ok(res.rows_affected() == 1)
@@ -251,8 +299,9 @@ fn skills_in_common(mine: &[String], job_skills: &[String]) -> Vec<String> {
 
 /// Runs the agent from wherever its run currently is, until it needs the
 /// candidate (an answer or an approval) or fails. Errors end the run.
-fn spawn_advance(state: AppState, run_id: Uuid) {
+pub(crate) fn spawn_advance(state: AppState, run_id: Uuid) {
     tokio::spawn(async move {
+        let _working = Advancing::start(run_id);
         let result = advance(&state, run_id).await;
         if let Err(AppError::Conflict(_)) = result {
             return; // cancelled while working
@@ -269,6 +318,95 @@ fn spawn_advance(state: AppState, run_id: Uuid) {
             )
             .await;
             let _ = transition(&state.db, run_id, "running", "failed").await;
+        }
+    });
+}
+
+/// Runs this process is advancing right now. A run that is `running` in the
+/// database but not here was left by a crash or restart (audit MX-12).
+static ADVANCING: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<Uuid, usize>>> = std::sync::LazyLock::new(Default::default);
+
+/// Marks a run as being advanced for as long as it lives (panics included).
+struct Advancing(Uuid);
+impl Advancing {
+    fn start(run_id: Uuid) -> Self {
+        *ADVANCING.lock().unwrap_or_else(|e| e.into_inner()).entry(run_id).or_default() += 1;
+        Self(run_id)
+    }
+}
+impl Drop for Advancing {
+    fn drop(&mut self) {
+        let mut map = ADVANCING.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = map.get_mut(&self.0) {
+            *n -= 1;
+            if *n == 0 {
+                map.remove(&self.0);
+            }
+        }
+    }
+}
+fn advancing(run_id: Uuid) -> bool {
+    ADVANCING.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&run_id)
+}
+
+/// How long a `running` run may go without a step before it counts as orphaned.
+const ORPHANED_AFTER_SECS: i64 = 300;
+/// How often an orphaned run is picked up again before it is ended.
+const MAX_RESUMES: i64 = 2;
+const RESUMED_TITLE: &str = "Picked up again after an interruption";
+
+/// What the sweeper does with an orphaned run, given how often it was resumed.
+fn orphan_action(resumed: i64) -> &'static str {
+    if resumed < MAX_RESUMES { "resume" } else { "fail" }
+}
+
+/// Finds runs being prepared that nothing is working on (the API restarted
+/// or crashed mid-way) and resumes them, or ends them after MAX_RESUMES so
+/// the candidate can start again. Preparing never sends anything, so
+/// resuming is safe: sending needs an approval and goes through
+/// submissions::begin, which allows one live submission per application.
+pub(crate) async fn sweep_orphans(state: &AppState) -> ApiResult<(usize, usize)> {
+    let rows: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT r.id, (SELECT count(*) FROM agent_steps s WHERE s.run_id = r.id AND s.title = $2) \
+           FROM agent_runs r WHERE r.status = 'running' AND r.updated_at < now() - make_interval(secs => $1) \
+          ORDER BY r.updated_at LIMIT 50",
+    )
+    .bind(ORPHANED_AFTER_SECS as f64)
+    .bind(RESUMED_TITLE)
+    .fetch_all(&state.db)
+    .await?;
+    let (mut resumed, mut failed) = (0, 0);
+    for (run_id, times) in rows {
+        if advancing(run_id) {
+            continue; // slow, not orphaned
+        }
+        if orphan_action(times) == "resume" {
+            tracing::warn!("agent run {run_id}: orphaned while preparing, resuming ({} of {MAX_RESUMES})", times + 1);
+            add_step(&state.db, run_id, "act", RESUMED_TITLE, Some("MATRIX was interrupted while preparing this application. Nothing was sent."), None).await?;
+            spawn_advance(state.clone(), run_id);
+            resumed += 1;
+        } else {
+            tracing::warn!("agent run {run_id}: orphaned again after {times} resumes, ending it");
+            add_step(&state.db, run_id, "error", "The agent stopped", Some("MATRIX was interrupted while preparing this application, more than once. Nothing was sent. You can start again."), Some(json!({ "code": "orphaned" }))).await?;
+            if transition(&state.db, run_id, "running", "failed").await? {
+                failed += 1;
+            }
+        }
+    }
+    Ok((resumed, failed))
+}
+
+/// Starts the sweeper: once soon after start, then every minute.
+pub fn spawn_sweeper(state: AppState) {
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        loop {
+            match sweep_orphans(&state).await {
+                Ok((0, 0)) => {}
+                Ok((r, f)) => tracing::info!("run sweeper: {r} resumed, {f} ended"),
+                Err(e) => tracing::error!("run sweeper: {e}"),
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
 }
@@ -658,9 +796,10 @@ async fn ai_email(
 
     let mine = candidate_skills(state, user_id).await?;
     let v = |k: &str| pack.value(k).unwrap_or("not given").to_string();
-    let user = format!(
-        "<candidate>\nName: {}\nCurrent role: {}\nTotal experience: {}\nCurrent company: {}\nLocation: {}\nSkills: {}\nSkills that match this job: {}\n</candidate>\n\
-         <job>\nTitle: {}\nCompany: {}\nLocation: {}\nSkills asked for: {}\nDescription: {}\n</job>",
+    // The candidate's facts and the job's text are kept apart: claims are
+    // checked against the first only (factcheck::Grounding, audit MX-03).
+    let candidate_facts = format!(
+        "Name: {}\nCurrent role: {}\nTotal experience: {}\nCurrent company: {}\nLocation: {}\nSkills: {}\nSkills that match this job: {}",
         v("full_name"),
         v("role_title"),
         v("experience"),
@@ -668,12 +807,18 @@ async fn ai_email(
         v("location"),
         if mine.is_empty() { "not given".into() } else { mine.join(", ") },
         if matched.is_empty() { "none".into() } else { matched.join(", ") },
+    );
+    let job_facts = format!(
+        "Title: {}\nCompany: {}\nLocation: {}\nSkills asked for: {}\nDescription: {}",
         job.title,
         job.company,
         job.location,
         job.skills.join(", "),
         job.summary.chars().take(1500).collect::<String>(),
     );
+    let user = format!("<candidate>\n{candidate_facts}\n</candidate>\n<job>\n{job_facts}\n</job>");
+    let identity = format!("{}\n{}", job.title, job.company);
+    let grounding = crate::factcheck::Grounding { candidate: &candidate_facts, job_identity: &identity, job_text: &job_facts };
 
     // Skills named in the role's title or the company's name may be mentioned.
     let mut allowed = mine.clone();
@@ -718,7 +863,7 @@ async fn ai_email(
             }
             Ok(r) if r.stop_reason.as_deref() == Some("refusal") => Some("the AI declined to write it".to_string()),
             Ok(r) if r.stop_reason.as_deref() == Some("max_tokens") => Some("the draft was cut off".to_string()),
-            Ok(r) => check_opening(&r.text, &allowed),
+            Ok(r) => check_opening(&r.text, &allowed, &grounding),
         };
         let invented = reply.as_ref().map(|r| invented_skills(&r.text, &allowed)).unwrap_or_default();
         if reply.is_ok() {
@@ -748,7 +893,7 @@ async fn ai_email(
         // if enough of the draft is left to stand on its own.
         if problem.is_some() && !invented.is_empty() {
             if let Some(trimmed) = reply.as_ref().ok().and_then(|r| without_sentences_naming(&r.text, &allowed)) {
-                if check_opening(&trimmed, &allowed).is_none() {
+                if check_opening(&trimmed, &allowed, &grounding).is_none() {
                     let reply = Ok(crate::llm::Reply { text: trimmed, stop_reason: Some("end_turn".into()) });
                     break (reply, None);
                 }
@@ -802,7 +947,7 @@ async fn ai_email(
 
 /// Why an AI opening can't be used, if it can't: empty, too long, left a
 /// placeholder, or names a skill the candidate doesn't list.
-fn check_opening(text: &str, allowed_skills: &[String]) -> Option<String> {
+fn check_opening(text: &str, allowed_skills: &[String], g: &crate::factcheck::Grounding<'_>) -> Option<String> {
     let t = text.trim();
     if t.is_empty() {
         return Some("the draft came back empty".into());
@@ -817,7 +962,9 @@ fn check_opening(text: &str, allowed_skills: &[String]) -> Option<String> {
     if !invented.is_empty() {
         return Some(format!("it mentioned skills you don't list ({})", invented.join(", ")));
     }
-    None
+    // links, cut-off text, and numbers, credentials, titles, employers or
+    // personal facts the candidate's profile doesn't state (audit MX-03)
+    crate::factcheck::unsupported_claim(t, g)
 }
 
 /// Skills the text names that aren't in `allowed_skills`.
@@ -872,10 +1019,11 @@ fn page_draft(pack: &Pack) -> Value {
 /// `source` is "web" or "telegram" (Telegram runs are followed in the chat).
 /// Returns whether a new run was created.
 pub async fn start_run(state: &AppState, user_id: Uuid, application_id: Uuid, source: &str) -> ApiResult<(bool, Run)> {
-    let app: Option<(String, Option<String>)> = sqlx::query_as(
-        "SELECT a.status, c.apply_email FROM applications a JOIN jobs j ON j.id = a.job_id \
+    let app: Option<(String, Option<String>)> = sqlx::query_as(&format!(
+        "SELECT a.status, {} FROM applications a JOIN jobs j ON j.id = a.job_id \
            JOIN companies c ON c.id = j.company_id WHERE a.id = $1 AND a.user_id = $2",
-    )
+        crate::apply_email::ROUTE
+    ))
     .bind(application_id)
     .bind(user_id)
     .fetch_optional(&state.db)
@@ -895,6 +1043,10 @@ pub async fn start_run(state: &AppState, user_id: Uuid, application_id: Uuid, so
     }
     if !matches!(app_status.as_str(), "Prepared" | "Awaiting Approval") {
         return Err(AppError::Conflict(format!("This application is already marked “{app_status}”.")));
+    }
+    // Sent once already, or maybe sent: never a second time.
+    if let Some(sent) = submissions::live(&state.db, application_id).await? {
+        return Err(AppError::Conflict(submissions::already_sent(Some(&sent))));
     }
     let today: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM agent_runs WHERE user_id = $1 AND created_at > now() - interval '1 day'",
@@ -1083,6 +1235,8 @@ pub async fn approve_run(
         draft["body"] = json!(body);
         draft["edited"] = json!(edited);
         draft["canSend"] = json!(state.mailer.is_some());
+        // The approval covers this exact file; `send_run` checks it's still the same.
+        draft["resume"] = super::tailor::file_for(state, user_id, Some(run.application_id)).await?.map(|f| submissions::resume_version(&f)).into();
     }
     if !transition(&state.db, run_id, "awaiting_approval", "handoff").await? {
         return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
@@ -1131,9 +1285,10 @@ pub async fn send_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResul
     let (to, subject, body) =
         (draft["to"].as_str().unwrap_or_default(), draft["subject"].as_str().unwrap_or_default(), draft["body"].as_str().unwrap_or_default());
     // Only to the address the company publishes for applications today.
-    let published: Option<String> = sqlx::query_scalar(
-        "SELECT c.apply_email FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id WHERE a.id = $1",
-    )
+    let published: Option<String> = sqlx::query_scalar(&format!(
+        "SELECT {} FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id WHERE a.id = $1",
+        crate::apply_email::ROUTE
+    ))
     .bind(run.application_id)
     .fetch_optional(&state.db)
     .await?
@@ -1158,26 +1313,69 @@ pub async fn send_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResul
     let Some(attachment) = attachment else {
         return Err(AppError::Conflict("Upload your resume first, so it goes with the email.".into()));
     };
-    // Claim the send: one tap, one email, even if tapped twice at once.
+    let version = submissions::resume_version(&attachment);
+    if draft["resume"].is_object() && draft["resume"]["sha256"] != version["sha256"] {
+        return Err(AppError::Conflict(
+            "Your resume changed after you approved this email. Stop this run and start again, so you approve exactly what is sent.".into(),
+        ));
+    }
+    // Claim the send: one tap, one email, even if tapped twice at once, and
+    // only once per application (submissions::begin).
+    let mut tx = state.db.begin().await?;
     let claimed: Option<Uuid> = sqlx::query_scalar(
         "UPDATE agent_runs SET draft = draft || '{\"sending\": true}'::jsonb \
          WHERE id = $1 AND status = 'handoff' AND NOT (draft ? 'sending') RETURNING id",
     )
     .bind(run_id)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?;
     if claimed.is_none() {
         return Err(AppError::Conflict("This email is already being sent.".into()));
     }
+    submissions::begin(&mut tx, submissions::Begin { run_id, method: "matrix_email", target: to, resume: Some(version) }).await?;
+    tx.commit().await?;
+
     let out = crate::mailer::Outgoing { candidate_name: &name, candidate_email: &reply_to, to, subject, body, attachment: Some(attachment) };
-    if let Err(e) = mailer.send(&out).await {
-        tracing::warn!("application email failed: {e:#}");
-        sqlx::query("UPDATE agent_runs SET draft = draft - 'sending' WHERE id = $1").bind(run_id).execute(&state.db).await?;
-        crate::audit::record(&state.db, user_id, "email_failed", json!({ "runId": run_id, "target": to })).await?;
-        add_step(&state.db, run_id, "observe", "The email couldn't be sent", Some("Nothing was sent. Try again in a while, or send it from your mail app."), None)
-            .await?;
-        return Err(AppError::Conflict("The email couldn't be sent. Nothing was sent; try again later or send it from your mail app.".into()));
-    }
+    // Kept with the submission, so a bounce report can be matched to it (MX-10).
+    let message_id = mailer.new_message_id();
+    let reply = match mailer.send_with_id(&out, Some(&message_id)).await {
+        Ok(reply) => {
+            submissions::mark_email(&state.db, run_id, &message_id, "smtp_accepted").await?;
+            reply
+        }
+        Err(e) => {
+            tracing::warn!("application email: {e}");
+            let unknown = matches!(e, crate::mailer::NotSent::Unknown(_));
+            if unknown {
+                submissions::mark_email(&state.db, run_id, &message_id, "unknown").await?;
+            }
+            submissions::finish(&state.db, run_id, if unknown { "submitted_unverified" } else { "failed" }, None, Some(&e.to_string())).await?;
+            sqlx::query("UPDATE agent_runs SET draft = draft - 'sending', stop_code = $2 WHERE id = $1")
+                .bind(run_id)
+                .bind(unknown.then_some("unconfirmed"))
+                .execute(&state.db)
+                .await?;
+            crate::audit::record(&state.db, user_id, "email_failed", json!({ "runId": run_id, "target": to, "mayHaveBeenSent": unknown })).await?;
+            if unknown {
+                add_step(
+                    &state.db,
+                    run_id,
+                    "observe",
+                    "I couldn't confirm the email was sent",
+                    Some("The connection to the mail server broke while sending. If the copy reached your inbox (you're in Cc), it went out. Tell me which it is, so it isn't sent twice."),
+                    None,
+                )
+                .await?;
+                return load_run(state, user_id, run_id).await;
+            }
+            add_step(&state.db, run_id, "observe", "The email couldn't be sent", Some("Nothing was sent. Try again in a while, or send it from your mail app."), None)
+                .await?;
+            return Err(AppError::Conflict("The email couldn't be sent. Nothing was sent; try again later or send it from your mail app.".into()));
+        }
+    };
+    // The mail server took it. Whether it arrived is known only when the
+    // company answers, so it stays unverified.
+    submissions::finish(&state.db, run_id, "submitted_unverified", Some(json!({ "kind": "smtp_accepted", "text": reply, "messageId": message_id })), None).await?;
     crate::audit::record(&state.db, user_id, "email_sent", json!({ "runId": run_id, "target": to })).await?;
     sqlx::query("UPDATE agent_runs SET draft = (draft - 'sending') || '{\"sentBy\": \"matrix\"}'::jsonb WHERE id = $1")
         .bind(run_id)
@@ -1202,9 +1400,75 @@ fn target(channel: &str, draft: &Value) -> Value {
     if channel == "email" { draft["to"].clone() } else { draft["applyUrl"].clone() }
 }
 
-/// The candidate confirms they sent the email or submitted the form.
+/// The candidate says they sent the email or submitted the form themselves.
+/// It's recorded as their word, not as verified.
 pub async fn confirm_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
     let run = load_run(state, user_id, run_id).await?;
+    if run.status != "handoff" {
+        return Err(AppError::Conflict("Approve the application first.".into()));
+    }
+    let said = Some(json!({ "kind": "candidate_statement", "text": "The candidate told MATRIX they sent it." }));
+    match submissions::live(&state.db, run.application_id).await?.as_deref() {
+        // MATRIX's own attempt, not settled yet: they say it went through
+        Some("submitted_unverified") => {}
+        Some(other) => return Err(AppError::Conflict(submissions::already_sent(Some(other)))),
+        None => {
+            let draft = run.draft.clone().unwrap_or(Value::Null);
+            let resume = super::tailor::file_for(state, user_id, Some(run.application_id)).await?;
+            let mut db = state.db.acquire().await?;
+            submissions::begin(
+                &mut db,
+                submissions::Begin {
+                    run_id,
+                    method: if run.channel == "email" { "candidate_email" } else { "candidate_page" },
+                    target: target(&run.channel, &draft).as_str().unwrap_or_default(),
+                    resume: resume.as_ref().map(submissions::resume_version),
+                },
+            )
+            .await?;
+        }
+    }
+    submissions::finish(&state.db, run_id, "submitted_unverified", said, None).await?;
+    finish_confirmed(state, user_id, run).await
+}
+
+/// The candidate settles an application MATRIX sent but couldn't confirm:
+/// the company's confirmation arrived, or the application didn't go through.
+pub async fn reconcile_run(state: &AppState, user_id: Uuid, run_id: Uuid, received: bool) -> ApiResult<Run> {
+    let run = load_run(state, user_id, run_id).await?;
+    let open = run.submission.as_ref().is_some_and(|s| s.status == "submitted_unverified");
+    // After a finished run, only good news changes anything.
+    if !open || !(run.status == "handoff" || run.status == "done" && received) {
+        return Err(AppError::Conflict("There's nothing to confirm for this application.".into()));
+    }
+    crate::audit::record(&state.db, user_id, "submission_settled", json!({ "runId": run_id, "received": received })).await?;
+    if received {
+        let proof = json!({ "kind": "candidate_received_confirmation", "text": "The candidate received the company's confirmation." });
+        submissions::finish(&state.db, run_id, "submitted_verified", Some(proof), None).await?;
+        if run.status == "done" {
+            add_step(&state.db, run_id, "observe", "The company confirmed your application", Some("You told MATRIX its confirmation arrived."), None).await?;
+            return load_run(state, user_id, run_id).await;
+        }
+        return finish_confirmed(state, user_id, run).await;
+    }
+    submissions::finish(&state.db, run_id, "failed", None, Some("The candidate found no sign that it was received.")).await?;
+    sqlx::query("UPDATE agent_runs SET stop_code = 'not_received', updated_at = now() WHERE id = $1 AND status = 'handoff'")
+        .bind(run_id)
+        .execute(&state.db)
+        .await?;
+    add_step(&state.db, run_id, "observe", "It didn't go through", Some("You told MATRIX there's no sign of it, so it counts as not sent."), None).await?;
+    let next = if run.channel == "email" {
+        "Send the email from your mail app, or let MATRIX send it again, then tell me."
+    } else {
+        "Open the apply page and submit it yourself; the extension can fill it. Then tell me it's done."
+    };
+    add_over_to_you(&state.db, run_id, next).await?;
+    load_run(state, user_id, run_id).await
+}
+
+/// The end of a run the candidate confirmed.
+async fn finish_confirmed(state: &AppState, user_id: Uuid, run: Run) -> ApiResult<Run> {
+    let run_id = run.id;
     if !transition(&state.db, run_id, "handoff", "done").await? {
         return Err(AppError::Conflict("Approve the application first.".into()));
     }
@@ -1318,9 +1582,78 @@ fn retry_questions(run: &Run) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// What kind of answer each of those questions takes: the form's own
+/// options, a date, a number… Questions without one take text.
+fn retry_kinds(run: &Run) -> Vec<super::worker::Ask> {
+    run.steps
+        .iter()
+        .rev()
+        .find(|s| s.title == "Over to you")
+        .and_then(|s| s.data.as_ref())
+        .and_then(|d| serde_json::from_value(d["asks"].clone()).ok())
+        .unwrap_or_default()
+}
+
+/// Checks an answer against what the form accepts; returns it tidied, or
+/// what to write instead.
+fn fitting(ask: Option<&super::worker::Ask>, answer: &str) -> Result<String, &'static str> {
+    let a = answer.trim();
+    if a.is_empty() {
+        return Err("Write an answer to each question.");
+    }
+    if a.chars().count() > 1000 {
+        return Err("Keep answers under 1000 characters.");
+    }
+    let Some(ask) = ask else { return Ok(a.to_string()) };
+    let option = |v: &str| ask.options.iter().find(|o| o.trim().eq_ignore_ascii_case(v.trim())).cloned();
+    match ask.kind.as_str() {
+        "choice" if !ask.options.is_empty() => option(a).ok_or("Pick one of the form's own choices."),
+        "multi" if !ask.options.is_empty() => {
+            let picked: Option<Vec<String>> = a.split([';', '\n']).filter(|v| !v.trim().is_empty()).map(option).collect();
+            picked.filter(|p| !p.is_empty()).map(|p| p.join("; ")).ok_or("Pick from the form's own choices.")
+        }
+        "number" => {
+            let n = a.replace(',', "");
+            n.parse::<f64>().ok().filter(|n| n.is_finite()).map(|_| n).ok_or("This box takes only a number.")
+        }
+        "date" => ["%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"]
+            .iter()
+            .find_map(|f| chrono::NaiveDate::parse_from_str(a, f).ok())
+            .filter(|d| (1900..=2100).contains(&chrono::Datelike::year(d)))
+            .map(|d| d.format("%Y-%m-%d").to_string())
+            .ok_or("Give the full date, for example 2026-08-31."),
+        "month" => chrono::NaiveDate::parse_from_str(&format!("{a}-01"), "%Y-%m-%d")
+            .ok()
+            .filter(|d| (1900..=2100).contains(&chrono::Datelike::year(d)))
+            .map(|d| d.format("%Y-%m").to_string())
+            .ok_or("Give the year and month, for example 2026-08."),
+        "consent" | "fact" => match a.to_lowercase().as_str() {
+            "yes" => Ok("Yes".into()),
+            "no" => Ok("No".into()),
+            _ => Err("Answer Yes or No."),
+        },
+        _ => Ok(a.to_string()),
+    }
+}
+
 /// The candidate answered the questions the form asked: they're saved to
 /// their answers (so later forms get them too), and the browser fills the
 /// form again. Nothing is submitted without their approval, as always.
+/// A question whose answer is about the job applied for, not the candidate
+/// ("Position", "Role Preference"): kept for this application only, so the
+/// next job never gets this one's position.
+fn about_this_job(question: &str) -> bool {
+    let q = question.to_lowercase();
+    let words: Vec<&str> = q.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let any = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    if words.len() > 8 || any(&["current", "currently", "last", "previous", "present", "years", "you", "your"]) {
+        return false;
+    }
+    let names_it = any(&["position", "post", "role", "job", "opening", "vacancy"]);
+    let about = any(&["applied", "applying", "apply", "preference", "select", "choose", "family", "title"]);
+    (names_it && (words.len() == 1 || about)) || (any(&["apply", "applying", "applied"]) && any(&["for"]))
+}
+
 pub async fn retry_run(state: &AppState, user_id: Uuid, run_id: Uuid, answers: &[(String, String)]) -> ApiResult<Run> {
     let run = load_run(state, user_id, run_id).await?;
     let asked = retry_questions(&run);
@@ -1330,13 +1663,20 @@ pub async fn retry_run(state: &AppState, user_id: Uuid, run_id: Uuid, answers: &
     if !run.cloud_browser {
         return Err(AppError::Conflict("MATRIX's browser isn't available right now. Fill the form yourself, or try later.".into()));
     }
+    let kinds = retry_kinds(&run);
     let mut v = Validator::default();
+    let mut tidy = Vec::new();
     for (q, a) in answers {
-        v.check(asked.contains(q), "answers", "The form didn't ask this.")
-            .check(!a.trim().is_empty(), "answers", "Write an answer to each question.")
-            .check(a.chars().count() <= 1000, "answers", "Keep answers under 1000 characters.");
+        v.check(asked.contains(q), "answers", "The form didn't ask this.");
+        match fitting(kinds.iter().find(|k| &k.label == q), a) {
+            Ok(a) => tidy.push((q.clone(), a)),
+            Err(why) => {
+                v.check(false, "answers", why);
+            }
+        }
     }
     v.check(!answers.is_empty(), "answers", "Write an answer.").finish()?;
+    let answers = tidy;
     let existing: i64 = sqlx::query_scalar("SELECT count(*) FROM answer_bank WHERE user_id = $1 AND key LIKE 'c\\_%'")
         .bind(user_id)
         .fetch_one(&state.db)
@@ -1350,17 +1690,30 @@ pub async fn retry_run(state: &AppState, user_id: Uuid, run_id: Uuid, answers: &
             "MATRIX's browser fills {DAILY_BROWSER} forms a day for you. Try again tomorrow, or fill it yourself."
         )));
     }
-    for (q, a) in answers {
-        super::answers::upsert(state, user_id, &super::answers::custom_key(q), q, a.trim()).await?;
+    let mut this_job = serde_json::Map::new();
+    for (q, a) in &answers {
+        if about_this_job(q) {
+            this_job.insert(q.clone(), json!(a));
+        } else {
+            super::answers::upsert(state, user_id, &super::answers::custom_key(q), q, a).await?;
+        }
+        if kinds.iter().any(|k| &k.label == q && k.kind == "consent") {
+            // What the candidate agreed to, or not, in the form's own words.
+            crate::audit::record(&state.db, user_id, "consent_answer", json!({ "runId": run_id, "text": q, "answer": a })).await?;
+        }
     }
     if !transition(&state.db, run_id, "handoff", "browser").await? {
         return Err(AppError::Conflict("This run isn't waiting for answers to the form's questions.".into()));
     }
-    sqlx::query("UPDATE agent_runs SET browser_task = 'fill', browser_claimed_at = NULL, browser_attempts = 0 WHERE id = $1")
-        .bind(run_id)
-        .execute(&state.db)
-        .await?;
-    let saved: Vec<String> = answers.iter().map(|(q, a)| format!("{q}: {}", a.trim())).collect();
+    sqlx::query(
+        "UPDATE agent_runs SET browser_task = 'fill', browser_claimed_at = NULL, browser_attempts = 0, \
+           draft = jsonb_set(COALESCE(draft, '{}'::jsonb), '{jobAnswers}', COALESCE(draft->'jobAnswers', '{}'::jsonb) || $2) WHERE id = $1",
+    )
+    .bind(run_id)
+    .bind(Value::Object(this_job))
+    .execute(&state.db)
+    .await?;
+    let saved: Vec<String> = answers.iter().map(|(q, a)| format!("{}: {a}", q.chars().take(160).collect::<String>())).collect();
     add_step(&state.db, run_id, "act", "Saved your answers; filling the form again", Some(&saved.join("; ")), None).await?;
     let draft = run.draft.clone().unwrap_or(Value::Null);
     crate::audit::record(&state.db, user_id, "browser_fill", json!({ "runId": run_id, "target": draft["applyUrl"], "retry": true })).await?;
@@ -1376,6 +1729,12 @@ pub async fn cancel_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiRes
     // read here can be stale by the time it's changed: read it again and retry.
     for _ in 0..5 {
         let run = load_run(state, user_id, run_id).await?;
+        if run.status == "handoff" {
+            // Sent, or maybe sent: that has to be settled first.
+            if let Some(sent) = submissions::live(&state.db, run.application_id).await? {
+                return Err(AppError::Conflict(submissions::already_sent(Some(&sent))));
+            }
+        }
         let detail = if run.status == "browser" {
             // Once the browser is pressing Submit, it can't be called back.
             let stopped = sqlx::query(
@@ -1577,6 +1936,16 @@ pub async fn confirm(
     Ok(Json(confirm_run(&state, user.id, run_id).await?))
 }
 
+#[derive(Deserialize)]
+pub struct ReconcileBody {
+    /// The company's confirmation arrived (true), or it didn't go through.
+    received: bool,
+}
+
+pub async fn reconcile(State(state): State<AppState>, user: AuthUser, Path(run_id): Path<Uuid>, Json(body): Json<ReconcileBody>) -> ApiResult<Json<Run>> {
+    Ok(Json(reconcile_run(&state, user.id, run_id, body.received).await?))
+}
+
 pub async fn cancel(
     State(state): State<AppState>,
     user: AuthUser,
@@ -1715,6 +2084,48 @@ mod tests {
     use super::check_opening;
 
     #[test]
+    fn a_position_is_kept_for_its_own_job() {
+        for q in ["Position", "Position *", "Position applied for", "Select position", "Role Preference - Civica Job Family", "apply for technology", "Job title"] {
+            assert!(super::about_this_job(q), "{q}");
+        }
+        for q in [
+            "Current role",
+            "Job Mode",
+            "Notice period",
+            "What is your current job title?",
+            "Have you been referred to this role by a Civica employee?",
+            "From where did you get to know about this job opening?",
+            "Reason for Change",
+            "Are you ready to jump into a new role immediately?",
+        ] {
+            assert!(!super::about_this_job(q), "{q}");
+        }
+    }
+
+    #[test]
+    fn answers_must_fit_the_form() {
+        let ask = |kind: &str, options: &[&str]| crate::routes::worker::Ask {
+            label: "Q".into(),
+            kind: kind.into(),
+            options: options.iter().map(|o| o.to_string()).collect(),
+        };
+        let fit = |a: crate::routes::worker::Ask, v: &str| super::fitting(Some(&a), v).ok();
+        assert_eq!(fit(ask("choice", &["Yes", "No"]), "yes").as_deref(), Some("Yes"));
+        assert_eq!(fit(ask("choice", &["Yes", "No"]), "maybe"), None, "only what the form offers");
+        assert_eq!(fit(ask("multi", &["React", "C, C++", "Go"]), "go; C, C++").as_deref(), Some("Go; C, C++"));
+        assert_eq!(fit(ask("multi", &["React"]), "React; Cobol"), None);
+        assert_eq!(fit(ask("number", &[]), "4,30,000").as_deref(), Some("430000"));
+        assert_eq!(fit(ask("number", &[]), "two"), None);
+        assert_eq!(fit(ask("date", &[]), "31/01/2000").as_deref(), Some("2000-01-31"));
+        assert_eq!(fit(ask("date", &[]), "31/02/2000"), None);
+        assert_eq!(fit(ask("month", &[]), "2022-06").as_deref(), Some("2022-06"));
+        assert_eq!(fit(ask("consent", &[]), "yes").as_deref(), Some("Yes"));
+        assert_eq!(fit(ask("consent", &[]), "I think so"), None, "agreeing is a clear Yes");
+        assert_eq!(super::fitting(None, " text ").as_deref(), Ok("text"));
+        assert!(super::fitting(None, "  ").is_err());
+    }
+
+    #[test]
     fn common_skills_use_canonical_keys() {
         let mine = vec!["ReactJS".to_string(), "postgres".to_string(), "nodejs".to_string()];
         let job = vec!["React".to_string(), "PostgreSQL".to_string(), "Kafka".to_string()];
@@ -1739,7 +2150,8 @@ mod tests {
         let out = super::without_sentences_naming(text, &mine).unwrap();
         assert!(!out.contains("Agile") && !out.contains("Kubernetes"));
         assert!(out.contains("React and TypeScript.") && out.contains("well-tested work"));
-        assert!(check_opening(&out, &mine).is_none());
+        let g = crate::factcheck::Grounding { candidate: "Total experience: 2 years\nSkills: React, TypeScript", job_identity: "Backend Engineer\nKestrel Analytics", job_text: "" };
+        assert_eq!(check_opening(&out, &mine, &g), None);
         // too little left: None
         assert!(super::without_sentences_naming("I know Kubernetes. I like React.", &mine).is_none());
     }
@@ -1747,11 +2159,65 @@ mod tests {
     #[test]
     fn opening_guard() {
         let mine = vec!["React".to_string(), "TypeScript".to_string()];
-        assert_eq!(check_opening("I build React apps in TypeScript.", &mine), None);
-        assert!(check_opening("  ", &mine).is_some());
-        assert!(check_opening("Hi [Hiring Manager], I know React.", &mine).is_some());
-        let invented = check_opening("I have shipped Kubernetes clusters with React.", &mine).unwrap();
+        let g = crate::factcheck::Grounding { candidate: "Total experience: 3 years\nCurrent company: Acme Labs\nSkills: React, TypeScript", job_identity: "Frontend Engineer\nKestrel", job_text: "10+ years in fintech. Founded 2015." };
+        assert_eq!(check_opening("I build React apps in TypeScript.", &mine, &g), None);
+        assert!(check_opening("  ", &mine, &g).is_some());
+        assert!(check_opening("Hi [Hiring Manager], I know React.", &mine, &g).is_some());
+        let invented = check_opening("I have shipped Kubernetes clusters with React.", &mine, &g).unwrap();
         assert!(invented.contains("Kubernetes"), "{invented}");
-        assert!(check_opening(&"a".repeat(1600), &mine).is_some());
+        assert!(check_opening(&"a".repeat(1600), &mine, &g).is_some());
+        // the five planted faults the audit found accepted (MX-03)
+        for bad in [
+            "Please review my React work at bit.ly/asha-cv before we talk.",
+            "My TypeScript portfolio is at http://asha.example and shows React work.",
+            "I bring 10 years of React and TypeScript experience to Kestrel.",
+            "After my MBA I worked at Infosys building React apps in TypeScript.",
+            "I build React apps in TypeScript and would love to bring that to your",
+        ] {
+            assert!(check_opening(bad, &mine, &g).is_some(), "accepted: {bad}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod sweeper_tests {
+    use super::*;
+
+    #[test]
+    fn orphaned_runs_are_resumed_twice_then_ended() {
+        assert_eq!(orphan_action(0), "resume");
+        assert_eq!(orphan_action(1), "resume");
+        assert_eq!(orphan_action(2), "fail");
+        assert_eq!(orphan_action(7), "fail");
+    }
+
+    #[test]
+    fn a_run_is_tracked_while_advanced_and_forgotten_after() {
+        let id = Uuid::new_v4();
+        assert!(!advancing(id));
+        let a = Advancing::start(id);
+        let b = Advancing::start(id); // two advances at once: both must end
+        assert!(advancing(id));
+        drop(a);
+        assert!(advancing(id));
+        drop(b);
+        assert!(!advancing(id));
+    }
+
+    #[test]
+    fn a_panicking_advance_is_forgotten_too() {
+        let id = Uuid::new_v4();
+        let r = std::panic::catch_unwind(|| {
+            let _a = Advancing::start(id);
+            panic!("boom");
+        });
+        assert!(r.is_err());
+        assert!(!advancing(id));
+    }
+
+    #[test]
+    fn the_sweeper_only_ever_moves_running_to_failed() {
+        // the one move it makes must be one the state machine allows
+        assert!(crate::run_state::allowed("running", "failed"));
     }
 }

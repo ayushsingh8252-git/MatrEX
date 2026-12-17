@@ -25,11 +25,15 @@ pub(crate) fn admin(state: &AppState, headers: &HeaderMap) -> ApiResult<()> {
     let Some(expected) = state.config.admin_token.as_deref() else {
         return Err(AppError::NotFound("Not found".into()));
     };
+    let ip = crate::auth::client_ip(headers);
+    // wrong tokens from one address are limited (MX-15)
+    state.limiter.ip_check("admin", &ip, crate::auth::ip_limits::ADMIN)?;
     let given = headers.get("x-admin-token").and_then(|v| v.to_str().ok()).unwrap_or("");
     let same = given.len() == expected.len() && given.bytes().zip(expected.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0;
     if same {
         Ok(())
     } else {
+        state.limiter.ip_count("admin", &ip, crate::auth::ip_limits::ADMIN.1);
         Err(AppError::Unauthorized)
     }
 }
@@ -157,6 +161,49 @@ pub async fn metrics(State(state): State<AppState>, headers: HeaderMap, Query(q)
 }
 
 /// Deletes the screenshots of runs that ended more than 30 days ago.
+/// ATS-wise analytics over the last `days` (default 90): per applicant-tracking
+/// system, each stage as numerator / denominator (ats_analytics.rs). Demo
+/// jobs are left out.
+pub async fn ats_analytics(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<MetricsQuery>) -> ApiResult<Json<Value>> {
+    admin(&state, &headers)?;
+    let days = q.days.unwrap_or(90).clamp(1, 365);
+    let db = &state.db;
+    type Row = (String, Option<String>, Option<Value>, Option<Value>, bool, Option<String>, Option<String>, Option<f64>);
+    let rows: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT j.source_url, j.source_kind, r.draft->'metrics'->'fill', r.draft->'metrics'->'submit', \
+           (r.browser_task IN ('submit', 'submitting') OR r.draft->'metrics' ? 'submit' OR s.status IS NOT NULL), \
+           s.status, r.stop_code, extract(epoch FROM r.finished_at - r.created_at)::float8 \
+         FROM agent_runs r JOIN applications a ON a.id = r.application_id JOIN jobs j ON j.id = a.job_id \
+         LEFT JOIN LATERAL (SELECT status FROM submissions WHERE run_id = r.id AND method = 'browser' ORDER BY created_at DESC LIMIT 1) s ON true \
+         WHERE r.channel = 'page' AND j.verification = 'live' AND r.created_at > now() - interval '{days} days'"
+    ))
+    .fetch_all(db)
+    .await?;
+    let runs: Vec<crate::ats_analytics::RunFacts> = rows
+        .into_iter()
+        .map(|(url, kind, fill, submit, approved, submission, stop, secs)| crate::ats_analytics::RunFacts {
+            ats: crate::ats::detect(&url, kind.as_deref()).name.to_string(),
+            fill: fill.filter(|v| v.is_object()),
+            submit: submit.filter(|v| v.is_object()),
+            approved,
+            submission,
+            stop,
+            total_secs: secs,
+        })
+        .collect();
+    let jobs: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT source_url, source_kind FROM jobs WHERE verification = 'live' AND status = 'open'").fetch_all(db).await?;
+    let mut discovered = std::collections::BTreeMap::new();
+    for (url, kind) in jobs {
+        *discovered.entry(crate::ats::detect(&url, kind.as_deref()).name.to_string()).or_insert(0u64) += 1;
+    }
+    Ok(Json(json!({
+        "days": days,
+        "note": "Each stage is its own rate with numerator, denominator and sample size; they are not combined. Rates under 5 samples are marked smallSample.",
+        "byAts": crate::ats_analytics::by_ats(&runs, &discovered),
+    })))
+}
+
 pub async fn purge_shots(state: &AppState) -> ApiResult<usize> {
     let ids: Vec<Uuid> = sqlx::query_scalar(&format!(
         "SELECT id FROM agent_runs WHERE finished_at < now() - interval '{SHOT_RETENTION_DAYS} days' AND shots_purged_at IS NULL LIMIT 500"
@@ -208,4 +255,89 @@ pub fn spawn_retention(state: AppState) {
 /// The candidate's own audit trail: what MATRIX did and what was sent where.
 pub async fn my_audit(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<Vec<crate::audit::Entry>>> {
     Ok(Json(crate::audit::load(&state.db, user.id, 200).await?))
+}
+
+/* ------------------------------------------------------------------ SMTP */
+
+/// The last test email: (reply or problem, accepted, confirmed).
+async fn last_smtp_test(db: &sqlx::PgPool) -> ApiResult<Value> {
+    type Row = (chrono::DateTime<chrono::Utc>, bool, String, Option<chrono::DateTime<chrono::Utc>>);
+    let row: Option<Row> = sqlx::query_as("SELECT sent_at, accepted, reply, confirmed_at FROM smtp_tests ORDER BY sent_at DESC LIMIT 1").fetch_optional(db).await?;
+    Ok(row.map(|(at, accepted, reply, confirmed)| json!({ "sentAt": at, "acceptedByServer": accepted, "reply": reply, "confirmedAt": confirmed })).unwrap_or(Value::Null))
+}
+
+/// Whether MATRIX can really send email, each part checked on its own, now:
+/// settings present, server reached, login accepted, and a test email that
+/// the operator saw arrive. Never shows credentials.
+pub async fn smtp(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    admin(&state, &headers)?;
+    let found = match &state.mailer {
+        Some(m) => m.diagnose().await,
+        None => Default::default(),
+    };
+    let last = last_smtp_test(&state.db).await?;
+    let delivered = last["confirmedAt"].is_string();
+    Ok(Json(json!({
+        "SMTP_CONFIGURED": found.configured,
+        "SMTP_CONNECTION_VALID": found.connection_valid,
+        "SMTP_AUTHENTICATED": found.authenticated,
+        "SMTP_TEST_DELIVERY_SUCCESSFUL": delivered,
+        "problem": found.problem,
+        "lastTest": last,
+        "next": if !found.configured { "Set SMTP_URL and SMTP_FROM on the API, then check again." }
+                else if !found.connection_valid || found.authenticated == Some(false) { "Fix the problem above, then check again." }
+                else if !delivered { "POST /api/admin/smtp/test {\"to\": \"your own address\"}; when it's in the inbox, POST /api/admin/smtp/confirm {\"code\": \"…\"}." }
+                else { "Nothing: email works." },
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct SmtpTest {
+    to: String,
+}
+
+/// Sends a test email with an attachment to the operator's own address.
+pub async fn smtp_test(State(state): State<AppState>, headers: HeaderMap, Json(body): Json<SmtpTest>) -> ApiResult<Json<Value>> {
+    admin(&state, &headers)?;
+    let to = body.to.trim();
+    if !super::auth::valid_email(to) {
+        return Err(AppError::BadRequest("Give the address to send the test to.".into()));
+    }
+    let Some(mailer) = &state.mailer else {
+        return Err(AppError::Conflict("SMTP_URL and SMTP_FROM aren't set on the API.".into()));
+    };
+    let today: i64 = sqlx::query_scalar("SELECT count(*) FROM smtp_tests WHERE sent_at > now() - interval '1 hour'").fetch_one(&state.db).await?;
+    if today >= 10 {
+        return Err(AppError::TooManyRequests("Ten test emails an hour is enough.".into()));
+    }
+    let code = Uuid::new_v4().simple().to_string()[..8].to_string();
+    let sent = mailer.send_test(to, &code).await;
+    let (accepted, reply) = match &sent {
+        Ok(reply) => (true, reply.clone()),
+        Err(e) => (false, e.to_string()),
+    };
+    sqlx::query("INSERT INTO smtp_tests (code, accepted, reply) VALUES ($1, $2, $3)").bind(&code).bind(accepted).bind(&reply).execute(&state.db).await?;
+    Ok(Json(json!({
+        "acceptedByServer": accepted,
+        "reply": reply,
+        "next": if accepted { "The server took it. Delivery counts only once you confirm the code in the email: POST /api/admin/smtp/confirm." } else { "Not sent." },
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct SmtpConfirm {
+    code: String,
+}
+
+/// The test email arrived: the code in it proves it.
+pub async fn smtp_confirm(State(state): State<AppState>, headers: HeaderMap, Json(body): Json<SmtpConfirm>) -> ApiResult<Json<Value>> {
+    admin(&state, &headers)?;
+    let ok = sqlx::query("UPDATE smtp_tests SET confirmed_at = now() WHERE code = $1 AND accepted AND confirmed_at IS NULL AND sent_at > now() - interval '7 days'")
+        .bind(body.code.trim())
+        .execute(&state.db)
+        .await?;
+    if ok.rows_affected() == 0 {
+        return Err(AppError::NotFound("No test email with this code.".into()));
+    }
+    Ok(Json(json!({ "SMTP_TEST_DELIVERY_SUCCESSFUL": true })))
 }

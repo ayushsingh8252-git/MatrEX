@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- A mock of a Workday job's apply start: sign in, create an account, or
+     "Apply Manually", which also asks for an account. data-automation-id
+     values follow Workday's public markup. NOT trimmed from a live page. -->
+<html><head><title>Frontend Developer - Acme Careers</title></head><body>
+<div data-automation-id="jobPostingHeader"><h2>Frontend Developer</h2></div>
+<div role="dialog" data-automation-id="applyFlowDialog"><h3>Start Your Application</h3>
+  <a data-automation-id="autofillWithResume" href="#">Autofill with Resume</a>
+  <a data-automation-id="applyManually" href="#">Apply Manually</a>
+  <a data-automation-id="signInLink" href="#">Sign In</a>
+  <a data-automation-id="createAccountLink" href="#">Create Account</a>
+  <div><label for="em">Email Address</label><input id="em" type="email" data-automation-id="email"></div>
+  <div><label for="pw">Password</label><input id="pw" type="password" data-automation-id="password"></div>
+  <div><label for="pw2">Verify New Password</label><input id="pw2" type="password" data-automation-id="verifyPassword"></div>
+  <button data-automation-id="createAccountSubmitButton">Create Account</button>
+</div></body></html>

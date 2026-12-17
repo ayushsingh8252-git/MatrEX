@@ -1,0 +1,29 @@
+PASS  signup
+FAIL  API reports Groq for text and Gemini for vision  ({"configured":true,"consentedUsers":1,"drafts":{},"labelMatches":0,"screenshotChecks":{},"text":"Anthropic claude-opus-5-5","vision":null})
+PASS  email run reaches approval
+FAIL  Groq wrote the opening and it passed the honesty check  (I used the standard template instead, because the AI couldn't be reached.)
+FAIL  opening mentions a skill the candidate has
+PASS  opening names the company
+PASS  no reasoning text leaked into the email
+PASS  Node.js and PostgreSQL (not the candidate's) aren't claimed
+FAIL  audit records the draft went to Groq  ({"reason":"the AI couldn't be reached","rewritten":false,"runId":"9c180c9f-537f-4a92-8138-762f49048847","sent":["profile facts","job description"],"to":"Anthropic","used":false})
+FAIL  Gemini found the “Count me in” button  (Reading the job: Backend Engineer happy at Orbit Labs | Choosing how to apply: Orbit Labs takes applications on its own page (Company site). I'll prepare everything its form usually asks for, so you can submit it there quickly. | Checking your applic
+FAIL  filled the form and waits for approval  (handoff)
+FAIL  Gemini checked the filled form before approval
+PASS  nothing submitted before approval
+FAIL  submitted exactly once
+FAIL  Gemini confirmed it from a quote on the page  (handoff)
+FAIL  application marked Submitted
+PASS  closed-form run waits for approval
+FAIL  Gemini flagged the closed-opening banner  ({"flagged":[],"gate":"submit"})
+PASS  not submitted
+PASS  rejected submission is not marked sent
+FAIL  hand-off quotes the page's error  (The page after Submit: The page didn't say the application was received. | I pressed Submit but couldn't confirm it went through: The page didn't say the application was received. | Over to you: Check your email for a confirmation from the company, then tell 
+FAIL  and says the page didn't accept it  (The page after Submit: The page didn't say the application was received. | I pressed Submit but couldn't confirm it went through: The page didn't say the application was received. | Over to you: Check your email for a confirmation from the company, then tel
+FAIL  joining time → notice period
+FAIL  yearly package → current CTC
+PASS  referrer's name isn't mapped to the candidate's name
+PASS  without consent the form is filled without AI
+PASS  and no AI call is recorded
+FAIL  metrics count screenshot checks by purpose  ({"configured":true,"consentedUsers":0,"drafts":{"template":1},"labelMatches":1,"screenshotChecks":{},"text":"Anthropic claude-opus-5-5","vision":null})
+12/28 passed

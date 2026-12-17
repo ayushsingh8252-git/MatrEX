@@ -5,18 +5,12 @@
  * filler that types nothing.
  */
 import { matrixFill } from "./fill.js";
+import { advanceStep, nextOn } from "./adapters.mjs";
+import { authSigns, authWall, careerEmails, emailFromUrl, formState, judgeOutcome, pageProof, verdict, watchUploads } from "./readiness.mjs";
 
 export const VIEW = { width: 1280, height: 900 };
 
 /* ------------------------------------------------- page checks (in page) */
-export function pageBlockers() {
-  const shown = (el) => {
-    const s = getComputedStyle(el);
-    return s.display !== "none" && s.visibility !== "hidden" && el.getClientRects().length > 0;
-  };
-  if ([...document.querySelectorAll("input[type=password]")].some(shown)) return "The page asks you to sign in, and MATRIX doesn't sign in for you.";
-  return null;
-}
 /** A visible check only a person may answer ("I'm not a robot"); invisible scoring badges don't count. */
 export function captchaOn() {
   const seen = (el) => {
@@ -41,7 +35,7 @@ export function captchaPassed() {
     (e) => (e.value || "").length > 10,
   );
   const typed = [...document.querySelectorAll("input[name*='captcha' i], input[id*='captcha' i], input[placeholder*='captcha' i]")].some(
-    (i) => i.type !== "hidden" && i.getClientRects().length > 0 && !/response/i.test(i.name) && (i.value || "").trim().length >= 3,
+    (i) => i.type !== "hidden" && i.getClientRects().length > 0 && !/response/i.test(i.name) && (i.value || "").trim().length >= 1, // "10 + 6 =" has a two-character answer
   );
   return token || typed;
 }
@@ -54,32 +48,11 @@ export function captchaToView() {
 /** CSS for a picture-code text box, for typing the candidate's answer into it. */
 export const CODE_BOX = "input[name*='captcha' i]:not([type=hidden]):not([name*='response' i]), input[id*='captcha' i]:not([type=hidden]), input[placeholder*='captcha' i]";
 export function fieldCount() {
-  return [...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=search]), textarea, select")].filter(
-    (el) => el.getClientRects().length > 0,
-  ).length;
+  const SEL = "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=search]), textarea, select";
+  // also fields inside open shadow roots (forms drawn by web components)
+  const deep = (root) => [...root.querySelectorAll(SEL), ...[...root.querySelectorAll("*")].filter((h) => h.shadowRoot).flatMap((h) => deep(h.shadowRoot))];
+  return deep(document).filter((el) => el.getClientRects().length > 0).length;
 }
-/** Marks the form's submit button with data-matrix-submit; returns its text, or null. */
-export function markSubmit() {
-  const visible = (el) => el.getClientRects().length > 0 && !el.disabled;
-  const filled = [...document.querySelectorAll("input, textarea, select")].find((el) => el.value && el.type !== "hidden");
-  const scope = filled?.closest("form") ?? document;
-  const candidates = [...scope.querySelectorAll("button, input[type=submit]")].filter(visible);
-  const pick =
-    candidates.find((b) => b.type === "submit" && /submit|apply|send/i.test(b.textContent + " " + b.value)) ||
-    candidates.find((b) => /^(submit|apply|send)( application| my application| now)?$/i.test((b.textContent || b.value).trim())) ||
-    candidates.find((b) => b.type === "submit");
-  if (!pick) return null;
-  pick.setAttribute("data-matrix-submit", "1");
-  return (pick.textContent || pick.value || "Submit").trim().slice(0, 60);
-}
-export function outcome() {
-  const text = document.body.innerText.replace(/\s+/g, " ");
-  const ok = /(thank(s| you)[^.!]{0,80}(appl|interest|submi)[^.!]*[.!]?|application (has been |was )?(received|submitted|sent)[^.!]*[.!]?|successfully (submitted|applied)[^.!]*[.!]?|we('ve| have) received your application[^.!]*[.!]?)/i.exec(text);
-  if (ok) return { submitted: true, text: ok[0].trim().slice(0, 200) };
-  const invalid = [...document.querySelectorAll("[aria-invalid=true], .error, .invalid-feedback, .field-error")].map((e) => e.textContent.trim()).filter(Boolean);
-  return { submitted: false, text: invalid.length ? `The page shows: ${invalid.slice(0, 3).join("; ").slice(0, 200)}` : "The page didn't say the application was received." };
-}
-
 /**
  * The page or frame that holds the form: the one with the most fields.
  * Career sites often embed their ATS's form in an iframe.
@@ -163,14 +136,25 @@ export async function toForm(page) {
   return true;
 }
 
+const applyButton = (page, name) => {
+  const by = name ? { name, exact: true } : { name: APPLY };
+  return page.getByRole("button", by).or(page.getByRole("link", by)).first();
+};
+
+/** The address the Apply link writes an email to, when that's what it does. */
+export async function applyEmail(page) {
+  const apply = applyButton(page);
+  if (!(await apply.count().catch(() => 0))) return null;
+  return emailFromUrl(await apply.evaluate((el) => el.closest("a")?.href ?? null).catch(() => null));
+}
+
 /**
  * Clicks a job page's Apply button or link (the usual words, or exactly
  * `name`). Returns the page the form opened on (a popup, or the same page),
  * or null when there is no such button.
  */
 export async function clickApply(ctx, page, name) {
-  const by = name ? { name, exact: true } : { name: APPLY };
-  const apply = page.getByRole("button", by).or(page.getByRole("link", by)).first();
+  const apply = applyButton(page, name);
   if (!(await apply.count())) return null;
   const popup = ctx.waitForEvent("page", { timeout: 4_000 }).catch(() => null);
   await apply.click();
@@ -209,32 +193,277 @@ export function elsewhere() {
   return { emails: [...emails].slice(0, 5), boards: [...boards].slice(0, 5) };
 }
 
-export async function checkForm(browser, t, fields, allowed) {
-  const ctx = await guardedContext(browser, allowed);
-  try {
-    if (!(await allowed(t.url))) return { problem: "address refused" };
-    let page = await ctx.newPage();
-    page.setDefaultTimeout(20_000);
-    await open(page, t.url);
-    await toForm(page);
-    let blocker = await page.evaluate(pageBlockers);
-    let { frame, fields: n, ready } = await formFrame(page);
-    if (!blocker && !ready) {
-      const opened = await clickApply(ctx, page);
-      if (opened) page = opened;
-      blocker = await page.evaluate(pageBlockers);
-      ({ frame, fields: n } = await formFrame(page));
+/** Email routes found on the way: the Apply link's own address first, then the job page's careers mailbox. */
+export async function emailRoutes(page, viaApply) {
+  const found = await page.evaluate(careerEmails).catch(() => []);
+  const url = page.url();
+  return [
+    ...(viaApply ? [{ email: viaApply, source: "apply_link", context: "The job's Apply button writes to this address.", page: url }] : []),
+    ...found.filter((f) => f.email !== viaApply).map((f) => ({ ...f, source: "job_page", page: url })),
+  ].slice(0, 5);
+}
+
+/** Sign-in wall on this page or in its form frame, or null. */
+export async function findWall(page, frame, fields) {
+  for (const f of new Set([page.mainFrame(), frame])) {
+    const signs = await f.evaluate(authSigns).catch(() => null);
+    const wall = signs && authWall(signs, fields);
+    if (wall) return wall;
+  }
+  return null;
+}
+
+/** The robot check on the page or in the form's frame: its kind, or null. */
+export async function captchaIn(page, frame) {
+  return (await page.evaluate(captchaOn).catch(() => null)) || (frame !== page.mainFrame() && (await frame.evaluate(captchaOn).catch(() => null))) || null;
+}
+
+/**
+ * Gives the form the resume before anything else, and waits for the site to
+ * take it: some (Keka) upload it at once and fill the form from it, which
+ * would overwrite answers typed earlier.
+ */
+export async function resumeFirst(page, frame, resume, uploads, waitMs = 2500) {
+  if (!resume) return null;
+  const r = await frame.evaluate(matrixFill, { fields: [], resume, phase: "resume" }).catch(() => null);
+  if (!r?.resume) return r;
+  await page.waitForTimeout(600); // uploads start on change
+  await uploads?.settled();
+  if (uploads?.seen.length) await page.waitForTimeout(waitMs); // the site writes what it read
+  return r;
+}
+
+/** Which fields the form shows now; a new one means an answer revealed a question. */
+const fieldNames = () =>
+  [...document.querySelectorAll("input:not([type=hidden]), textarea, select")].filter((el) => el.getClientRects().length > 0).map((el) => el.name || el.id || el.type).join("|");
+
+/**
+ * The whole filling: resume first, then the answers, then (with the
+ * candidate's consent to AI) label matches and drafts, then questions that
+ * only appeared once others were answered. `labels(list)` returns
+ * { label: key }, `drafts(list)` returns { question: text }. `resumeAlt` is
+ * attached when the form refuses the type of `resume` (then `usedAlt`).
+ */
+export async function fillForm(page, frame, { fields, resume, resumeAlt, labels, drafts }) {
+  const errorsBefore = (await frame.evaluate(formState, "").catch(() => null))?.errors ?? [];
+  const uploads = watchUploads(page);
+  let early = await resumeFirst(page, frame, resume, uploads);
+  let usedAlt = false;
+  if (early?.resumeProblem && resumeAlt) {
+    // The form refuses this file type: the candidate's own PDF instead.
+    const other = await resumeFirst(page, frame, resumeAlt, uploads);
+    if (other?.resume) [early, resume, usedAlt] = [other, resumeAlt, true];
+  }
+  const all = [];
+  let mapping = {};
+  let extra = [];
+  let r;
+  const pass = async () => {
+    r = await frame.evaluate(matrixFill, { fields: [...fields, ...extra], resume, mapping });
+    all.push(...r.filled);
+    return r.filled.length;
+  };
+  const names = await frame.evaluate(fieldNames).catch(() => "");
+  await pass();
+  if (r.unmatched.length && labels) {
+    mapping = (await labels(r.unmatched.slice(0, 30))) ?? {};
+    if (Object.keys(mapping).length) await pass();
+  }
+  if (r.openLeft.length && drafts) {
+    const answers = (await drafts(r.openLeft.slice(0, 10))) ?? {};
+    extra = Object.entries(answers).map(([label, value], i) => ({ key: `ai_${i}`, label, value }));
+    if (extra.length) {
+      mapping = { ...mapping, ...Object.fromEntries(extra.map((f) => [f.label, f.key])) };
+      await pass();
     }
-    if (!blocker && frame !== page.mainFrame()) blocker = await frame.evaluate(pageBlockers).catch(() => null);
-    if (!blocker && n < 2) blocker = "no application form found";
-    if (blocker) return { fields: n, problem: blocker.slice(0, 300), ...(await page.evaluate(elsewhere).catch(() => ({}))) };
-    const r = await frame.evaluate(matrixFill, { fields, dryRun: true });
-    const captcha = !!((await page.evaluate(captchaOn)) || (frame !== page.mainFrame() && (await frame.evaluate(captchaOn).catch(() => null))));
-    return { opened: true, fields: n, filled: r.filled.length, requiredLeft: r.requiredLeft, unmatched: r.unmatched, captcha, page: page.url() };
-  } catch (e) {
-    return { problem: `page error: ${String(e.message).split("\n")[0].slice(0, 200)}` };
-  } finally {
-    await ctx.close().catch(() => {});
+  }
+  for (let i = 0, before = names; i < 3; i++) {
+    await page.waitForTimeout(400);
+    const now = await frame.evaluate(fieldNames).catch(() => before);
+    if (now === before) break;
+    before = now;
+    if (!(await pass())) break;
+  }
+  await uploads.settled();
+  uploads.stop();
+  const seen = new Set();
+  const filled = all.filter((f) => !seen.has(`${f.key}|${f.label}`) && seen.add(`${f.key}|${f.label}`));
+  return { ...r, filled, resume: r.resume || !!early?.resume, resumeField: r.resumeField || !!early?.resumeField, resumeProblem: r.resumeProblem ?? early?.resumeProblem, uploads: uploads.seen, errorsBefore, resumeName: resume?.name, usedAlt };
+}
+
+/** Most steps of a multi-step form filled in one run. */
+export const MAX_STEPS = 6;
+
+/**
+ * Fills a form, and for a form with steps (when the adapter allows it)
+ * presses Next and fills the next step, while every step so far is complete
+ * and Next keeps the answers in the page (adapters.mjs, advanceStep).
+ * Returns { fill, frame, steps, stop? }: `fill` merges every step's report;
+ * `stop` ({ code, reason }) means it stopped at a step: step_saves_data
+ * (Next sends the answers to the site before approval) or step_stuck.
+ */
+export async function fillSteps(page, frame, options, { multiStep = false, values = [], onStep = async () => {}, maxSteps = MAX_STEPS } = {}) {
+  let r = await fillForm(page, frame, options);
+  const resumeName = r.resumeName;
+  let steps = 1;
+  if (!multiStep) return { fill: r, frame, steps };
+  let v = await checkReady(page, frame, r, { resumeName });
+  while (!v.submit && steps < maxSteps && v.blockers.every((b) => b.code === "submit_missing")) {
+    const next = await frame.evaluate(nextOn).catch(() => null);
+    if (!next) break;
+    const moved = await advanceStep(page, frame, values);
+    if (moved.saves) {
+      return { fill: r, frame, steps, stop: { code: "step_saves_data", reason: "This form sends your answers to the company at each step, before you've approved them, so I stopped. Nothing was submitted. Fill it yourself; the MATRIX extension fills each step." } };
+    }
+    if (!moved.moved) return { fill: r, frame, steps, stop: { code: "step_stuck", reason: `The form didn't move on after “${next}”, so I stopped. Nothing was submitted.` } };
+    steps++;
+    await onStep(steps, next);
+    ({ frame } = await formFrame(page));
+    const more = await fillForm(page, frame, options);
+    r = {
+      ...more,
+      filled: [...r.filled, ...more.filled],
+      uploads: [...(r.uploads ?? []), ...(more.uploads ?? [])],
+      resume: r.resume || more.resume,
+      resumeField: r.resumeField || more.resumeField,
+      resumeProblem: more.resumeProblem ?? r.resumeProblem,
+      resumeName: r.resumeName ?? more.resumeName,
+      usedAlt: r.usedAlt || more.usedAlt,
+      errorsBefore: [...(r.errorsBefore ?? []), ...(more.errorsBefore ?? [])],
+    };
+    v = await checkReady(page, frame, r, { resumeName });
+  }
+  return { fill: r, frame, steps };
+}
+
+/** Looks at the filled form and decides whether it's ready (readiness.mjs). */
+export async function checkReady(page, frame, fill, { resumeName, captcha = "none" } = {}) {
+  const state = await frame.evaluate(formState, resumeName ?? "");
+  return { ...verdict({ fill, state, captcha, uploads: fill.uploads, wantResume: !!resumeName, errorsBefore: fill.errorsBefore }), emptied: state.emptied };
+}
+
+/**
+ * After the candidate passed the robot check: the page may have changed
+ * (Submit switched on, fields reset, a new error), so it's judged again
+ * from scratch, waiting up to `ms` for Submit to come alive.
+ */
+export async function readyAfterCheck(page, frame, fill, { resumeName, ms = 10_000 } = {}) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await checkReady(page, frame, fill, { resumeName, captcha: "passed" });
+    if (v.emptied.length) {
+      const detail = `The page cleared fields after the check: ${v.emptied.join(", ")}.`;
+      return { ...v, ready: false, blockers: [{ code: "page_changed", detail }, ...v.blockers] };
+    }
+    if (v.ready || Date.now() >= end) return v;
+    await page.waitForTimeout(400);
   }
 }
 
+/**
+ * Presses Submit once and judges the result by what changed on the page
+ * (readiness.mjs). Never presses twice.
+ */
+export async function pressSubmit(page, frame, waitMs = 15_000) {
+  const where = () => (frame !== page.mainFrame() && !frame.isDetached() ? [frame, page.mainFrame()] : [page.mainFrame()]);
+  const blank = { url: "", title: "", text: "", fields: 0, marked: 0, errors: [] };
+  const before = new Map();
+  for (const f of where()) before.set(f, (await f.evaluate(pageProof).catch(() => null)) ?? blank);
+  await frame.locator("[data-matrix-submit]").first().click();
+  const end = Date.now() + waitMs;
+  let o = { status: "unverified", text: "The page didn't say the application was received." };
+  while (Date.now() < end) {
+    await page.waitForTimeout(500);
+    let found = null;
+    for (const f of where()) {
+      const after = await f.evaluate(pageProof).catch(() => null); // mid-navigation
+      if (!after) continue;
+      const j = judgeOutcome(before.get(f) ?? blank, after);
+      if (j.status === "verified" || (j.status === "rejected" && !found)) found = j;
+      if (j.status === "verified") break;
+    }
+    if (found?.status === "verified") return { ...found, before: before.get(page.mainFrame()) };
+    if (found) {
+      // a complaint must stay to count: some pages flash one while sending
+      if (o.status === "rejected") return { ...found, before: before.get(page.mainFrame()) };
+      o = found;
+    } else o = { status: "unverified", text: "The page didn't say the application was received." };
+  }
+  return { ...o, before: before.get(page.mainFrame()) };
+}
+
+/** A one-page PDF for the nightly check; it never leaves the browser. */
+const CHECK_RESUME = { name: "matrix-check-resume.pdf", type: "application/pdf", base64: Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF").toString("base64") };
+
+/**
+ * The readiness check of one real apply form, for the nightly audit: opens
+ * it, then cuts this browser off from the network, and only then fills it
+ * for real with a made-up profile. So it can prove that consent unlocks the
+ * Submit button, the resume goes in and nothing required is missed, while
+ * nothing typed can reach the employer. Submit is never pressed.
+ *
+ * status: ready | user_action (only a robot check is left) | needs_answers
+ * | auth_required | blocked | failed
+ */
+export async function checkForm(browser, t, fields, allowed) {
+  const ctx = await guardedContext(browser, allowed);
+  await ctx.routeWebSocket(/.*/, (ws) => ws.close()).catch(() => {}); // route() doesn't cover these
+  const base = { opened: false, fields: 0, filled: 0, requiredLeft: [], captcha: false };
+  try {
+    if (!(await allowed(t.url))) return { ...base, status: "failed", problem: "address refused" };
+    let page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+    await open(page, t.url);
+    const viaApply = await applyEmail(page);
+    const emails = await emailRoutes(page, viaApply);
+    await toForm(page);
+    let { frame, fields: n, ready } = await formFrame(page);
+    let wall = await findWall(page, frame, n);
+    if (!wall && !ready && !viaApply) {
+      const opened = await clickApply(ctx, page);
+      if (opened) page = opened;
+      ({ frame, fields: n } = await formFrame(page));
+      wall = await findWall(page, frame, n);
+    }
+    const composed = viaApply ?? emailFromUrl(page.url());
+    const found = { ...base, fields: n, emails, page: page.url().slice(0, 500) };
+    if (composed && n < 4) return { ...found, status: "auth_required", codes: ["email_only"], problem: "The Apply button writes an email instead of opening a form." };
+    if (wall) return { ...found, status: "auth_required", codes: ["auth_required"], problem: wall.reason };
+    if (n < 2) return { ...found, ...(await page.evaluate(elsewhere).catch(() => ({}))), emails, status: "failed", codes: ["no_form"], problem: "no application form found" };
+
+    const errorsBefore = (await frame.evaluate(formState, "").catch(() => null))?.errors ?? [];
+    const captcha = await captchaIn(page, frame);
+    await ctx.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.route("**/*", (r) => r.abort());
+    await ctx.setOffline(true);
+    const uploads = watchUploads(page);
+    await resumeFirst(page, frame, CHECK_RESUME, uploads, 300);
+    const r = await frame.evaluate(matrixFill, { fields, resume: CHECK_RESUME });
+    await page.waitForTimeout(800);
+    const state = await frame.evaluate(formState, CHECK_RESUME.name);
+    const v = verdict({ fill: r, state, captcha: captcha ? "pending" : "none", uploads: uploads.seen, offline: true, errorsBefore });
+    const codes = v.blockers.map((b) => b.code);
+    const status = v.ready ? (captcha ? "user_action" : "ready") : codes.every((c) => c === "required" || c === "consent") ? "needs_answers" : "blocked";
+    return {
+      ...found,
+      opened: true,
+      status,
+      codes,
+      problem: v.blockers.map((b) => b.detail).join(" ").slice(0, 600) || undefined,
+      filled: new Set(r.filled.map((f) => f.label)).size,
+      requiredLeft: r.requiredLeft,
+      asks: r.asks,
+      unmatched: r.unmatched,
+      captcha: !!captcha,
+      captchaKind: captcha,
+      resume: v.resume,
+      submit: state.submit ? (state.submit.disabled ? "disabled" : "enabled") : "missing",
+      checks: v.checks,
+    };
+  } catch (e) {
+    return { ...base, status: "failed", codes: ["page_error"], problem: `page error: ${String(e.message).split("\n")[0].slice(0, 200)}` };
+  } finally {
+    await ctx.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {});
+    await ctx.close().catch(() => {});
+  }
+}

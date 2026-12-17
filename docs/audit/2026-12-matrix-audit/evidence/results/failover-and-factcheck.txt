@@ -1,0 +1,31 @@
+AUDITF|control: supported answer|accepted=true
+AUDITF|invented number not in facts|accepted=false
+AUDITF|number from the JOB text claimed as own (10 years)|accepted=true
+AUDITF|substring of another number (5 from 2015)|accepted=true
+AUDITF|number in words (eight years)|accepted=true
+AUDITF|skill the candidate lacks (Kubernetes)|accepted=true
+AUDITF|invented employer|accepted=true
+AUDITF|invented degree|accepted=true
+AUDITF|resume line: new skill|accepted=false
+AUDITF|resume line: number in words|accepted=true
+AUDITF|resume line: invented seniority|accepted=true
+AUDITF|resume line: substring number|accepted=true
+AUDIT|1|groq|first key works|requests=1|second_key_used=false|ms=3|OK text="READY" stop=Some("end_turn")
+AUDIT|2|groq|first key 401|requests=1|second_key_used=false|ms=3|ERR Groq API returned 401 Unauthorized: {"error":{"message":"Invalid API Key"}}
+AUDIT|3a|groq|429 once then ok|requests=2|second_key_used=false|ms=2008|OK text="READY" stop=Some("end_turn")
+AUDIT|3b|groq|429 twice|requests=2|second_key_used=false|ms=2007|ERR Groq API returned 429 Too Many Requests: {}
+AUDIT|6|groq|500 on every call|requests=2|second_key_used=false|ms=2005|ERR Groq API returned 500 Internal Server Error: {}
+AUDIT|11|groq|invalid model 404|requests=1|second_key_used=false|ms=2|ERR Groq API returned 404 Not Found: {"error":{"message":"model_not_found"}}
+AUDIT|12a|groq|malformed stream|requests=1|second_key_used=false|ms=2|OK text="" stop=None
+AUDIT|12b|groq|cut off mid-answer, no finish_reason|requests=1|second_key_used=false|ms=2|OK text="I have bui" stop=None
+AUDIT|13|groq|empty response|requests=1|second_key_used=false|ms=2|OK text="" stop=None
+AUDIT|7|gemini|primary works|requests=1|models=m-a|ms=2|OK {"a":1}
+AUDIT|8|gemini|primary key 403|requests=3|models=m-a,m-b,m-c|ms=5|ERR Gemini (m-c) returned 403 Forbidden: 
+AUDIT|9|gemini|primary model 503, next model ok|requests=3|models=m-a,m-a,m-b|ms=1511|OK {"a":1}
+AUDIT|9b|gemini|429 on every model (quota)|requests=6|models=m-a,m-a,m-b,m-b,m-c,m-c|ms=4518|ERR Gemini (m-c) returned 429 Too Many Requests: 
+AUDIT|11b|gemini|first model 404, next ok|requests=2|models=m-a,m-b|ms=3|OK {"a":1}
+AUDIT|12c|gemini|200 but not JSON|requests=1|models=m-a|ms=2|ERR Gemini (m-a) gave no JSON (finish reason none)
+AUDIT|13b|gemini|200 empty|requests=1|models=m-a|ms=2|ERR Gemini (m-a) gave no JSON (finish reason none)
+AUDIT|4b|gemini|every model hangs|requests=3|models=m-a,m-b,m-c|ms=60008|ERR Gemini (m-c) unreachable: error sending request
+AUDIT|4|groq|no answer at all|requests=1|second_key_used=false|ms=120194|ERR Groq API unreachable: error sending request
+AUDIT|14|groq|stalls during generation|requests=1|second_key_used=false|ms=120214|ERR Groq stream broke: error decoding response body

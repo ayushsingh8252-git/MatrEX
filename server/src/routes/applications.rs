@@ -27,10 +27,12 @@ type AppRow = (
     Option<DateTime<Utc>>,
     Option<DateTime<Utc>>,
     Option<String>,
+    Option<String>,
 );
 
 const APP_SELECT: &str =
-    "SELECT a.id, a.job_id, j.company_id, a.status, a.created_at, a.updated_at, a.applied_at, a.interview_at, a.interview_note \
+    "SELECT a.id, a.job_id, j.company_id, a.status, a.created_at, a.updated_at, a.applied_at, a.interview_at, a.interview_note, \
+       (SELECT s.status FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
      FROM applications a JOIN jobs j ON j.id = a.job_id";
 
 async fn attach_events(state: &AppState, rows: Vec<AppRow>) -> ApiResult<Vec<Application>> {
@@ -44,7 +46,8 @@ async fn attach_events(state: &AppState, rows: Vec<AppRow>) -> ApiResult<Vec<App
     Ok(rows
         .into_iter()
         .map(
-            |(id, job_id, company_id, status, created_at, updated_at, applied_at, interview_at, interview_note)| Application {
+            |(id, job_id, company_id, status, created_at, updated_at, applied_at, interview_at, interview_note, delivery)| Application {
+                delivery,
                 interview_at,
                 interview_note,
                 timeline: events
@@ -313,11 +316,12 @@ pub async fn pack(
 }
 
 pub async fn build_pack(state: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<Pack> {
-    let job: Option<(String, Option<String>, Option<String>, String)> = sqlx::query_as(
-        "SELECT j.source_url, j.source_kind, c.apply_email, j.title FROM applications a \
+    let job: Option<(String, Option<String>, Option<String>, String)> = sqlx::query_as(&format!(
+        "SELECT j.source_url, j.source_kind, {}, j.title FROM applications a \
            JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id \
          WHERE a.id = $1 AND a.user_id = $2",
-    )
+        crate::apply_email::ROUTE
+    ))
     .bind(id)
     .bind(user_id)
     .fetch_optional(&state.db)

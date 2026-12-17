@@ -1,0 +1,95 @@
+# Every push and pull request (audit MX-18). No job reaches a real employer,
+# AI provider or mail server: the browser suites run with --network none and
+# the API smoke test runs on a throwaway stack without AI or SMTP settings.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend build and form-filler fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # extension/fill.js against saved apply-form patterns (jsdom)
+      - run: node scripts/fill-fixtures.mjs
+
+  api:
+    name: API tests, advisories and migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - run: cargo test --locked
+      - name: Known vulnerabilities in dependencies
+        run: |
+          cargo install cargo-audit --locked --quiet
+          cargo audit
+      - name: Every migration applies, in order, to an empty database
+        env:
+          PGPASSWORD: ci
+        run: |
+          for f in $(ls migrations/*.sql | sort); do
+            psql -h localhost -U postgres -v ON_ERROR_STOP=1 -q -f "$f" || { echo "::error file=server/$f::migration failed"; exit 1; }
+          done
+
+  worker:
+    name: Browser security and ATS regression (offline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f worker/Dockerfile -t matrix-worker .
+      # the browser can't reach private, reserved or rebound addresses (MX-01, MX-30)
+      - run: node scripts/egress-e2e.mjs
+      # fills and readiness verdicts on the saved employer pages
+      - run: node scripts/ats-regression.mjs
+
+  smoke:
+    name: API smoke test on a clean stack
+    runs-on: ubuntu-latest
+    needs: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start database and API
+        run: |
+          cat > ci.env <<'EOF'
+          POSTGRES_PASSWORD=ci-only-password
+          COOKIE_SECURE=false
+          CRAWL_ENABLED=false
+          SEED_DEMO_JOBS=true
+          EOF
+          docker compose -p ci --env-file ci.env up --build -d db api
+          for i in $(seq 1 60); do curl -fs http://localhost:8080/api/health && break; sleep 3; done
+      - run: node scripts/api-smoke.mjs http://localhost:8080
+      - name: API logs
+        if: failure()
+        run: docker compose -p ci logs api | tail -200

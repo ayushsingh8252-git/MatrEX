@@ -179,8 +179,10 @@ export interface Application {
   interviewAt?: string;
   interviewNote?: string;
   timeline: ApplicationEvent[];
-  /** Always true in Phase 1 — no real application has been sent. */
+  /** Sample data shipped with the demo, never a real application. */
   isDemo: boolean;
+  /** What MATRIX can prove about the last time it sent this application; absent if it never did. */
+  delivery?: "submitting" | "submitted_unverified" | "submitted_verified" | "failed" | "bounced";
 }
 
 /* --------------------------------- Activity ---------------------------------- */

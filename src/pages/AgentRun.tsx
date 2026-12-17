@@ -27,7 +27,7 @@ import { useAppState } from "@/store/AppState";
 import { useStartAgent } from "@/components/jobs/useStartAgent";
 import { Card } from "@/components/ui/Card";
 import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/Button";
-import { Input, Textarea } from "@/components/ui/Form";
+import { Input, Select, Textarea } from "@/components/ui/Form";
 import { ErrorState, Skeleton } from "@/components/ui/Feedback";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { cn } from "@/lib/cn";
@@ -43,6 +43,7 @@ import {
   type AgentStepKind,
   type AskData,
   type EmailDraft,
+  type FormAsk,
   type PageDraft,
   type StepShot,
 } from "@/services/api";
@@ -258,20 +259,28 @@ export default function AgentRunPage() {
     case "handoff":
       {
         const over = [...steps].reverse().find((s) => s.title === "Over to you");
-        const questions = ((over?.data as { questions?: string[] } | undefined)?.questions ?? []).filter((q) => typeof q === "string");
-        now = (
-          <>
+        const overData = over?.data as { questions?: string[]; asks?: FormAsk[] } | undefined;
+        const questions: FormAsk[] = overData?.asks ?? (overData?.questions ?? []).filter((q) => typeof q === "string").map((label) => ({ label, kind: "" }));
+        // A copy in the inbox shows the email left, not that the company confirmed anything.
+        const reconcile = (received: boolean) =>
+          act(() => (received && run.channel === "email" ? api.confirmAgent(run.id) : api.reconcileAgent(run.id, received))).then(() => {});
+        now = run.stopCode === "unconfirmed" ? (
+          <Reconcile run={run} busy={busy} onAnswer={reconcile} />
+        ) : (
+          <div className="space-y-4">
+            {run.stopCode === "auth_required" && <SignIn url={isPage(run.draft) ? run.draft.applyUrl : undefined} />}
             {questions.length > 0 && run.cloudBrowser && (
               <AnswerOnce questions={questions} busy={busy} onSave={(answers) => act(() => api.retryAgent(run.id, answers)).then(() => {})} />
             )}
             <Handoff run={run} why={questions.length ? undefined : over?.detail} busy={busy} onConfirm={() => act(() => api.confirmAgent(run.id)).then(() => {})} onSend={() => act(() => api.sendAgent(run.id)).then(() => {})} />
-          </>
+          </div>
         );
       }
       break;
     case "done":
       now = (
-        <Panel tone="done" title="Application sent" subtitle={latest?.kind === "done" ? latest.detail : "It's recorded as Submitted in My applications."}>
+        <Panel tone="done" title="Application sent" subtitle={[...steps].reverse().find((s) => s.kind === "done")?.detail ?? "It's recorded as Submitted in My applications."}>
+          <Proof run={run} busy={busy} onConfirmed={() => act(() => api.reconcileAgent(run.id, true)).then(() => {})} />
           <div className="flex flex-wrap gap-2">
             <ButtonLink to="/jobs" variant="signal" size="lg">
               Find the next job
@@ -651,28 +660,148 @@ function Answers({ draft }: { draft: PageDraft }) {
   );
 }
 
-/** The form's required questions MATRIX had no answer for: answered once, saved, and the form is filled again. */
-function AnswerOnce({ questions, busy, onSave }: { questions: string[]; busy: boolean; onSave: (answers: { question: string; answer: string }[]) => Promise<void> }) {
-  const [values, setValues] = useState<Record<string, string>>({});
-  const filled = questions.filter((q) => (values[q] ?? "").trim());
+/** Submit was pressed (or the email may have left) and nothing proves it arrived: only the candidate can tell. */
+function Reconcile({ run, busy, onAnswer }: { run: Run; busy: boolean; onAnswer: (received: boolean) => Promise<void> }) {
+  const email = run.channel === "email";
   return (
-    <Panel tone="turn" title="Answer the form's questions" subtitle="The company's form asks these, and I don't have your answers yet. Answer them once: I save them for every form that asks, and fill this one again. Nothing is submitted without you.">
+    <Panel
+      tone="turn"
+      title={email ? "Did the email go out?" : "Did your application arrive?"}
+      subtitle={
+        email
+          ? "The connection broke while MATRIX was sending it. You're in Cc, so a copy in your inbox means it went out. MATRIX won't send it again until you answer."
+          : "MATRIX pressed the company's Submit button, but the page didn't confirm it. Check your email for a confirmation from the company. MATRIX won't submit it again until you answer."
+      }
+    >
+      <div className="flex flex-wrap gap-2">
+        <Button size="lg" variant="signal" disabled={busy} leftIcon={<Check className="size-4" />} onClick={() => onAnswer(true).catch(() => {})}>
+          {email ? "Yes, it's in my inbox" : "Yes, I got a confirmation"}
+        </Button>
+        <Button size="lg" variant="secondary" disabled={busy} onClick={() => onAnswer(false).catch(() => {})}>
+          No, it didn't go through
+        </Button>
+      </div>
+    </Panel>
+  );
+}
+
+/** The company's form is behind its own sign-in, which MATRIX never does. */
+function SignIn({ url }: { url?: string }) {
+  return (
+    <Panel tone="turn" title="Sign in on the company's site" subtitle="This company takes applications only after you sign in there. MATRIX never signs in or handles passwords. Sign in yourself, then click the MATRIX extension on that page to fill the form.">
+      {url && (
+        <ButtonAnchor href={url} size="lg" variant="signal" rightIcon={<ExternalLink className="size-4" />}>
+          Open the page and sign in
+        </ButtonAnchor>
+      )}
+    </Panel>
+  );
+}
+
+/** How MATRIX knows the application was received, or that nobody confirmed it yet. */
+function Proof({ run, busy, onConfirmed }: { run: Run; busy: boolean; onConfirmed: () => Promise<void> }) {
+  const s = run.submission;
+  if (!s) return null;
+  if (s.status === "submitted_verified") {
+    const quoted = s.evidence?.text && s.evidence.kind !== "candidate_received_confirmation";
+    return (
+      <div className="mb-4 rounded-lg border border-signal-200 bg-signal-50 p-3 text-[13px] text-signal-900">
+        <p className="flex items-center gap-1.5 font-semibold">
+          <CircleCheck className="size-3.5" /> Confirmed by the company
+        </p>
+        <p className="mt-1">
+          {quoted ? `Its page said: “${s.evidence!.text}”` : "You received the company's confirmation."}
+          {s.evidence?.reference && ` Reference: ${s.evidence.reference}`}
+        </p>
+      </div>
+    );
+  }
+  if (s.status === "bounced") {
+    return (
+      <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-[13px] text-red-900">
+        <p className="font-semibold">The email bounced</p>
+        <p className="mt-1">{s.failureReason ?? "The employer's mail server returned it, so the application did not arrive."}</p>
+      </div>
+    );
+  }
+  if (s.status === "failed") return null;
+  const mail =
+    s.deliveryStatus === "delivered"
+      ? "The employer's mail server accepted the email. That isn't the company confirming it; that shows when it answers."
+      : s.deliveryStatus === "unknown"
+        ? "The connection broke while sending, so it may or may not have gone out. Check the copy in your inbox (you're in Cc)."
+        : "MATRIX's mail server took the email. That isn't delivery: a bounce would show here, and the company's answer confirms it.";
+  return (
+    <div className="mb-4 rounded-lg border border-ink-200 bg-ink-50 p-3 text-[13px] text-ink-700">
+      <p className="font-semibold">Not confirmed by the company yet</p>
+      <p className="mt-1">
+        {s.method === "matrix_email" ? mail : "It's recorded as sent on your word."}{" "}
+        <button type="button" disabled={busy} onClick={() => onConfirmed().catch(() => {})} className="font-medium text-ink-900 underline disabled:opacity-50">
+          The company confirmed it
+        </button>
+      </p>
+    </div>
+  );
+}
+
+/** One answer, in the shape the form takes: its own choices, a date, a number… */
+function AskInput({ ask, value, onChange }: { ask: FormAsk; value: string; onChange: (v: string) => void }) {
+  const options = ask.options ?? [];
+  if (ask.kind === "consent" || ask.kind === "fact" || (ask.kind === "choice" && options.length > 0)) {
+    return (
+      <Select aria-label={ask.label} value={value} onChange={(e) => onChange(e.target.value)} className="mt-1">
+        <option value="">Choose…</option>
+        {(ask.kind === "choice" ? options : ["Yes", "No"]).map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </Select>
+    );
+  }
+  if (ask.kind === "multi" && options.length > 0) {
+    const picked = value ? value.split("; ") : [];
+    return (
+      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5" role="group" aria-label={ask.label}>
+        {options.map((o) => (
+          <label key={o} className="inline-flex items-center gap-1.5 text-[13px] text-ink-800">
+            <input type="checkbox" checked={picked.includes(o)} onChange={(e) => onChange(options.filter((x) => (x === o ? e.target.checked : picked.includes(x))).join("; "))} />
+            {o}
+          </label>
+        ))}
+      </div>
+    );
+  }
+  if (ask.kind === "long" || (!ask.kind && (ask.label.length > 60 || /why|describe|tell us|message|reason/i.test(ask.label)))) {
+    return <Textarea aria-label={ask.label} rows={3} value={value} maxLength={1000} onChange={(e) => onChange(e.target.value)} className="mt-1" />;
+  }
+  const type = ask.kind === "date" || ask.kind === "month" ? ask.kind : "text";
+  return <Input aria-label={ask.label} type={type} inputMode={ask.kind === "number" ? "decimal" : undefined} value={value} maxLength={1000} onChange={(e) => onChange(e.target.value)} className="mt-1" />;
+}
+
+/** The form's required questions MATRIX had no answer for: answered once, saved, and the form is filled again. */
+function AnswerOnce({ questions, busy, onSave }: { questions: FormAsk[]; busy: boolean; onSave: (answers: { question: string; answer: string }[]) => Promise<void> }) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const filled = questions.filter((q) => (values[q.label] ?? "").trim());
+  const consents = questions.some((q) => q.kind === "consent");
+  return (
+    <Panel
+      tone="turn"
+      title="Answer the form's questions"
+      subtitle={`The company's form asks these, and I don't have your answers yet. Answer them once: I save them for every form that asks, and fill this one again. Nothing is submitted without you.${consents ? " For a consent, answer Yes only if you agree to it." : ""}`}
+    >
       <form
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
-          void onSave(filled.map((q) => ({ question: q, answer: values[q].trim() }))).catch(() => {});
+          void onSave(filled.map((q) => ({ question: q.label, answer: values[q.label].trim() }))).catch(() => {});
         }}
       >
         {questions.map((q) => (
-          <label key={q} className="block">
-            <span className="text-[13px] font-medium text-ink-800">{q}</span>
-            {q.length > 60 || /why|describe|tell us|message|reason/i.test(q) ? (
-              <Textarea rows={3} value={values[q] ?? ""} maxLength={1000} onChange={(e) => setValues((v) => ({ ...v, [q]: e.target.value }))} className="mt-1" />
-            ) : (
-              <Input value={values[q] ?? ""} maxLength={1000} onChange={(e) => setValues((v) => ({ ...v, [q]: e.target.value }))} className="mt-1" />
-            )}
-          </label>
+          <div key={q.label}>
+            <span className="text-[13px] font-medium text-ink-800">{q.kind === "consent" ? `Do you agree? “${q.label}”` : q.kind === "fact" ? `Is this true? “${q.label}”` : q.label}</span>
+            <AskInput ask={q} value={values[q.label] ?? ""} onChange={(v) => setValues((cur) => ({ ...cur, [q.label]: v }))} />
+          </div>
         ))}
         <Button type="submit" variant="signal" disabled={busy || filled.length !== questions.length}>
           Save and fill the form again
@@ -686,7 +815,7 @@ function Handoff({ run, why, busy, onConfirm, onSend }: { run: Run; why?: string
   const d = run.draft;
   const email = isEmail(d);
   return (
-    <>
+    <div className="space-y-4">
     {email && run.canSend && (
       <Panel tone="turn" title="Send it for me" subtitle={`MATRIX emails exactly what you approved to ${d.to}, with your resume attached. It comes from “your name via MATRIX”, with you in Cc, and replies go to you.`}>
         <Button size="sm" variant="signal" disabled={busy} leftIcon={<Mail className="size-3.5" />} onClick={() => onSend().catch(() => {})}>
@@ -744,7 +873,7 @@ function Handoff({ run, why, busy, onConfirm, onSend }: { run: Run; why?: string
         </Numbered>
       </ol>
     </Panel>
-    </>
+    </div>
   );
 }
 

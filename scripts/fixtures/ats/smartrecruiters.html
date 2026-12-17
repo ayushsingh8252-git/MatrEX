@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- A mock of a web-component application form with steps, the way
+     SmartRecruiters' one-click application draws its fields (custom
+     elements with open shadow roots, a Next button, then Submit). Written
+     from public structure, NOT trimmed from a live page. Next keeps the
+     answers in the page; only Submit sends them. With ?saves=1, Next posts
+     the step's answers to the site first (as Workday-like forms do). -->
+<html><head><title>Acme - Frontend Developer - Apply</title></head><body>
+<oneclick-ui><h1>Apply for Frontend Developer</h1>
+<section id="step1">
+  <spl-input name="firstName" label="First name" required></spl-input>
+  <spl-input name="lastName" label="Last name" required></spl-input>
+  <spl-input name="email" label="Email" type="email" required></spl-input>
+  <spl-input name="phoneNumber" label="Phone number" type="tel" required></spl-input>
+  <spl-input name="city" label="City"></spl-input>
+  <spl-step-nav step="1"></spl-step-nav>
+</section>
+<section id="step2" hidden>
+  <spl-file name="resume" label="Resume" required></spl-file>
+  <spl-select name="notice" label="Notice period" options="Immediate|15 days|30 days|60 days|90 days" required></spl-select>
+  <spl-input name="linkedin" label="LinkedIn profile"></spl-input>
+  <spl-step-nav step="2"></spl-step-nav>
+</section>
+<p id="done" hidden></p>
+</oneclick-ui>
+<script>
+const saves = new URLSearchParams(location.search).has("saves");
+const values = () => Object.fromEntries([...document.querySelectorAll("spl-input, spl-select")].map((c) => [c.getAttribute("name"), c.value]));
+class Field extends HTMLElement {
+  connectedCallback() {
+    const r = this.attachShadow({ mode: "open" });
+    const id = "f";
+    const req = this.hasAttribute("required");
+    r.innerHTML = `<div><label for="${id}">${this.getAttribute("label")}${req ? " *" : ""}</label>${this.control(id, req)}</div>`;
+  }
+  get input() { return this.shadowRoot.querySelector("input, select"); }
+  get value() { return this.input.value; }
+}
+customElements.define("spl-input", class extends Field { control(id, req) { return `<input id="${id}" name="${this.getAttribute("name")}" type="${this.getAttribute("type") || "text"}" ${req ? "required" : ""}>`; } });
+customElements.define("spl-select", class extends Field { control(id, req) { return `<select id="${id}" name="${this.getAttribute("name")}" ${req ? "required" : ""}><option value="">Select</option>${this.getAttribute("options").split("|").map((o) => `<option>${o}</option>`).join("")}</select>`; } });
+customElements.define("spl-file", class extends Field { control(id, req) { return `<input id="${id}" name="${this.getAttribute("name")}" type="file" accept=".pdf,.doc,.docx" ${req ? "required" : ""}>`; } });
+customElements.define("spl-step-nav", class extends HTMLElement {
+  connectedCallback() {
+    const r = this.attachShadow({ mode: "open" });
+    const last = this.getAttribute("step") === "2";
+    r.innerHTML = last ? `<button type="button">Submit</button>` : `<button type="button">Next</button>`;
+    r.querySelector("button").addEventListener("click", last ? submit : next);
+  }
+});
+const complete = (step) => [...document.querySelectorAll(`#${step} spl-input[required], #${step} spl-select[required], #${step} spl-file[required]`)].every((c) => (c.input.type === "file" ? c.input.files.length : c.value));
+async function next() {
+  if (!complete("step1")) return;
+  if (saves) {
+    try {
+      const r = await fetch("/step", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(values()) });
+      if (!r.ok) throw new Error();
+    } catch { return; } // the step wasn't saved: stays here
+  }
+  document.getElementById("step1").hidden = true;
+  document.getElementById("step2").hidden = false;
+}
+async function submit() {
+  if (!complete("step2")) return;
+  const body = new FormData();
+  for (const [k, v] of Object.entries(values())) body.append(k, v);
+  body.append("resume", document.querySelector("spl-file").input.files[0]);
+  const r = await fetch("/submit", { method: "POST", body });
+  if ((await r.json()).ok) {
+    document.getElementById("step2").hidden = true;
+    const d = document.getElementById("done");
+    d.textContent = "Thank you for applying. Your application has been received.";
+    d.hidden = false;
+  }
+}
+</script></body></html>

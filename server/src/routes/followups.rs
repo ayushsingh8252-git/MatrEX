@@ -123,7 +123,11 @@ pub async fn send(State(state): State<AppState>, user: AuthUser, Path(id): Path<
     }
     let out = crate::mailer::Outgoing { candidate_name: &name, candidate_email: &reply_to, to: &to, subject: &subject, body: &body, attachment: None };
     if let Err(e) = mailer.send(&out).await {
-        tracing::warn!("follow-up email failed: {e:#}");
+        tracing::warn!("follow-up email failed: {e}");
+        if let crate::mailer::NotSent::Unknown(_) = e {
+            // It may have gone out, so it isn't offered again.
+            return Err(AppError::Conflict("The connection broke while sending, so the email may have gone out. If a copy reached your inbox (you're in Cc), it did.".into()));
+        }
         sqlx::query("UPDATE followups SET status = 'due', sent_to = NULL, sent_at = NULL WHERE id = $1").bind(id).execute(&state.db).await?;
         return Err(AppError::Conflict("The email couldn't be sent. Nothing was sent; try again later or send it from your mail app.".into()));
     }

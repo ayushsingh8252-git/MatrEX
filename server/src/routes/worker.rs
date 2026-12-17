@@ -9,8 +9,13 @@
 //! Safety:
 //! - Submit happens only from `awaiting_submit`, which only the candidate
 //!   can leave by approving.
+//! - A form reaches that approval only after the worker's readiness check
+//!   passed (`readiness.ready`), never because fields were filled.
 //! - The worker marks a run `submitting` just before it presses Submit. That
-//!   task is never handed out again, so a form is submitted at most once.
+//!   opens the submission's record (submissions.rs); the task is never handed
+//!   out again, so a form is submitted at most once.
+//! - "Submitted" needs evidence from the page. Without it the candidate is
+//!   asked, and nothing is sent again until they answer.
 //! - Every endpoint needs WORKER_TOKEN (`Authorization: Bearer …`).
 
 use std::sync::atomic::Ordering;
@@ -22,25 +27,29 @@ use axum::{
     Json,
 };
 use base64::Engine;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 use super::{
-    agent::{add_over_to_you, add_step, shot_path, transition},
+    agent::{add_over_to_you, add_step, hand_over, shot_path, transition},
     applications::{build_pack, record_status},
 };
 use crate::{
     auth::{sha256, AuthUser},
     error::{ApiResult, AppError, Validator},
-    AppState,
+    submissions, AppState,
 };
+
+const CHECK_INBOX: &str = "Check your email for a confirmation from the company, then tell me whether it arrived. I won't send it again until you do, so it can't go twice.";
 
 /// A claimed task is handed out again after this long without news.
 const LEASE: &str = "3 minutes";
 /// Tries before a task goes back to the candidate.
 const MAX_ATTEMPTS: i32 = 3;
 const MAX_SHOT_BYTES: usize = 3 * 1024 * 1024;
+/// Times one run asks the candidate the same question.
+const MAX_ASKS: i64 = 2;
 
 pub struct Worker;
 
@@ -71,21 +80,30 @@ pub async fn claim(State(state): State<AppState>, _w: Worker) -> ApiResult<Respo
     state.worker_seen.store(chrono::Utc::now().timestamp(), Ordering::Relaxed);
     let db = &state.db;
 
-    // The worker went quiet after pressing Submit: the candidate checks.
+    // The worker went quiet after pressing Submit: the candidate checks. The
+    // run and its submission change in one statement, so no reader (and no
+    // crash in between) ever sees the run handed over with the submission
+    // still "submitting".
     let lost: Vec<Uuid> = sqlx::query_scalar(&format!(
-        "UPDATE agent_runs SET status = 'handoff', browser_task = NULL, updated_at = now() \
-         WHERE status = 'browser' AND browser_task = 'submitting' AND browser_claimed_at < now() - interval '{LEASE}' \
-         RETURNING id"
+        "WITH lost AS ( \
+           UPDATE agent_runs SET status = 'handoff', stop_code = 'unconfirmed', browser_task = NULL, updated_at = now() \
+           WHERE status = 'browser' AND browser_task = 'submitting' AND browser_claimed_at < now() - interval '{LEASE}' \
+           RETURNING id), \
+         closed AS ( \
+           UPDATE submissions SET status = 'submitted_unverified', failure_reason = 'The browser went quiet after pressing Submit.', updated_at = now() \
+           WHERE run_id IN (SELECT id FROM lost) AND status IN ('submitting', 'submitted_unverified') \
+           RETURNING run_id) \
+         SELECT id FROM lost"
     ))
     .fetch_all(db)
     .await?;
     for id in lost {
         add_step(db, id, "observe", "I couldn't confirm the application went through", None, None).await?;
-        add_over_to_you(db, id, "Check your email for a confirmation from the company. If there is one, tell me it's submitted; if not, submit the form yourself.").await?;
+        add_over_to_you(db, id, CHECK_INBOX).await?;
     }
     // Tried too often: back to the candidate, nothing submitted.
     let failed: Vec<Uuid> = sqlx::query_scalar(&format!(
-        "UPDATE agent_runs SET status = 'handoff', browser_task = NULL, updated_at = now() \
+        "UPDATE agent_runs SET status = 'handoff', stop_code = 'browser_failed', browser_task = NULL, updated_at = now() \
          WHERE status = 'browser' AND browser_task IN ('fill', 'submit') AND browser_attempts >= {MAX_ATTEMPTS} \
            AND browser_claimed_at < now() - interval '{LEASE}' \
          RETURNING id"
@@ -114,20 +132,39 @@ pub async fn claim(State(state): State<AppState>, _w: Worker) -> ApiResult<Respo
 
     let pack = build_pack(&state, user_id, application_id).await?;
     // The tailored resume when the candidate chose it, otherwise their upload.
-    let resume = super::tailor::file_for(&state, user_id, Some(application_id)).await?.map(|(name, content_type, bytes)| {
-        json!({
-            "name": name,
-            "type": content_type,
-            "base64": base64::engine::general_purpose::STANDARD.encode(bytes),
+    let file = |f: Option<(String, String, Vec<u8>)>| {
+        f.map(|(name, content_type, bytes)| {
+            json!({
+                "name": name,
+                "type": content_type,
+                "base64": base64::engine::general_purpose::STANDARD.encode(bytes),
+            })
         })
-    });
+    };
+    let resume = file(super::tailor::file_for(&state, user_id, Some(application_id)).await?);
+    // For forms that refuse Word files: the candidate's own PDF.
+    let resume_alt = file(super::tailor::other_file(&state, user_id, application_id).await?);
+    // Answers given for this job only ("Position") replace any saved ones.
+    let own: Vec<(String, &String, &Value)> = draft
+        .as_ref()
+        .and_then(|d| d["jobAnswers"].as_object())
+        .map(|m| m.iter().map(|(q, a)| (super::answers::custom_key(q), q, a)).collect())
+        .unwrap_or_default();
+    let mut fields: Vec<Value> = own.iter().map(|(key, q, a)| json!({ "key": key, "label": q, "value": a })).collect();
+    fields.extend(
+        pack.fields
+            .iter()
+            .filter(|f| !own.iter().any(|(key, ..)| *key == f.key))
+            .filter_map(|f| f.value.as_ref().map(|v| json!({ "key": f.key, "label": f.label, "value": v }))),
+    );
     Ok(Json(json!({
         "runId": run_id,
         "task": task,
         "applyUrl": pack.apply_url,
         "ats": pack.ats,
-        "fields": pack.fields.iter().filter_map(|f| f.value.as_ref().map(|v| json!({ "key": f.key, "label": f.label, "value": v }))).collect::<Vec<_>>(),
+        "fields": fields,
         "resume": resume,
+        "resumeAlt": resume_alt,
         // what the candidate saw filled, for the submit task to match
         "approved": draft.as_ref().map(|d| d["browser"]["filled"].clone()).unwrap_or(Value::Null),
     }))
@@ -282,7 +319,7 @@ pub async fn drafts(
     if task != "fill" {
         return Ok(Json(json!({ "answers": {} }))); // nothing new is written at submit
     }
-    let questions: Vec<String> = body.questions.iter().take(10).map(|q| q.chars().take(200).collect()).collect();
+    let questions: Vec<String> = body.questions.iter().take(10).map(|q| q.chars().take(500).collect()).collect();
     let answers = Value::Object(crate::answer_drafts::draft(&state, user_id, run_id, application_id, &questions).await?);
     sqlx::query("UPDATE agent_runs SET draft = jsonb_set(COALESCE(draft, '{}'::jsonb), '{aiAnswers}', $2) WHERE id = $1")
         .bind(run_id)
@@ -478,6 +515,11 @@ pub struct Live {
     texts: Vec<String>,
 }
 
+/// The candidate is asked to act in this run's live view now.
+pub(crate) fn is_live(state: &AppState, run_id: Uuid) -> bool {
+    live_map(state).contains_key(&run_id)
+}
+
 pub type LiveMap = std::sync::Mutex<std::collections::HashMap<Uuid, Live>>;
 
 fn live_map(state: &AppState) -> std::sync::MutexGuard<'_, std::collections::HashMap<Uuid, Live>> {
@@ -605,27 +647,66 @@ pub async fn live_type(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Called right before pressing Submit. 409 means stop: the candidate
-/// cancelled, or this isn't a submit task.
+/// The resume a form gets: the tailored file or upload, or the candidate's
+/// PDF where the form refuses Word files.
+async fn resume_on_form(state: &AppState, user_id: Uuid, application_id: Uuid, alt: bool) -> ApiResult<Option<Value>> {
+    let file = if alt {
+        super::tailor::other_file(state, user_id, application_id).await?
+    } else {
+        super::tailor::file_for(state, user_id, Some(application_id)).await?
+    };
+    Ok(file.as_ref().map(submissions::resume_version))
+}
+
+/// Called right before pressing Submit: opens the submission's record. 409
+/// means don't press: the candidate cancelled, this isn't a submit task, the
+/// resume changed since they approved, or it was sent before.
 pub async fn submitting(State(state): State<AppState>, _w: Worker, Path(run_id): Path<Uuid>) -> ApiResult<Json<Value>> {
-    let ok = sqlx::query(
+    let db = &state.db;
+    let mut tx = db.begin().await?;
+    let claimed: Option<(Uuid, Uuid, Option<Value>)> = sqlx::query_as(
         "UPDATE agent_runs SET browser_task = 'submitting', browser_claimed_at = now() \
-         WHERE id = $1 AND status = 'browser' AND browser_task = 'submit'",
+         WHERE id = $1 AND status = 'browser' AND browser_task = 'submit' RETURNING user_id, application_id, draft",
     )
     .bind(run_id)
-    .execute(&state.db)
+    .fetch_optional(&mut *tx)
     .await?;
-    if ok.rows_affected() == 0 {
+    let Some((user_id, application_id, draft)) = claimed else {
         return Err(AppError::Conflict("Don't submit: this run isn't waiting for it.".into()));
+    };
+    let browser = draft.map(|d| d["browser"].clone()).unwrap_or(Value::Null);
+    let approved = &browser["resume"];
+    let resume = if approved.is_object() { resume_on_form(&state, user_id, application_id, browser["resumeAlt"] == true).await? } else { None };
+    let refused = if approved.is_object() && resume.as_ref().map(|r| &r["sha256"]) != Some(&approved["sha256"]) {
+        Some(("changed", AppError::Conflict("Your resume changed after you approved the form, so I didn't submit it. Start again to approve it with the new one.".into())))
+    } else {
+        let target = browser["page"].as_str().unwrap_or_default();
+        submissions::begin(&mut tx, submissions::Begin { run_id, method: "browser", target, resume }).await.err().map(|e| ("duplicate", e))
+    };
+    let Some((code, why)) = refused else {
+        tx.commit().await?;
+        return Ok(Json(json!({ "ok": true })));
+    };
+    tx.rollback().await?;
+    let AppError::Conflict(reason) = why else { return Err(why) };
+    // Nothing is pressed: back to the candidate, with the reason.
+    if hand_over(db, run_id, code).await? {
+        live_map(&state).remove(&run_id);
+        add_step(db, run_id, "observe", "I didn't press Submit", Some(&reason), None).await?;
+        add_over_to_you(db, run_id, "Nothing was submitted by this run.").await?;
+        crate::audit::record(db, user_id, "browser_handoff", json!({ "runId": run_id, "reason": code, "pressedSubmit": false, "detail": reason })).await?;
     }
-    Ok(Json(json!({ "ok": true })))
+    Err(AppError::Conflict(reason))
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResultBody {
-    /// filled | submitted | unconfirmed | blocked
+    /// filled | submitted | unconfirmed | rejected | blocked | auth_required
     outcome: String,
+    /// Why it stopped, as a word: required, consent, submit_disabled, …
+    #[serde(default)]
+    code: String,
     #[serde(default)]
     reason: String,
     #[serde(default)]
@@ -638,24 +719,114 @@ pub struct ResultBody {
     #[serde(default)]
     captcha: bool,
     /// "text" for a picture code the candidate types; otherwise a box to tick.
-    #[serde(default, rename = "captchaKind")]
+    #[serde(default)]
     captcha_kind: Option<String>,
     /// Required questions the form asks that MATRIX has no answer for.
-    #[serde(default, rename = "requiredLeft")]
+    #[serde(default)]
     required_left: Vec<String>,
+    /// The same questions with the kind of answer and the form's options.
+    #[serde(default)]
+    asks: Vec<Ask>,
+    /// The worker's readiness check of the filled form (worker/readiness.mjs).
+    #[serde(default)]
+    readiness: Value,
+    /// The candidate's PDF went on the form instead of the tailored Word file.
+    #[serde(default)]
+    resume_alt: bool,
+    /// What the page showed after Submit: {kind, text, url, reference}.
+    #[serde(default)]
+    evidence: Option<Value>,
+    /// Addresses for applications on the company's page, when its form needs
+    /// a sign-in.
+    #[serde(default)]
+    emails: Vec<crate::apply_email::Seen>,
+    /// What the run measured (worker/main.mjs): adapter, states, counts.
+    #[serde(default)]
+    metrics: Value,
 }
 
-/// The required questions a candidate can answer once for a retry: not file
-/// uploads (the resume is attached separately), trimmed, at most 10.
-pub fn askable(required_left: &[String]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for q in required_left {
-        let q: String = q.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
-        let l = q.to_lowercase();
-        if q.is_empty() || ["resume", "upload", "attach", "file", "captcha"].iter().any(|w| l.contains(w)) || out.contains(&q) {
+/// The worker's metrics, cut to known keys and plain values: counts, flags,
+/// the adapter and the states passed. No answers or page text are kept.
+pub fn clean_metrics(m: &Value) -> Option<Value> {
+    let o = m.as_object()?;
+    let word = |k: &str| {
+        o.get(k).and_then(Value::as_str).filter(|v| v.len() <= 40 && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).map(str::to_string)
+    };
+    let num = |k: &str| o.get(k).and_then(Value::as_f64).filter(|n| n.is_finite() && *n >= 0.0).map(|n| n.min(1e9));
+    let flag = |k: &str| o.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let states: Vec<Value> = o
+        .get("states")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .take(40)
+                .filter_map(|s| {
+                    let state = s["state"].as_str().filter(|v| v.len() <= 32 && v.chars().all(|c| c.is_ascii_uppercase() || c == '_'))?;
+                    Some(json!({ "state": state, "ms": s["ms"].as_f64().unwrap_or(0.0).clamp(0.0, 1e9) }))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(json!({
+        "adapter": word("adapter"),
+        "detectedBy": word("detectedBy"),
+        "task": word("task"),
+        "state": word("state"),
+        "states": states,
+        "steps": num("steps"),
+        "fields": num("fields"),
+        "understood": num("understood"),
+        "filled": num("filled"),
+        "left": num("left"),
+        "requiredLeft": num("requiredLeft"),
+        "resumeAsked": flag("resumeAsked"),
+        "resumeVerified": flag("resumeVerified"),
+        "multiStep": flag("multiStep"),
+        "ms": num("ms"),
+        "stateError": o.get("stateError").is_some(),
+    }))
+}
+
+/// A question a form requires, and the answer it takes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Ask {
+    pub label: String,
+    /// text, long, number, date, month, choice, multi, consent, fact; file
+    /// and manual need the candidate on the page itself.
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+}
+
+/// The required questions a candidate can answer once for a retry, at most
+/// 10. Empty when the form also needs something only they can do on the page
+/// (a file, a list that didn't load): answering wouldn't be enough.
+pub fn askable(asks: &[Ask], required_left: &[String]) -> Vec<Ask> {
+    let by_hand = |a: &Ask| {
+        matches!(a.kind.as_str(), "file" | "manual")
+            || a.kind.is_empty() && {
+                let l = a.label.to_lowercase();
+                l.split(|c: char| !c.is_alphanumeric()).any(|w| ["resume", "cv", "upload", "attach", "attachment", "file", "captcha"].contains(&w))
+            }
+    };
+    let mut all: Vec<Ask> = asks.to_vec();
+    all.extend(required_left.iter().map(|l| Ask { label: l.clone(), kind: String::new(), options: vec![] }));
+    let mut out: Vec<Ask> = Vec::new();
+    for mut a in all {
+        // Kept in the form's own words: the saved answer is found by them.
+        a.label = a.label.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(600).collect();
+        a.options = a.options.into_iter().take(60).map(|o| o.chars().take(200).collect()).collect();
+        if a.label.is_empty() || out.iter().any(|o| o.label == a.label) {
             continue;
         }
-        out.push(q);
+        if by_hand(&a) {
+            if !asks.is_empty() {
+                return vec![];
+            }
+            continue;
+        }
+        out.push(a);
     }
     out.truncate(10);
     out
@@ -665,6 +836,27 @@ pub fn askable(required_left: &[String]) -> Vec<String> {
 pub struct Filled {
     label: String,
     key: String,
+    /// rule, saved (the candidate's own answer) or ai (matched with AI).
+    #[serde(default)]
+    how: String,
+}
+
+/// A stop code is a plain word; anything else is "blocked".
+fn stop_code(code: &str) -> String {
+    let ok = !code.is_empty() && code.len() <= 40 && code.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+    if ok { code.to_string() } else { "blocked".into() }
+}
+
+/// What the candidate can do after the browser stopped before Submit.
+fn next_step(code: &str) -> &'static str {
+    match code {
+        "auth_required" => "Nothing was submitted. Open the apply page and sign in yourself (MATRIX never signs in or handles passwords), then click the MATRIX extension there to fill the form. Check it, submit it, and tell me it's done.",
+        "resume_refused" => "Nothing was submitted. Upload a resume in a format the form takes (PDF is the safest), or open the apply page and fill it yourself; the extension can help.",
+        "consent_refused" => "Nothing was submitted: this form can't be sent without that consent, and you said No. If you change your mind, submit it yourself on the apply page.",
+        "captcha_timeout" => "Nothing was submitted. Open the apply page, fill it with the extension, do the robot check there and submit it yourself.",
+        "assisted_ats" | "step_saves_data" => "Nothing was submitted. Open the apply page and apply yourself; on each step, click the MATRIX extension to fill it, check it, and press Next and Submit yourself.",
+        _ => "Nothing was submitted. Open the apply page and fill it yourself; the extension can help.",
+    }
 }
 
 /// How the browser's task ended.
@@ -672,18 +864,45 @@ pub async fn result(
     State(state): State<AppState>,
     _w: Worker,
     Path(run_id): Path<Uuid>,
-    Json(body): Json<ResultBody>,
+    Json(mut body): Json<ResultBody>,
 ) -> ApiResult<Json<Value>> {
     let task = in_browser(&state, run_id).await?;
     live_map(&state).remove(&run_id);
     let db = &state.db;
-    let reason: String = body.reason.chars().take(500).collect();
+    // Filled isn't ready: without the readiness check it never gets to approval.
+    if body.outcome == "filled" && body.readiness["ready"] != true {
+        body.outcome = "blocked".into();
+        body.code = "unchecked".into();
+        body.reason = "The form was filled, but it didn't pass the check that it can be sent.".into();
+    }
+    // Submitted needs the page's own words.
+    let proof = body.evidence.take().filter(|e| e["text"].as_str().is_some_and(|t| !t.trim().is_empty())).map(|e| {
+        let text = |k: &str, n: usize| e[k].as_str().map(|v| v.chars().take(n).collect::<String>());
+        json!({ "kind": text("kind", 40), "text": text("text", 500), "url": text("url", 500), "reference": text("reference", 100) })
+    });
+    if body.outcome == "submitted" && proof.is_none() {
+        body.outcome = "unconfirmed".into();
+    }
+    let body = body;
+    // Kept per task (fill, submit), for the ATS-wise analytics (ats_analytics.rs).
+    if let Some(m) = clean_metrics(&body.metrics) {
+        let slot = if task == "fill" { "fill" } else { "submit" };
+        sqlx::query("UPDATE agent_runs SET draft = jsonb_set(COALESCE(draft, '{}'::jsonb) || jsonb_build_object('metrics', COALESCE(draft->'metrics', '{}'::jsonb)), ARRAY['metrics', $2], $3) WHERE id = $1")
+            .bind(run_id)
+            .bind(slot)
+            .bind(&m)
+            .execute(db)
+            .await?;
+    }
+    let reason: String = body.reason.chars().take(900).collect();
     let left: Vec<String> = body.left.iter().take(30).map(|l| l.chars().take(120).collect()).collect();
+    let page: String = body.page.chars().take(500).collect();
     let run: (Uuid, Uuid, Option<Value>) = sqlx::query_as("SELECT user_id, application_id, draft FROM agent_runs WHERE id = $1")
         .bind(run_id)
         .fetch_one(db)
         .await?;
     let (user_id, application_id, draft) = run;
+    let gone = || AppError::Conflict("This run is no longer with the browser.".into());
 
     match (task.as_str(), body.outcome.as_str()) {
         ("fill", "filled") => {
@@ -691,20 +910,27 @@ pub async fn result(
             keys.sort();
             keys.dedup();
             let mut draft = draft.unwrap_or_else(|| json!({}));
+            let attached = body.readiness["resume"].as_str().is_some_and(|r| r != "missing" && r != "not asked for");
             draft["browser"] = json!({
                 "filled": keys,
                 "labels": body.filled.iter().take(60).map(|f| f.label.chars().take(120).collect::<String>()).collect::<Vec<_>>(),
+                // which saved answer went where, and who matched it
+                "answers": body.filled.iter().take(60).map(|f| json!({ "label": f.label.chars().take(300).collect::<String>(), "key": f.key, "how": f.how })).collect::<Vec<_>>(),
                 "left": left,
-                "page": body.page.chars().take(500).collect::<String>(),
+                "page": page,
                 "captcha": body.captcha,
+                "readiness": body.readiness,
+                "resumeAlt": body.resume_alt,
+                "resume": if attached { resume_on_form(&state, user_id, application_id, body.resume_alt).await? } else { None },
             });
-            sqlx::query("UPDATE agent_runs SET draft = $2, browser_task = NULL WHERE id = $1")
+            // Stored before the candidate can approve it.
+            sqlx::query("UPDATE agent_runs SET draft = $2 WHERE id = $1")
                 .bind(run_id)
                 .bind(&draft)
                 .execute(db)
                 .await?;
             if !transition(db, run_id, "browser", "awaiting_submit").await? {
-                return Err(AppError::Conflict("This run is no longer with the browser.".into()));
+                return Err(gone());
             }
             // Empty optional fields are listed already; the AI repeating them is noise.
             let flagged: Vec<String> = draft["browserCheck"]["problems"]
@@ -722,11 +948,14 @@ pub async fn result(
                     left.join(", ")
                 )
             };
+            if body.resume_alt {
+                detail.push_str(" This form doesn't take Word files, so your uploaded PDF is attached instead of the tailored resume.");
+            }
             let ticked: Vec<String> =
                 body.filled.iter().filter(|f| f.key == "consent").map(|f| f.label.chars().take(160).collect()).collect();
             if !ticked.is_empty() {
                 detail.push_str(&format!(
-                    " I ticked the form's required consent: “{}”. If you don't agree to it, finish the form yourself instead.",
+                    " I ticked the form's required consent, as you allowed: “{}”. If you don't agree to it, finish the form yourself instead.",
                     ticked.join("”, “")
                 ));
             }
@@ -757,11 +986,11 @@ pub async fn result(
             add_step(db, run_id, "approval", "Check the filled form", Some(&detail), Some(json!({ "gate": "submit", "flagged": flagged })))
                 .await?;
         }
-        ("submit" | "submitting", "submitted") => {
+        ("submitting", "submitted") => {
+            submissions::finish(db, run_id, "submitted_verified", proof, None).await?;
             if !transition(db, run_id, "browser", "done").await? {
-                return Err(AppError::Conflict("This run is no longer with the browser.".into()));
+                return Err(gone());
             }
-            sqlx::query("UPDATE agent_runs SET browser_task = NULL WHERE id = $1").bind(run_id).execute(db).await?;
             let note = "MATRIX's browser submitted the form on the company's page after you approved the filled form.";
             let detail = if reason.is_empty() { note.to_string() } else { format!("{note} The page said: “{reason}”") };
             add_step(db, run_id, "done", "Application sent", Some(&detail), None).await?;
@@ -770,50 +999,116 @@ pub async fn result(
                 db,
                 user_id,
                 "application_sent",
-                json!({ "runId": run_id, "channel": "page", "by": "browser", "target": body.page.chars().take(500).collect::<String>(), "pageSaid": reason }),
+                json!({ "runId": run_id, "channel": "page", "by": "browser", "target": page, "pageSaid": reason }),
             )
             .await?;
         }
-        (_, outcome) => {
-            // blocked before anything was sent, or pressed Submit without a confirmation
-            // "rejected": pressed Submit and the page showed an error (read by the AI)
+        ("submitting", outcome) => {
+            // Submit was pressed: what the page showed decides.
             let rejected = outcome == "rejected";
-            let pressed = task == "submitting" || outcome == "unconfirmed" || rejected;
-            if !transition(db, run_id, "browser", "handoff").await? {
-                return Err(AppError::Conflict("This run is no longer with the browser.".into()));
-            }
-            sqlx::query("UPDATE agent_runs SET browser_task = NULL WHERE id = $1").bind(run_id).execute(db).await?;
             let why = if reason.is_empty() { "The page didn't work as expected.".to_string() } else { reason };
+            submissions::finish(db, run_id, if rejected { "failed" } else { "submitted_unverified" }, None, Some(&why)).await?;
+            if !hand_over(db, run_id, if rejected { "rejected" } else { "unconfirmed" }).await? {
+                return Err(gone());
+            }
             crate::audit::record(
                 db,
                 user_id,
                 "browser_handoff",
-                json!({ "runId": run_id, "reason": reason_kind(&why), "pressedSubmit": pressed, "detail": why }),
+                json!({ "runId": run_id, "reason": if rejected { "page rejected" } else { "no confirmation" }, "pressedSubmit": true, "detail": why }),
             )
             .await?;
             if rejected {
                 add_step(db, run_id, "observe", "The company's page didn't accept the form", Some(&why), None).await?;
                 add_over_to_you(db, run_id, "It most likely wasn't received. Open the apply page, fix what it says and submit it yourself; the extension can fill the rest.").await?;
-            } else if pressed {
-                add_step(db, run_id, "observe", "I pressed Submit but couldn't confirm it went through", Some(&why), None).await?;
-                add_over_to_you(db, run_id, "Check your email for a confirmation from the company. If there is one, tell me it's submitted; if not, submit the form yourself.").await?;
             } else {
-                add_step(db, run_id, "observe", "MATRIX's browser stopped", Some(&why), None).await?;
-                let questions = askable(&body.required_left);
-                if questions.is_empty() {
-                    add_over_to_you(db, run_id, "Nothing was submitted. Open the apply page and fill it yourself; the extension can help.").await?;
-                } else {
-                    // Answer once, and every form asking the same question gets it.
-                    add_step(
-                        db,
-                        run_id,
-                        "act",
-                        "Over to you",
-                        Some("Nothing was submitted. Answer these questions once and I'll fill the form again; your answers are saved for other forms too. Or open the apply page and fill it yourself."),
-                        Some(json!({ "questions": questions })),
-                    )
-                    .await?;
+                add_step(db, run_id, "observe", "I pressed Submit but couldn't confirm it went through", Some(&why), None).await?;
+                add_over_to_you(db, run_id, CHECK_INBOX).await?;
+            }
+        }
+        (_, outcome) => {
+            // Stopped before Submit: nothing was sent.
+            let auth = outcome == "auth_required";
+            let code = if auth { "auth_required".to_string() } else { stop_code(&body.code) };
+            let why = if reason.is_empty() { "The page didn't work as expected.".to_string() } else { reason };
+            let company: String = sqlx::query_scalar("SELECT j.company_id FROM applications a JOIN jobs j ON j.id = a.job_id WHERE a.id = $1")
+                .bind(application_id)
+                .fetch_one(db)
+                .await?;
+            let email = if auth { crate::apply_email::find(db, &company, &body.emails).await? } else { None };
+            let kind = if body.code.is_empty() { reason_kind(&why).to_string() } else { code.clone() };
+            crate::audit::record(
+                db,
+                user_id,
+                "browser_handoff",
+                json!({ "runId": run_id, "reason": kind, "pressedSubmit": false, "detail": why, "readiness": body.readiness["blockers"],
+                        "email": email.as_ref().map(crate::apply_email::described) }),
+            )
+            .await?;
+            if let Some(found) = email {
+                // The company takes applications by email too, at an address on
+                // its own pages: write that email instead, for a new approval.
+                if !transition(db, run_id, "browser", "running").await? {
+                    return Err(gone());
                 }
+                sqlx::query("UPDATE agent_runs SET channel = 'email', draft = NULL WHERE id = $1").bind(run_id).execute(db).await?;
+                add_step(
+                    db,
+                    run_id,
+                    "think",
+                    "Applying by email instead",
+                    Some(&format!(
+                        "{why} MATRIX never signs in for you. The company's own page gives {} for applications, so I'll write an email to it for you to approve. Nothing has been sent.",
+                        found.email
+                    )),
+                    Some(json!({ "email": found.email, "page": found.page })),
+                )
+                .await?;
+                super::agent::spawn_advance(state.clone(), run_id);
+                return Ok(Json(json!({ "ok": true })));
+            }
+            let mut questions = if auth { vec![] } else { askable(&body.asks, &body.required_left) };
+            // Asked twice already and the form still isn't happy: no more loops.
+            let mut again = Vec::new();
+            for q in &questions {
+                let asked: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM agent_steps WHERE run_id = $1 AND title = 'Over to you' AND data->'questions' @> to_jsonb($2::text)",
+                )
+                .bind(run_id)
+                .bind(&q.label)
+                .fetch_one(db)
+                .await?;
+                if asked >= MAX_ASKS {
+                    again.push(q.label.chars().take(120).collect::<String>());
+                }
+            }
+            if !again.is_empty() {
+                questions.clear();
+            }
+            if !hand_over(db, run_id, if again.is_empty() { &code } else { "answer_refused" }).await? {
+                return Err(gone());
+            }
+            add_step(db, run_id, "observe", "MATRIX's browser stopped", Some(&why), None).await?;
+            if !again.is_empty() {
+                add_over_to_you(
+                    db,
+                    run_id,
+                    &format!("Nothing was submitted. The form didn't take your saved answer to: {}. Open the apply page and fill it yourself; the extension can help.", again.join("; ")),
+                )
+                .await?;
+            } else if questions.is_empty() {
+                add_over_to_you(db, run_id, next_step(&code)).await?;
+            } else {
+                // Answer once, and every form asking the same question gets it.
+                add_step(
+                    db,
+                    run_id,
+                    "act",
+                    "Over to you",
+                    Some("Nothing was submitted. Answer these questions once and I'll fill the form again; your answers are saved for other forms too. Or open the apply page and fill it yourself."),
+                    Some(json!({ "questions": questions.iter().map(|q| &q.label).collect::<Vec<_>>(), "asks": questions })),
+                )
+                .await?;
             }
         }
     }
@@ -868,9 +1163,23 @@ mod tests {
 
     #[test]
     fn askable_questions() {
-        let q = super::askable(&["Best time to call".into(), "Resume".into(), "File upload".into(), "  Native   Place ".into(), "Best time to call".into(), "Captcha".into()]);
-        assert_eq!(q, vec!["Best time to call".to_string(), "Native Place".to_string()]);
-        assert!(super::askable(&(0..20).map(|i| format!("Question {i}")).collect::<Vec<_>>()).len() == 10);
+        let labels = |q: Vec<super::Ask>| q.into_iter().map(|a| a.label).collect::<Vec<_>>();
+        let q = super::askable(&[], &["Best time to call".into(), "Resume".into(), "File upload".into(), "  Native   Place ".into(), "Best time to call".into(), "Captcha".into(), "LinkedIn profile".into()]);
+        assert_eq!(labels(q), ["Best time to call", "Native Place", "LinkedIn profile"], "“profile” isn't a file");
+        assert!(super::askable(&[], &(0..20).map(|i| format!("Question {i}")).collect::<Vec<_>>()).len() == 10);
+        // with the form's own kinds and options
+        let ask = |label: &str, kind: &str, options: &[&str]| super::Ask { label: label.into(), kind: kind.into(), options: options.iter().map(|o| o.to_string()).collect() };
+        let q = super::askable(&[ask("Are you willing to relocate?", "choice", &["Yes", "No"])], &["Are you willing to relocate?".into()]);
+        assert_eq!((q.len(), q[0].options.len()), (1, 2), "asked once, with its options");
+        assert!(super::askable(&[ask("Notice", "text", &[]), ask("Degree certificate", "file", &[])], &[]).is_empty(), "answers alone wouldn't finish it");
+    }
+
+    #[test]
+    fn stop_codes_are_plain_words() {
+        assert_eq!(super::stop_code("submit_disabled"), "submit_disabled");
+        assert_eq!(super::stop_code(""), "blocked");
+        assert_eq!(super::stop_code("<b>x</b>"), "blocked");
+        assert!(super::next_step("auth_required").contains("never signs in"));
     }
 
     #[test]

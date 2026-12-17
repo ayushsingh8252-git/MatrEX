@@ -1,0 +1,32 @@
+PASS  signup
+PASS  API reports Groq for text and Gemini for vision
+      draft took 4.8s; step says: Written by AI from your profile. Check it before approving.
+PASS  email run reaches approval
+PASS  Groq wrote the opening and it passed the honesty check
+PASS  opening mentions a skill the candidate has
+PASS  opening names the company
+PASS  no reasoning text leaked into the email
+PASS  Node.js and PostgreSQL (not the candidate's) aren't claimed
+PASS  audit records the draft went to Groq
+      Clicked “Count me in”: Gemini found this button on the screenshot.
+PASS  Gemini found the “Count me in” button
+PASS  filled the form and waits for approval
+PASS  Gemini checked the filled form before approval
+PASS  nothing submitted before approval
+PASS  submitted exactly once
+PASS  Gemini confirmed it from a quote on the page
+PASS  application marked Submitted
+PASS  closed-form run waits for approval
+PASS  Gemini flagged the closed-opening banner
+PASS  not submitted
+PASS  rejected submission is not marked sent
+PASS  hand-off quotes the page's error
+PASS  and says the page didn't accept it
+      mapping: {"When can you join us?":"notice_days","Your present yearly package (lakhs)":"current_ctc_lpa"}
+PASS  joining time → notice period
+PASS  yearly package → current CTC
+PASS  referrer's name isn't mapped to the candidate's name
+PASS  without consent the form is filled without AI
+PASS  and no AI call is recorded
+PASS  metrics count screenshot checks by purpose
+28/28 passed

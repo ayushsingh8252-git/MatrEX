@@ -273,6 +273,12 @@ pub struct Application {
     pub interview_at: Option<DateTime<Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interview_note: Option<String>,
+    /// The latest attempt MATRIX made to send it (table `submissions`):
+    /// submitting, submitted_unverified, submitted_verified or failed. None:
+    /// MATRIX never sent it. "Submitted" in `status` is the candidate's
+    /// tracker; this says what MATRIX can prove.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<String>,
 }
 
 /* --------------------------------------------------------------- settings */

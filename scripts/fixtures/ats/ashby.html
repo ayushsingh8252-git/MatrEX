@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- A mock shaped like an Ashby application tab: a React-style form with
+     labelled inputs, a resume box and a list drawn as a combobox. Written
+     from Ashby's public structure, NOT trimmed from a live page. A
+     successful Submit replaces the form with a thank-you message in place. -->
+<html><head><title>Frontend Developer @ Acme</title><style>[role=listbox]{border:1px solid #ccc}[role=option]{padding:4px;cursor:pointer}</style></head><body>
+<div class="ashby-application-form-container" id="form">
+  <div class="_fieldEntry"><label for="_systemfield_name" class="ashby-application-form-question-title">Name<span>*</span></label><input id="_systemfield_name" name="_systemfield_name" required></div>
+  <div class="_fieldEntry"><label for="_systemfield_email" class="ashby-application-form-question-title">Email<span>*</span></label><input id="_systemfield_email" name="_systemfield_email" type="email" required></div>
+  <div class="_fieldEntry"><label for="phone" class="ashby-application-form-question-title">Phone</label><input id="phone" name="phone" type="tel"></div>
+  <div class="_fieldEntry"><label for="_systemfield_resume" class="ashby-application-form-question-title">Resume<span>*</span></label><input id="_systemfield_resume" name="_systemfield_resume" type="file" required></div>
+  <div class="_fieldEntry"><label for="li" class="ashby-application-form-question-title">LinkedIn Profile</label><input id="li" name="li"></div>
+  <div class="_fieldEntry"><label id="exp_l" class="ashby-application-form-question-title">Years of experience<span>*</span></label>
+    <div><input id="exp" role="combobox" aria-labelledby="exp_l" aria-expanded="false" aria-controls="exp_list" aria-autocomplete="list" aria-haspopup="listbox" aria-required="true" readonly placeholder="Select...">
+    <div id="exp_list" role="listbox" hidden><div role="option">0-1</div><div role="option">2-4</div><div role="option">5+</div></div></div></div>
+  <button type="submit" id="go" class="ashby-application-form-submit-button">Submit Application</button>
+</div>
+<script>
+const box = document.getElementById("exp"), list = document.getElementById("exp_list");
+box.addEventListener("click", () => { list.hidden = false; box.setAttribute("aria-expanded", "true"); });
+list.addEventListener("click", (e) => { if (e.target.getAttribute("role") === "option") { box.value = e.target.textContent; list.hidden = true; box.setAttribute("aria-expanded", "false"); } });
+document.getElementById("go").addEventListener("click", async () => {
+  const body = new FormData();
+  for (const el of document.querySelectorAll("#form input")) if (el.type !== "file") body.append(el.name || el.id, el.value); else if (el.files[0]) body.append(el.name, el.files[0]);
+  if (!box.value) return;
+  const r = await fetch("/submit", { method: "POST", body });
+  if ((await r.json()).ok) document.getElementById("form").innerHTML = "<h2>Thank you for applying!</h2><p>Your application was successfully submitted.</p>";
+});
+</script></body></html>

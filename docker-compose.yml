@@ -72,8 +72,19 @@ services:
       # Mail server for "Send it for me" on approved application emails, e.g.
       # smtps://user:password@smtp.example.com, and the address they come
       # from. Leave empty: candidates send the approved email themselves.
+      # Or the same as separate settings (465 = implicit TLS, else STARTTLS is
+      # required; SMTP_TLS=off only for a local test sink). SMTP_FROM may be
+      # left out when SMTP_USER is an email address. Half a setup stops the API.
       SMTP_URL: ${SMTP_URL:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS: ${SMTP_TLS:-}
+      # Delivery and bounce reports for those emails: POST /api/email/events
+      # with this bearer secret (32+ characters). Empty turns the webhook off.
+      EMAIL_WEBHOOK_SECRET: ${EMAIL_WEBHOOK_SECRET:-}
       # Nightly dry-run check of real apply forms (hours between runs; 0 = off),
       # and the Telegram chat told when a form changed (optional).
       CANARY_HOURS: ${CANARY_HOURS:-24}

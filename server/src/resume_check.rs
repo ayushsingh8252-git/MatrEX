@@ -76,7 +76,7 @@ pub fn run(bytes: &[u8], content_type: &str, text: Option<&str>, best_match_miss
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     if readable {
         let email = text.split_whitespace().any(|w| w.contains('@') && w.contains('.'));
-        let digits_line = lines.iter().any(|l| l.chars().filter(char::is_ascii_digit).count() >= 10 && l.len() < 80);
+        let digits_line = crate::resume_doc::header_phone(text).is_some() || lines.iter().any(|l| l.chars().filter(char::is_ascii_digit).count() >= 10 && l.len() < 80);
         checks.push(check("email", 8, email, "Email address on the resume", "Add your email address at the top."));
         checks.push(check("phone", 6, digits_line, "Phone number on the resume", "Add your phone number at the top, with the country code."));
 
@@ -148,6 +148,13 @@ mod tests {
         assert!(r.score < 40, "{}", r.score);
         assert_eq!(r.checks[0].id, "readable");
         assert!(r.checks[0].fix.is_some());
+    }
+
+    #[test]
+    fn finds_the_phone_in_a_long_contact_line() {
+        let text = format!("Asha\nasha.patel@example.com  |  +91 98765 43210  |  Ahmedabad  |  linkedin.com/in/asha-patel  |  github.com/asha-patel\nSummary\n{}", "Built things. ".repeat(20));
+        let r = run(b"", crate::docx::CONTENT_TYPE, Some(&text), &[]);
+        assert!(r.checks.iter().any(|c| c.id == "phone" && c.ok));
     }
 
     #[test]

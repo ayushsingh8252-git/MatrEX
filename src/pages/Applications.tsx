@@ -16,7 +16,7 @@ import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Form";
 import { Card } from "@/components/ui/Card";
-import { DemoBadge } from "@/components/ui/Badge";
+import { Badge, DemoBadge } from "@/components/ui/Badge";
 import { EmptyState, ErrorState, Notice, Skeleton } from "@/components/ui/Feedback";
 import { Modal } from "@/components/ui/Modal";
 import { formatDate, formatDateTime, formatRelative } from "@/lib/date";
@@ -96,8 +96,9 @@ export default function Applications() {
       />
 
       <Notice className="mb-5" icon={<Info className="size-4" />}>
-        MATRIX has <strong className="font-semibold">not submitted any application</strong> to any employer. Statuses here
-        are your own updates; automated submission isn't live yet and will always require your approval.
+        MATRIX sends an application <strong className="font-semibold">only after you approve it</strong>, and only once.
+        "Sent, not confirmed" means it left MATRIX but the employer's site or mail server gave no proof it arrived;
+        only "Received" has that proof. The other statuses are your own updates.
       </Notice>
 
       {/* status tabs */}
@@ -217,6 +218,7 @@ function Row({ app, catalog, active, onSelect }: { app: Application; catalog: Ca
       </div>
       <div className="hidden flex-col items-end gap-1 sm:flex">
         <StatusBadge status={app.status} />
+        <DeliveryBadge delivery={app.delivery} />
         <span className="text-[11.5px] text-ink-400">Updated {formatRelative(app.updatedAt)}</span>
       </div>
       <div className="sm:hidden">
@@ -276,6 +278,7 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={app.status} />
+              <DeliveryBadge delivery={app.delivery} />
               {app.isDemo && <DemoBadge />}
             </div>
             <Link to={`/jobs/${job.id}`} className="mt-1.5 block text-[16px] leading-snug font-semibold text-ink-950 hover:underline">
@@ -461,5 +464,24 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
       <dt className="text-ink-500">{label}</dt>
       <dd className="mt-0.5 font-medium text-ink-900">{children}</dd>
     </div>
+  );
+}
+
+/** What MATRIX can prove it sent: never "received" without evidence. */
+const DELIVERY = {
+  submitting: { label: "Sending", tone: "sky", title: "MATRIX is sending it now." },
+  submitted_unverified: { label: "Sent, not confirmed", tone: "amber", title: "It left MATRIX, but there is no proof yet that the employer received it." },
+  submitted_verified: { label: "Received", tone: "signal", title: "The employer's site or the candidate confirmed it was received." },
+  failed: { label: "Send failed", tone: "red", title: "It was not sent. Nothing reached the employer from this attempt." },
+  bounced: { label: "Bounced", tone: "red", title: "The employer's mail server returned the email: it did not arrive." },
+} as const;
+
+function DeliveryBadge({ delivery }: { delivery?: Application["delivery"] }) {
+  if (!delivery) return null;
+  const d = DELIVERY[delivery];
+  return (
+    <Badge tone={d.tone} dot title={d.title}>
+      {d.label}
+    </Badge>
   );
 }

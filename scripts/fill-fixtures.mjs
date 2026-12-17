@@ -49,8 +49,18 @@ const FIELDS = [
 const OVERRIDES = {
   "salary-monthly.html": { gender: "Prefer not to say" },
 };
+/** AI field mappings as the API would return them: a hostile or mistaken one included. */
+const MAPPING = {
+  "other-person.html": { "Emergency Contact Number": "phone", "Father's name": "full_name", "Alternate email": "email" },
+};
+/** The candidate allows MATRIX to tick consent boxes (Settings → Application answers). */
+const CONSENT = { key: "application_consent", label: "Agree to the employer's privacy policy and terms", value: "Yes" };
 /** Per-fixture answers added to the ones above (e.g. an approved cover letter). */
 const EXTRA = {
+  "wordpress-cf7.html": [CONSENT],
+  "workable-style.html": [CONSENT],
+  "salary-monthly.html": [CONSENT],
+  "other-person.html": [{ key: "c_emergency_name", label: "Emergency contact name", value: "Ravi Patel" }],
   "cover-letter.html": [{ key: "cover_letter", label: "Cover letter", value: "Dear Hiring Team at Acme,\n\nI'm applying for the Frontend Developer role.\n\nRegards,\nAsha Patel" }],
 };
 const RESUME = { name: "resume.pdf", type: "application/pdf", base64: Buffer.from("%PDF-1.4 test").toString("base64") };
@@ -147,13 +157,26 @@ const FIXTURES = {
     ["fills the cover letter the candidate approved", (r, d) => value(d, "#cover").startsWith("Dear Hiring Team at Acme") && filledKeys(r).has("cover_letter")],
     ["never puts the letter into another question", (r, d) => value(d, "#why") === ""],
   ],
+  "other-person.html": [
+    ["fills the candidate's own phone and email", (r, d) => value(d, "#ph") === "9876543210" && value(d, "#em") === "asha@example.com"],
+    ["never puts the candidate's number in the emergency contact (MX-13)", (r, d) => value(d, "#ecn") === ""],
+    ["even when an AI mapping says it's the phone", (r) => !r.filled.some((f) => /emergency contact number/i.test(f.label))],
+    ["reports the emergency number as required and unanswered", (r) => r.requiredLeft.some((l) => /emergency contact number/i.test(l))],
+    ["uses the answer the candidate saved for that very question", (r, d) => value(d, "#ecname") === "Ravi Patel"],
+    ["never the candidate's name as a parent's", (r, d) => value(d, "#fa") === ""],
+    ["never the candidate's email or phone as an alternate", (r, d) => value(d, "#alt") === "" && value(d, "#alph") === ""],
+    ["never the candidate's phone as a guardian's", (r, d) => value(d, "#gm") === ""],
+  ],
   "custom-dropdown.html": [
     ["fills the full name", has("full_name")],
     ["answers or reports the custom notice-period dropdown", (r) => filledKeys(r).has("notice_period") || r.requiredLeft.some((l) => /notice/i.test(l))],
   ],
 };
 
-async function run(file, dryRun = false) {
+/** Pages whose consent box must stay empty until the candidate allows it. */
+const NO_CONSENT = { "wordpress-cf7.html": "input[name=acceptance]", "workable-style.html": "input[name=gdpr]", "salary-monthly.html": "#tc" };
+
+async function run(file, dryRun = false, without = []) {
   const html = readFileSync(join(root, "scripts/fixtures/forms", file), "utf8");
   const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { runScripts: "dangerously", pretendToBeVisual: true }); // our own fixtures
   const w = dom.window;
@@ -181,8 +204,8 @@ async function run(file, dryRun = false) {
   const fill = w.eval(`(${fillSrc.slice(fillSrc.search(/async function matrixFill/))})`);
   let result;
   try {
-    const fields = [...FIELDS.map((f) => (OVERRIDES[file]?.[f.key] ? { ...f, value: OVERRIDES[file][f.key] } : f)), ...(EXTRA[file] ?? [])];
-    result = await fill({ fields, resume: dryRun ? undefined : RESUME, dryRun: !!dryRun, dropdownWaitMs: 300 });
+    const fields = [...FIELDS.map((f) => (OVERRIDES[file]?.[f.key] ? { ...f, value: OVERRIDES[file][f.key] } : f)), ...(EXTRA[file] ?? [])].filter((f) => !without.includes(f.key));
+    result = await fill({ fields, mapping: MAPPING[file], resume: dryRun ? undefined : RESUME, dryRun: !!dryRun, dropdownWaitMs: 300 });
   } catch (e) {
     result = { error: e.message, filled: [], left: [], requiredLeft: [], unmatched: [], resume: false };
   }
@@ -216,11 +239,18 @@ for (const [file, checks] of Object.entries(FIXTURES)) {
     }
   }
 }
-// The nightly canary runs the filler dry on real company forms: it must
+console.log("\nwithout the candidate's consent");
+for (const [file, box] of Object.entries(NO_CONSENT)) {
+  const { result, doc } = await run(file, false, ["application_consent"]);
+  const ok = !doc.querySelector(box).checked && result.asks.some((a) => a.kind === "consent" && result.requiredLeft.includes(a.label));
+  if (!ok) failed++;
+  console.log(`  ${ok ? "ok    " : "FAIL  "} ${file}: the box stays empty and is asked about`);
+}
+// The filler can also run dry on real company forms: it must
 // change nothing, and still find what a real fill would fill.
 const formState = (doc) =>
   JSON.stringify([...doc.querySelectorAll("input, textarea, select, [role=combobox]")].map((el) => [el.value, el.checked, el.textContent]));
-console.log("\ndry run (canary)");
+console.log("\ndry run");
 for (const file of Object.keys(FIXTURES)) {
   const { result: real } = await run(file);
   const dry = await run(file, true);

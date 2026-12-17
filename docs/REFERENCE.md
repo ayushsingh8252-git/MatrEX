@@ -48,8 +48,8 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `ANTHROPIC_MODEL` | API | `claude-opus-5-5` |
 | `WORKER_TOKEN` | API, worker | unset. Shared secret (32+ characters) of the cloud browser worker; turns on "Fill it for me" |
 | `SMTP_URL`, `SMTP_FROM` | API | unset. Mail server and From address for "Send it for me": MATRIX emails an approved application to the company's published address, from "<name> via MATRIX", with the candidate in Reply-To and Cc and the resume attached; at most 10 a day per candidate |
-| `CANARY_HOURS` | API | 24. Hours between the nightly dry-run checks of real apply forms; 0 turns them off |
-| `CANARY_ALERT_CHAT_ID` | API | unset. Telegram chat told when a checked form stopped opening or lost fields (needs `TELEGRAM_BOT_TOKEN`) |
+| `CANARY_HOURS` | API | 24. Hours between readiness checks of each company's apply form; 0 turns them off |
+| `CANARY_ALERT_CHAT_ID` | API | unset. Telegram chat told when a checked form can no longer be sent or lost fields (needs `TELEGRAM_BOT_TOKEN`) |
 | `WORKER_ALLOW_HOSTS` | worker | unset. Tests only: private hosts the browser may open, comma-separated |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | API | unset. Trace AI calls in Langfuse (set both) |
 | `LANGFUSE_BASE_URL` | API | `https://cloud.langfuse.com` (EU). The project's region, e.g. `https://us.cloud.langfuse.com` |
@@ -89,6 +89,9 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `GET/POST /me/assistant` | Ask MATRIX: status (AI available, consent, messages used today); send the chat and get the answer as server-sent events (`jobs`, `text`, then `done` or `error`) |
 | `GET /me/audit` | what MATRIX did for the candidate and what was sent where (the full log is in `/me/export`) |
 | `GET /admin/metrics?days=30`, `POST /admin/retention` | agent funnel, channels, AI, browser, extension and limits; run the screenshot retention job now (need `ADMIN_TOKEN`) |
+| `POST /me/agent/runs/{id}/reconcile` | `{"received": true\|false}`: settles an application MATRIX sent but couldn't confirm |
+| `GET /admin/readiness` | share of open jobs MATRIX can apply to now, each job counted once, by company and by system (need `ADMIN_TOKEN`) |
+| `GET /admin/smtp`, `POST /admin/smtp/test`, `POST /admin/smtp/confirm` | whether email really works: settings, connection, login and a test email, each on its own (need `ADMIN_TOKEN`) |
 | `GET /me/agent/runs/{id}/live`, `POST /me/agent/runs/{id}/live/click`; `POST /me/agent/runs/{id}/answers` | live view of the browser during an "I'm not a robot" check, and the candidate's clicks on it; several missing answers at once |
 | `POST /worker/claim`, `GET/POST /worker/canary`, `/worker/runs/{id}/step`, `/look`, `/live`, `/submitting`, `/result` | for the cloud browser worker only (`WORKER_TOKEN`) |
 | `GET /ext/me`, `/ext/runs?url=`, `/ext/runs/{id}/fill`, `/ext/resume`; `POST /ext/runs/{id}/map`, `/report`, `/confirm` | for the browser extension only (`Authorization: Bearer mxe_…`); acts only on runs the candidate approved |
@@ -137,21 +140,38 @@ If AI help is on, the labels no rule recognised are sent to the text AI, which o
 
 `worker/` is a headless Chromium (Playwright) that applies on company forms for the candidate:
 1. **Fill it for me**, on the agent screen or in Telegram, hands the approved answers to the worker.
-2. The worker opens the apply page, clicks **Apply** if the form is behind it, and fills the form with the same filler as the extension. It sends a screenshot after every action to the live screen. The filled form and the page after submitting also go to Telegram as photos.
-3. It stops at the filled form. Nothing is submitted until the candidate taps **Submit it**.
-4. The worker then fills the form again, checks that the same fields were filled as in the approved screenshot, and presses Submit once. It reports what the page said.
+2. The worker opens the apply page, clicks **Apply** if the form is behind it, attaches the resume, and fills the form with the same filler as the extension. It sends a screenshot after every action to the live screen. The filled form and the page after submitting also go to Telegram as photos.
+3. It checks that the form can really be sent (`worker/readiness.mjs`): nothing required is missing or refused, consent is given, the resume is on the form, and the Submit button works, or waits only for the robot check. A form that fails this never reaches approval. Then it stops. Nothing is submitted until the candidate taps **Submit it**.
+4. The worker then fills the form again, checks that the same fields were filled as in the approved screenshot, and presses Submit once. Pressing isn't proof: the application counts as sent only when the page confirms it.
 
 **"I'm not a robot" checks.** MATRIX never answers these itself. A form with a reCAPTCHA, hCaptcha or Turnstile box is still filled. After **Submit it**, the agent screen shows a live, clickable view of the worker's browser, and Telegram sends an **Open the live view** link. The candidate ticks the box there, and solves any picture puzzle. The worker presses Submit as soon as the check passes. If it isn't done within `HUMAN_CHECK_SECONDS` (default 240) or the run is stopped, nothing is submitted.
 
-The worker hands back to the candidate, with nothing submitted, on a sign-in page, a required question MATRIX has no answer for, or a form that changed. It never opens private or internal addresses, and it runs on its own Docker network with no route to the database.
+**Consent.** A required "I agree to the privacy policy" box is ticked only if the candidate allowed it: once for all forms (Settings → Application answers) or for that exact text, when the form asks. The approval names every box ticked. Bonds, fees, background checks and marketing are never covered by it.
 
-**Nightly form check.** Once a day (`CANARY_HOURS`), when it has no candidate work, the worker opens one live apply form per applicant-tracking system and per company site, up to 12, and runs the filler dry with a made-up profile. It types, ticks, attaches and submits nothing. The API compares each result with the last one for that form. When a form stops opening, shows half the fields, finds two fewer fields to fill, adds a required question the filler can't answer, or adds an "I'm not a robot" check, it logs a warning and marks the form in `GET /api/admin/metrics` (`canary`). With `CANARY_ALERT_CHAT_ID` set, it also tells that Telegram chat.
+**Questions.** When a form requires something MATRIX has no answer for, the candidate gets the question with the form's own choices, date or number box. The answer must fit the form, is saved, and the form is filled again. An answer about the job itself ("Position") is kept for that application only. The same question is asked at most twice in one run. Answers are used in this order: profile and saved answers, the candidate's own answer to the same question, an AI draft (open questions only, shown before approval), then asking. Dates and facts are never drafted.
+
+**Sign-in pages.** MATRIX never signs in. When a form is behind a sign-in, the worker looks for an official address: the one the job's own Apply button writes to, or an applications mailbox on the company's own domain, named on its page. With one, MATRIX writes an email instead, which goes out only after approval, and later applications to that company use it for 45 days. Without one, the run is `AUTH_REQUIRED`: the candidate signs in and the extension fills the form.
+
+**What was sent.** Table `submissions` keeps one row per attempt: job, employer, page, system, method, resume fingerprint, approval, status, evidence. The database allows one live attempt per application, so nothing is sent twice, even after a crash or a double tap. If the page doesn't confirm, the status is `submitted_unverified`: the candidate says whether a confirmation arrived, and nothing is sent again until then. An email the mail server accepted also stays unverified until the company answers. If the resume changes after approval, Submit isn't pressed.
+
+**States.** `server/src/run_state.rs` lists every allowed move. A run reports `state` (`QUEUED`, `PREPARING`, `NEEDS_INPUT`, `AUTH_REQUIRED`, `NEEDS_USER`, `AWAITING_APPROVAL`, `READY`, `SUBMITTING`, `SUBMITTED`, `FAILED`, `BLOCKED`, `CANCELLED`) and `submissionState` (`FILLED`, `READY`, `APPROVED`, `SUBMITTING`, `SUBMITTED_UNVERIFIED`, `SUBMITTED_VERIFIED`, `FAILED`, `BLOCKED`).
+
+The worker also hands back, with nothing submitted, when the form changed. It never opens private or internal addresses, and it runs on its own Docker network with no route to the database.
+
+**Nightly readiness audit.** Once a day (`CANARY_HOURS`), when it has no candidate work, the worker checks one open job of each company without an application email, one company at a time. It opens the form, cuts the browser's network, fills the form with a made-up profile and judges it as above. Nothing can be sent. `GET /api/admin/readiness` turns the results into shares of the open jobs: ready, robot check only, needs the candidate's answers, email, sign-in, blocked, failed. A company's result stands for its other open jobs on the same system. A form that could be sent and now can't, lost fields, or asks something new is logged and shown in `GET /api/admin/metrics` (`canary`). With `CANARY_ALERT_CHAT_ID` set, it also goes to that Telegram chat.
+
+**Is email working?** Having `SMTP_URL` proves nothing. `GET /api/admin/smtp` connects and logs in without sending. `POST /api/admin/smtp/test` with `{"to": "you@example.com"}` sends a test with an attachment. Delivery counts only once you confirm the code from the inbox with `POST /api/admin/smtp/confirm`. Credentials are never shown.
 
 Run it with `WORKER_TOKEN` (32+ characters) in `.env` and `docker compose --profile worker up --build -d`. "Fill it for me" appears once the worker is polling. Test: `scripts/browser-e2e.mjs` runs a fixture careers site and a mock Bot API (the command is in the file's header).
 
 **Watch it apply without sending anything real.** Add `WORKER_ALLOW_HOSTS=host.docker.internal` to `.env`, restart the stack, and run `node scripts/demo-site.mjs`. It adds three practice jobs (search "Practice"), and the applications they receive are printed in that terminal. "Practice: Support Engineer" has an "I'm not a robot" box to tick in the live view. Stop it with Ctrl+C, which removes the practice jobs.
 
-Testing: `node scripts/extension-e2e.mjs` runs the filler against fixture forms in jsdom and the extension's flow against the API.
+Testing:
+- `node scripts/ats-regression.mjs` runs the worker's own code on copies of real forms (four Keka tenants, Codezeros, Rlogical, Seaflux, Apexon, Civica, Albiorix, Zignuts, Sufalam), in the `matrix-worker` image with no network.
+- `node scripts/fill-fixtures.mjs` runs the filler on smaller forms.
+- `node scripts/reliability-e2e.mjs` covers sign-in, unconfirmed and duplicate submissions, the readiness audit and the SMTP checks (the command is in its header).
+
+`node scripts/extension-e2e.mjs` runs the filler against fixture forms in jsdom and the extension's flow against the API.
 
 ### Limits, audit and retention
 

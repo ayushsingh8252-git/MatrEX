@@ -152,6 +152,32 @@ export interface AgentStep {
   at: string;
 }
 
+/** A question the company's form requires, and the answer it takes. */
+export interface FormAsk {
+  label: string;
+  kind: "text" | "long" | "number" | "date" | "month" | "choice" | "multi" | "consent" | "fact" | "";
+  options?: string[];
+}
+
+/** What was sent, and how MATRIX knows. */
+export interface Submission {
+  jobId: string;
+  employer: string;
+  applicationUrl: string;
+  ats: string;
+  method: "browser" | "matrix_email" | "candidate_page" | "candidate_email";
+  target: string;
+  resume?: { name: string; sha256: string } | null;
+  status: "submitting" | "submitted_unverified" | "submitted_verified" | "failed" | "bounced";
+  evidence?: { kind: string; text?: string; url?: string; reference?: string } | null;
+  failureReason?: string | null;
+  /** Emails only: what the mail system reported. "delivered" is the employer's mail server, not the employer confirming. */
+  deliveryStatus?: "smtp_accepted" | "delivered" | "bounced" | "unknown" | null;
+  deliveryAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AgentRun {
   id: string;
   applicationId: string;
@@ -166,6 +192,12 @@ export interface AgentRun {
   cloudBrowser: boolean;
   /** MATRIX can send this approved email itself. */
   canSend?: boolean;
+  /** QUEUED, PREPARING, NEEDS_INPUT, AUTH_REQUIRED, … */
+  state?: string;
+  submissionState?: string;
+  /** Why it's with the candidate: auth_required, unconfirmed, rejected, … */
+  stopCode?: string;
+  submission?: Submission;
 }
 
 export const AGENT_ACTIVE: AgentRunStatus[] = ["running", "needs_input", "awaiting_approval", "browser", "awaiting_submit", "handoff"];
@@ -306,6 +338,8 @@ export const api = {
   answerAgentMany: (id: string, answers: Record<string, string>) => http<AgentRun>("POST", `/me/agent/runs/${id}/answers`, { answers }),
   approveAgent: (id: string, draft?: { subject: string; body: string }) => http<AgentRun>("POST", `/me/agent/runs/${id}/approve`, draft ?? {}),
   confirmAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/confirm`),
+  /** Settles an application MATRIX couldn't confirm: the company's confirmation arrived, or it didn't go through. */
+  reconcileAgent: (id: string, received: boolean) => http<AgentRun>("POST", `/me/agent/runs/${id}/reconcile`, { received }),
   sendAgent: (id: string) => http<AgentRun>("POST", `/me/agent/runs/${id}/send`),
   /** Answers to the questions a form asked, saved for later forms; the browser fills it again. */
   retryAgent: (id: string, answers: { question: string; answer: string }[]) => http<AgentRun>("POST", `/me/agent/runs/${id}/retry`, { answers }),

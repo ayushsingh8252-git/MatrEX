@@ -104,6 +104,14 @@ pub const STANDARD: &[Standard] = &[
         hint: "Optional. Six digits, for example 380015.",
         required: false,
     },
+    // Many forms can't be sent without ticking "I agree to the privacy
+    // policy". MATRIX ticks it only when this says Yes.
+    Standard {
+        key: "application_consent",
+        question: "Agree to employers' privacy policy and terms when you apply?",
+        hint: "Optional. Yes lets MATRIX tick a form's required privacy or data consent for applications you approve; you see each one before it's sent. Never bonds, fees, background checks or marketing. Anything else: MATRIX asks you each time.",
+        required: false,
+    },
 ];
 
 pub fn standard(key: &str) -> Option<&'static Standard> {

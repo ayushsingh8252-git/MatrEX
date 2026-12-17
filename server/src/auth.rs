@@ -184,6 +184,32 @@ pub async fn current_user(state: &AppState, headers: &HeaderMap) -> ApiResult<Op
 #[derive(Default)]
 pub struct LoginLimiter {
     failures: Mutex<HashMap<String, (u32, Instant)>>,
+    /// Attempts per client address and purpose (audit MX-15).
+    by_ip: Mutex<HashMap<String, (u32, Instant)>>,
+}
+
+/// The client's address as the reverse proxy saw it: the last entry of
+/// X-Forwarded-For (Caddy replaces what an untrusted client sends), else
+/// "direct". Never trusted for anything but rate limits.
+pub fn client_ip(headers: &axum::http::HeaderMap) -> String {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.rsplit(',').next())
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty() && v.len() <= 64)
+        .unwrap_or_else(|| "direct".into())
+}
+
+/// Per-address limits: (attempts, window).
+pub mod ip_limits {
+    use std::time::Duration;
+    /// Sign-in attempts from one address, across all accounts.
+    pub const LOGIN: (u32, Duration) = (30, Duration::from_secs(15 * 60));
+    /// New accounts from one address.
+    pub const SIGNUP: (u32, Duration) = (20, Duration::from_secs(60 * 60));
+    /// Wrong admin tokens from one address.
+    pub const ADMIN: (u32, Duration) = (10, Duration::from_secs(15 * 60));
 }
 
 impl LoginLimiter {
@@ -216,5 +242,70 @@ impl LoginLimiter {
 
     pub fn reset(&self, key: &str) {
         self.failures.lock().expect("limiter poisoned").remove(key);
+    }
+
+    /// Whether this address is over its limit for `scope`; doesn't count.
+    pub fn ip_check(&self, scope: &str, ip: &str, (max, window): (u32, Duration)) -> ApiResult<()> {
+        let map = self.by_ip.lock().unwrap_or_else(|e| e.into_inner());
+        match map.get(&format!("{scope}|{ip}")) {
+            Some((n, since)) if *n >= max && since.elapsed() < window => Err(AppError::TooManyRequests("Too many attempts from your network. Please wait and try again.".into())),
+            _ => Ok(()),
+        }
+    }
+
+    /// Counts one attempt from this address for `scope`.
+    pub fn ip_count(&self, scope: &str, ip: &str, window: Duration) {
+        let mut map = self.by_ip.lock().unwrap_or_else(|e| e.into_inner());
+        let entry = map.entry(format!("{scope}|{ip}")).or_insert((0, Instant::now()));
+        if entry.1.elapsed() >= window {
+            *entry = (0, Instant::now());
+        }
+        entry.0 += 1;
+        if map.len() > 50_000 {
+            map.retain(|_, (_, t)| t.elapsed() < Duration::from_secs(3600));
+        }
+    }
+
+    /// Checks, then counts: for actions limited whatever their outcome.
+    pub fn ip_hit(&self, scope: &str, ip: &str, limit: (u32, Duration)) -> ApiResult<()> {
+        self.ip_check(scope, ip, limit)?;
+        self.ip_count(scope, ip, limit.1);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod ip_limit_tests {
+    use super::*;
+
+    #[test]
+    fn limits_one_address_not_another() {
+        let l = LoginLimiter::default();
+        let limit = (3, Duration::from_secs(60));
+        for _ in 0..3 {
+            assert!(l.ip_hit("login", "203.0.113.5", limit).is_ok());
+        }
+        assert!(l.ip_hit("login", "203.0.113.5", limit).is_err(), "fourth attempt from one address");
+        assert!(l.ip_hit("login", "198.51.100.7", limit).is_ok(), "another address is unaffected");
+        assert!(l.ip_hit("signup", "203.0.113.5", limit).is_ok(), "another purpose is unaffected");
+    }
+
+    #[test]
+    fn window_resets() {
+        let l = LoginLimiter::default();
+        let limit = (1, Duration::from_millis(30));
+        assert!(l.ip_hit("admin", "x", limit).is_ok());
+        assert!(l.ip_hit("admin", "x", limit).is_err());
+        std::thread::sleep(Duration::from_millis(40));
+        assert!(l.ip_hit("admin", "x", limit).is_ok());
+    }
+
+    #[test]
+    fn client_address_is_the_proxys_last_entry() {
+        let mut h = axum::http::HeaderMap::new();
+        assert_eq!(client_ip(&h), "direct");
+        // a client-supplied first entry can't move the limit to another key
+        h.insert("x-forwarded-for", "1.1.1.1, 203.0.113.5".parse().unwrap());
+        assert_eq!(client_ip(&h), "203.0.113.5");
     }
 }

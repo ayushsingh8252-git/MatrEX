@@ -1,0 +1,34 @@
+id,priority,severity,area,issue,location,evidence
+MX-01,P0,High,Security,"Cloud browser can be sent to internal addresses: redirects are not checked, and IPv4-mapped/NAT64 IPv6 addresses count as public",worker/guard.mjs; worker/forms.mjs guardedContext,Reproduced in an offline container
+MX-02,P0,High,AI,Factual questions reach the AI (7 of 22 in the test set) and invented answers pass the fact check (4 of 6),server/src/answer_drafts.rs; server/src/factcheck.rs,Reproduced with the real model
+MX-03,P0,High,AI / Security,"The email opening is not checked for links, numbers, employers or degrees; a job description placed a link in a draft",server/src/routes/agent.rs check_opening,Reproduced with the real model and fixed texts
+MX-04,P0,High,Email,Email is off with the current .env: variable names do not match what the API reads,server/src/config.rs; docker-compose.yml,Confirmed
+MX-05,P0,High,AI,Only GROQ_API_KEY and GEMINI_API_KEY are used. The Groq key allows 100 requests a day; one user is allowed about 185 AI calls a day,server/src/config.rs; server/src/llm.rs,Confirmed from response headers
+MX-06,P0,High,Process,"34 modified and 10 untracked paths, including the submission code and migration 0028, exist only on this machine",git status,Confirmed
+MX-07,P1,High,AI,"Empty, malformed and cut-off AI responses are returned as success; a cut-off email opening passes its check",server/src/llm.rs; agent.rs,Reproduced with mocks
+MX-08,P1,Medium,AI,A hanging Groq call blocks for 120 s and is not retried,server/src/llm.rs,Reproduced with mocks
+MX-09,P1,Medium,AI,"gemini-flash-latest took over 20 s in 5 of 5 tries, so the last fallback never helps; gemini-2.5-flash is served by another model and gone for one key",server/src/config.rs GEMINI_MODELS,Measured live
+MX-10,P1,High,Email,"Bounces are invisible and no Message-ID is stored, yet the tracker says Submitted once the mail server accepts",server/src/mailer.rs; agent.rs,Reproduced with real SMTP
+MX-11,P1,High,UI,My applications always says MATRIX has not submitted any application and that automated submission is not live,src/pages/Applications.tsx:98,Seen on screen
+MX-12,P1,Medium,Reliability,"A run being prepared when the API dies stays ""Preparing""; starting again returns the same stuck run",server/src/routes/agent.rs spawn_advance,"Simulated: state set, API killed, waited 4 min"
+MX-13,P1,High,Forms,"""Emergency Contact Number"" is filled with the candidate's own phone number",extension/fill.js,Reproduced in 5 of 5 readable variants
+MX-14,P1,Medium,Security,A hostile form label can make the AI map it to the candidate's salary (2 of 2),server/src/routes/extension.rs,Reproduced with the real model
+MX-15,P1,Medium,Security,"No per-IP limit on sign-in across accounts, sign-up or admin-token guesses",server/src/auth.rs,"30, 30 and 40 attempts, none limited"
+MX-16,P1,Medium,Dependencies,"serde_json 1.0.154 has 3 advisories, one a stack overflow on untrusted input; fixed in 1.0.157",server/Cargo.lock,"RustSec database, compiled in"
+MX-17,P1,Medium,Reliability,"One browser worker, one task at a time; Chromium crashed several times with Docker limited to 3.5 GB",worker/main.mjs; docker-compose.yml,Observed; runs were handed back safely
+MX-18,P1,Medium,Process,No CI: none of the suites runs automatically,repository,Confirmed
+MX-19,P1,Medium,Product,"Without optional answers (gender, address, native place) jobs ready to send drop from 66.3% to 40.0%",onboarding,Measured on 190 live jobs
+MX-20,P2,Medium,Forms,Forms inside shadow DOM are not seen (0 of 30 fields),extension/fill.js,Reproduced
+MX-21,P2,Medium,Forms,The cloud browser does not go past step 1 of a multi-step form; the extension handles pages one by one,worker/forms.mjs,Reproduced
+MX-22,P2,Low,Forms,"Country, Preferred Location and yes/no work authorisation are left blank although the answer is known",extension/fill.js,Reproduced
+MX-23,P2,Medium,Discovery,A single network error on robots.txt skips the source for the whole crawl; 3 sources were lost that way in crawl 1,server/src/crawler/fetch.rs,Observed live
+MX-24,P2,Medium,Cost,"Gemini calls have no price, and there is no daily or monthly budget",server/src/observe.rs,Confirmed
+MX-25,P2,Low,Tests,ai-live-e2e has 3 outdated expectations; reliability-e2e has a race with the form audit; api-smoke fails on a used database,scripts/,Observed
+MX-26,P2,Low,Database,"8 foreign keys have no index, 6 of them on job_id",server/migrations,Queried
+MX-27,P2,Low,Maintainability,"Comments and docs say nothing is submitted; memory::get is unused; agent.rs is 2,058 lines",ats.rs; applications.rs; memory.rs,Confirmed
+MX-28,P2,Medium,AI,"A page asking for an emailed code is read as an error, so a nearly finished application is reported as not received",server/src/routes/worker.rs look,"Real model, 1 of 1"
+MX-29,P2,Low,Backend,POST /api/admin/crawl holds the request open for the whole crawl (12 min measured),server/src/routes/discovery.rs,Measured
+MX-30,P2,Medium,Security,"DNS is checked separately from the connection, so DNS rebinding remains possible",worker/guard.mjs,Code reading; already noted in DPDP-REVIEW.md
+MX-31,P3,Low,Dependencies,chrono and ttf-parser are marked unmaintained,server/Cargo.lock,RustSec database
+MX-32,P3,Low,Environment,The local dev database is at migration 13 of 28; matrix-worker-1 has been running for days without its API,local Docker,Observed
+MX-33,P1,Medium,Operations,Backups exist as a script; no restore has been shown to work,deploy/backup.sh,Not testable here

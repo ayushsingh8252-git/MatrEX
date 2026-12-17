@@ -13,8 +13,8 @@
  * required field, a form that changed, a cancel, or a private address. A
  * form with an "I'm not a robot" check is filled, then the candidate ticks
  * it in the live view and it is submitted once. A form embedded in an
- * iframe is found, its required consent box ticked and named in the
- * approval, and submitted once. Then the same one-tap loop from Telegram.
+ * iframe is found, its required consent box ticked only once the candidate
+ * agreed, named in the approval, and submitted once. Then the same one-tap loop from Telegram.
  *
  * Next to a running dev stack, use another project so `docker compose exec`
  * here reaches the test database: COMPOSE_PROJECT_NAME=matrix-e2e.
@@ -352,7 +352,7 @@ try {
     got[0]?.name === "Asha Patel" && got[0]?.email === email && got[0]?.notice === "30" && got[0]?.ctc === "6" && got[0]?.cv === "file:Asha_CV.pdf" && got[0]?.note === "",
     JSON.stringify(got[0]),
   );
-  check("proof from the page", /Thank you for applying/.test(run.steps.find((s) => s.title === "Application sent")?.detail ?? ""));
+  check("proof from the page", /We have received your application/.test(run.steps.find((s) => s.title === "Application sent")?.detail ?? ""));
   check("screenshot of the page after Submit", run.steps.some((s) => s.title === "The page after Submit" && s.data?.shot));
   r = await call("GET", "/api/me/applications");
   check("application Submitted", r.data.find((a) => a.id === app.id)?.status === "Submitted");
@@ -473,6 +473,14 @@ try {
   /* 4b. a form embedded in an iframe, with a required consent box */
   ({ run } = await startRun(ids.embedded));
   ({ run } = await fillAndWait(run.id));
+  const ask9 = run.steps.at(-1)?.data?.asks?.[0];
+  check("a consent isn't ticked without permission: the candidate is asked", run.status === "handoff" && run.stopCode === "consent" && run.state === "NEEDS_INPUT" && ask9?.kind === "consent", `${run.status} ${run.stopCode} ${JSON.stringify(run.steps.at(-1)?.data)}`);
+  check("and no step says it was ticked", !run.steps.some((s) => /^Ticked/.test(s.title)));
+  r = await call("POST", `/api/me/agent/runs/${run.id}/retry`, { answers: [{ question: ask9?.label, answer: "maybe" }] });
+  check("agreeing takes a clear Yes", r.status === 422, String(r.status));
+  r = await call("POST", `/api/me/agent/runs/${run.id}/retry`, { answers: [{ question: ask9?.label, answer: "Yes" }] });
+  check("the candidate agrees: filled again", r.status === 200, `${r.status} ${JSON.stringify(r.data).slice(0, 200)}`);
+  run = await waitRun(run.id, ["awaiting_submit", "handoff", "done", "cancelled"]);
   const t9 = run.steps.map((s) => s.title);
   check("embedded form found and filled", run.status === "awaiting_submit" && t9.includes("The form is embedded in the page") && t9.includes("Filled Email"), `${run.status} ${t9.join(" | ")}`);
   check("required consent ticked and named for approval", t9.some((t) => /^Ticked “I agree to the privacy policy/.test(t)) && /required consent/.test(run.steps.at(-1)?.detail ?? ""), run.steps.at(-1)?.detail);
@@ -491,8 +499,10 @@ try {
 
   /* 6. private addresses are never opened */
   ({ run } = await startRun(ids.metadata));
-  ({ run } = await fillAndWait(run.id));
-  check("private address refused", run.status === "handoff" && run.steps.some((s) => /doesn't open this address/.test(s.detail ?? "")), run.steps.at(-2)?.detail);
+  const startedAs = run.status;
+  let opened;
+  ({ run, status: opened } = await fillAndWait(run.id));
+  check("private address refused", run.status === "handoff" && run.steps?.some((s) => /doesn't open this address/.test(s.detail ?? "")), `started ${startedAs}, /browser ${opened}, ${run.status}: ${JSON.stringify(run.error ?? run.steps?.slice(-3).map((s) => s.title))}`);
 
   /* 6b. email: approved, then sent by MATRIX once, only to the published address */
   ({ run } = await startRun(ids.mail));

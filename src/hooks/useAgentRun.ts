@@ -47,6 +47,9 @@ export function useAgentRun(runId: string | undefined) {
         source.addEventListener("status", (e) => {
           const { status, draft } = JSON.parse((e as MessageEvent).data) as Pick<AgentRun, "status" | "draft">;
           setRun((cur) => (cur ? { ...cur, status, draft: draft ?? undefined } : cur));
+          // The rest of the run moves with the status: why it stopped, what
+          // was sent, or that it now goes by email.
+          api.getAgentRun(runId).then((r) => !closed && apply(r)).catch(() => {});
           if (FINISHED.includes(status)) {
             source?.close();
             setLive(false);
@@ -67,7 +70,7 @@ export function useAgentRun(runId: string | undefined) {
       source?.close();
       setLive(false);
     };
-  }, [runId]);
+  }, [runId, apply]);
 
   return { run, error, live, apply };
 }

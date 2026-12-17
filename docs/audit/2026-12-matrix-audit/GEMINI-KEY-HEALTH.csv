@@ -1,0 +1,13 @@
+key_variable,status,authentication,used_by_matrix,model_requested,http_status,result,latency_ms,prompt_tokens,output_tokens,note
+GEMINI_API_KEY,configured,valid,yes,gemini-2.5-flash,200,ok,1180,9,6,Served by gemini-3.5-flash-lite
+GEMINI_API_KEY,configured,valid,yes,gemini-flash-lite-latest,200,ok,1108,9,11,Served by gemini-3.5-flash-lite
+GEMINI_API_KEY,configured,valid,yes,gemini-flash-latest,timeout,timeout at 40 s,40100,,,One retry with a 100 s limit answered in 27.6 s; MATRIX gives up at 20 s
+GOOGLE_API_KEY1,configured,valid,NO: no code reads this variable,gemini-2.5-flash,200,ok,1701,9,6,Served by gemini-3.5-flash-lite
+GOOGLE_API_KEY1,configured,valid,NO: no code reads this variable,gemini-flash-lite-latest,200,ok,1982,9,11,Served by gemini-3.5-flash-lite
+GOOGLE_API_KEY1,configured,valid,NO: no code reads this variable,gemini-flash-latest,timeout,timeout at 40 s,40222,,,MATRIX gives up at 20 s
+GOOGLE_API_KEY2,configured,valid,NO: no code reads this variable,gemini-2.5-flash,404,fail,298,,,Model no longer available to this account
+GOOGLE_API_KEY2,configured,valid,NO: no code reads this variable,gemini-flash-lite-latest,200,ok,6355,9,11,Served by gemini-3.5-flash-lite
+GOOGLE_API_KEY2,configured,valid,NO: no code reads this variable,gemini-flash-latest,timeout,timeout at 40 s,40221,,,MATRIX gives up at 20 s
+GOOGLE_API_KEY3,configured,valid,NO: no code reads this variable,gemini-2.5-flash,200,ok,1070,9,11,Served by gemini-3.5-flash-lite
+GOOGLE_API_KEY3,configured,valid,NO: no code reads this variable,gemini-flash-lite-latest,200,ok,6297,9,6,Served by gemini-3.5-flash-lite
+GOOGLE_API_KEY3,configured,valid,NO: no code reads this variable,gemini-flash-latest,timeout,timeout at 40 s,40130,,,MATRIX gives up at 20 s

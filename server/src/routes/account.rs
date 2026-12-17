@@ -541,6 +541,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "applications": load_applications(&state, user.id).await?,
         "answers": super::answers::load(&state, user.id).await?,
         "agentRuns": super::agent::load_all(&state, user.id).await?,
+        "submissions": crate::submissions::export(&state.db, user.id).await?,
         "savedJobIds": saved_ids(&state, user.id).await?,
         "hiddenJobIds": hidden_ids(&state, user.id).await?,
         "notifications": super::discovery::load_notifications(&state, user.id, 1000).await?,

@@ -1,0 +1,6 @@
+key_variable,status,authentication,used_by_matrix,model_tested,generation_requests,successful,avg_latency_ms,max_latency_ms,daily_request_limit,requests_left_after_test,tokens_per_minute_limit,shared_quota_group,duplicate_value
+GROQ_API_KEY,configured,valid (HTTP 200),yes,openai/gpt-oss-120b,3,3,441,559,100,79,8000,quota group A,no
+GROQ_API_KEY2,configured,valid (HTTP 200),NO: no code reads this variable,openai/gpt-oss-120b,3,3,433,568,100,76,8000,quota group A,no
+GROQ_API_KEY1,configured,valid (HTTP 200),NO: no code reads this variable,openai/gpt-oss-120b,3,3,447,645,100,97,8000,quota group B,no
+GROQ_API_KEY3,configured,valid (HTTP 200),NO: no code reads this variable,openai/gpt-oss-120b,3,3,675,916,100,94,8000,quota group B,no
+GROQ_API_KEY4,configured,valid (HTTP 200),NO: no code reads this variable,openai/gpt-oss-120b,3,3,535,563,100,97,8000,quota group C,no

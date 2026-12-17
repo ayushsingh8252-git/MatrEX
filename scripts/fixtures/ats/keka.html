@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- Keka's apply form, trimmed from the real page (2026-12). Its traits, all
+     seen on the four tenants we list: the consent box has its text in a span
+     AFTER it, isn't marked required, and alone switches "Apply Now" on; the
+     resume goes to a parser the moment it's chosen, which empties the file
+     box and writes into the fields; the date of birth is a read-only
+     calendar box; a picture code is checked only on submit.
+     {{FIELDS}} is the tenant's own part. -->
+<html><head><title>Apply</title><style>label{display:block}.error-message{color:red}</style></head><body>
+<form id="applyForm" novalidate>
+  <div class="resume-upload-container"><p>Auto-fill from your resume. 10MB max file size (Allowed file types are .doc, .pdf, .docx, .rtf, .odt).</p>
+    <input type="file" class="resume-upload" id="resume-upload" data-field-identifier="resume" name=""></div>
+  <div style="display:none"><a class="resume-upload-link"><input type="file" class="resume-upload" data-field-identifier="resume" name=""></a></div>
+  <input type="text" name="resume.fileName" id="resume" style="display:none">
+  <div class="uploaded" id="uploaded"></div>
+  <div><label for="firstName">First Name *</label><input type="text" id="firstName" name="firstName" required></div>
+  <div><label for="lastName">Last Name *</label><input type="text" id="lastName" name="lastName" required></div>
+  <div><label>Mobile Phone *</label><select id="mobilePhone.countryCode" name="mobilePhone.countryCode"><option value="">Select</option><option value="+1">United States (+1)</option><option value="+44">United Kingdom (+44)</option><option value="+61">Australia (+61)</option><option value="+91">India (+91)</option><option value="+971">UAE (+971)</option></select><input type="text" id="mobilePhone.number" name="mobilePhone.number" required></div>
+  <div><label for="email">Email *</label><input type="email" id="email" name="email" required></div>
+  <div><label for="gender">Gender *</label><select id="gender" name="gender" required><option value="">Select</option><option value="1">Male</option><option value="2">Female</option><option value="4">Prefer not to disclose</option></select></div>
+  <div><label for="dateOfBirth">Date of Birth</label><div class="input-calendar"><input type="text" readonly class="date-of-birth hasDatepicker" id="dateOfBirth" name="standardFields.dateOfBirth.answer"></div></div>
+  <div><label for="availability">Available To Join (in days)</label><input type="number" id="availability"></div>
+  <div><label for="currentLocation">Current Location</label><input type="text" id="currentLocation"></div>
+{{FIELDS}}
+  <div class="d-flex align-items-start mt-3"><input type="checkbox" class="mt-1" id="candidateConsent" name="candidateConsent" value="1">
+    <span id="candidateConsentLabel" class="ml-2 cursor-pointer "> By applying, you hereby accept the data processing terms under the <a href="#privacy">Privacy Policy</a> and give consent to processing of the data as part of this job application. </span></div>
+  <div class="d-flex"><img id="imgCaptcha" alt="Captcha" width="72" height="24"><div class="form-floating"><input type="text" id="captcha" name="captcha" placeholder="Captcha" required></div></div>
+  <div id="invalidCaptcha" class="text-large error-message" style="display:none">Invalid captcha</div>
+  <div><button id="jobApplicationSubmitButton" disabled class="btn btn-info">Apply Now</button></div>
+</form>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const update = () => { $("jobApplicationSubmitButton").disabled = !$("candidateConsent").checked; };
+  $("candidateConsent").addEventListener("change", update);
+  $("candidateConsentLabel").addEventListener("click", () => { $("candidateConsent").checked = !$("candidateConsent").checked; update(); });
+  for (const box of document.querySelectorAll(".resume-upload[type=file]")) box.addEventListener("change", async () => {
+    const body = new FormData(); body.append("file", box.files[0]);
+    const name = box.files[0].name; box.value = "";
+    const r = await fetch("/api/resumeparser", { method: "POST", body });
+    if (!r.ok) return;
+    $("uploaded").textContent = name; $("resume").value = name;
+    // what the parser read, not always right
+    $("firstName").value = "ASHA P"; $("email").value = "old-address@example.com"; $("currentLocation").value = "Surat";
+  });
+  $("applyForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fields = Object.fromEntries([...document.querySelectorAll("input:not([type=file]), select, textarea")].map((el) => [el.id || el.name, el.type === "checkbox" ? el.checked : el.value]));
+    const r = await fetch("/submit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fields) });
+    if ((await r.json()).ok) location.href = "/careers/success/137985"; else $("invalidCaptcha").style.display = "";
+  });
+</script></body></html>

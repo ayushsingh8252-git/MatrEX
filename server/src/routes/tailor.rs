@@ -593,6 +593,16 @@ pub async fn file_for(state: &AppState, user_id: Uuid, application_id: Option<Uu
     resume_file(state, user_id).await
 }
 
+/// The candidate's own upload, when a tailored Word file goes with this
+/// application and the upload is a PDF: some forms refuse Word files.
+pub async fn other_file(state: &AppState, user_id: Uuid, application_id: Uuid) -> ApiResult<Option<(String, String, Vec<u8>)>> {
+    let word = matches!(file_for(state, user_id, Some(application_id)).await?, Some((_, kind, _)) if kind == crate::docx::CONTENT_TYPE);
+    if !word {
+        return Ok(None);
+    }
+    Ok(resume_file(state, user_id).await?.filter(|f| f.1 == "application/pdf"))
+}
+
 pub async fn download(State(state): State<AppState>, user: AuthUser, Path(id): Path<Uuid>) -> ApiResult<Response> {
     let row: Option<(Vec<u8>, String, String)> = sqlx::query_as(
         "SELECT t.docx, p.full_name, c.name FROM tailored_resumes t \

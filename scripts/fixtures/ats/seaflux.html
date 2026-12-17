@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Seaflux's form, trimmed from the real page (2026-12): "Submit
+     Application" stays off until the robot check passes, "Position" is a
+     read-only box only the page's own picker fills: a popup of plain
+     buttons, and empty even when the address names the job. The check is a stand-in:
+     a person clicks it, and the page gets a token after a moment.
+     ?nolist opens no list; ?reset clears the form after the
+     check; ?stuck never switches Submit on. -->
+<html><head><title>Apply</title></head><body>
+<form>
+  <div><label for="p">Position *</label><div id="p"><div><input placeholder="Search and select position" readonly id="pos"></div></div></div>
+  <div><label for="n">Full Name *</label><input id="n" name="name" placeholder="Full Name"></div>
+  <div><label for="e">Email *</label><input id="e" name="email" type="email"></div>
+  <div><label for="h">Phone *</label><input id="h" name="phone" type="tel"></div>
+  <div><label for="r">Resume *</label><input id="r" name="resume" type="file" accept=".pdf,.doc,.docx"></div>
+  <div class="g-recaptcha" style="width:304px;height:78px;border:1px solid" id="robot">I'm not a robot</div>
+  <textarea name="g-recaptcha-response" style="display:none"></textarea>
+  <button type="submit" disabled>Submit Application</button>
+</form>
+<script>
+  const q = location.search;
+  const pos = document.getElementById("pos");
+  let popup;
+  const close = () => { popup?.remove(); popup = undefined; };
+  pos.addEventListener("click", () => {
+    if (popup || /nolist/.test(q)) return;
+    popup = document.createElement("div");
+    popup.setAttribute("role", "dialog");
+    popup.innerHTML = "<ul>" + ["Intern (0 Years)", "Junior Software Engineer (0-2 Years)", "Software Engineer (0-3 Years)", "Senior Software Engineer (3-6 Years)", "Quality Assurance"].map((t) => `<li><button type="button"><span>${t}</span></button></li>`).join("") + "</ul>";
+    popup.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { pos.value = b.textContent; close(); } });
+    document.body.append(popup); // a portal, outside the form
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  document.getElementById("robot").addEventListener("click", () => {
+    document.querySelector("[name=g-recaptcha-response]").value = "token-from-the-check";
+    if (/reset/.test(q)) document.getElementById("n").value = "";
+    if (!/stuck/.test(q)) setTimeout(() => { document.querySelector("button").disabled = false; }, 900);
+  });
+  document.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await fetch("/submit", { method: "POST", body: new FormData(e.target) });
+    if (/silent/.test(q)) return; // the click did something, and the page says nothing
+    document.body.innerHTML = "<h1>Application submitted successfully</h1><p>Reference ID: SFX-20931</p>";
+  });
+</script></body></html>

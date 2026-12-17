@@ -129,6 +129,10 @@ metrics, and Telegram when `CANARY_ALERT_CHAT_ID` is set):
 A form that stays broken is reported once, and one that recovers is quiet.
 Settings: `CANARY_HOURS` (24; 0 turns the check off).
 
+*Since 2026-12-16 this is the readiness audit, described in
+[REFERENCE.md](REFERENCE.md): it checks every company, and really fills the
+form with the browser's network cut, instead of working out what it would fill.*
+
 Checks:
 - `fill-fixtures.mjs` now proves that a dry run changes nothing on every
   fixture and still finds every field a real fill fills.

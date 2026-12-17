@@ -1,10 +1,10 @@
 /**
  * Form probe: how far could the cloud browser get on real apply pages?
  *
- * Opens each page, clicks Apply if needed, and runs the filler dry with a
- * complete made-up profile: it works out what it would fill but types,
- * ticks, attaches and submits nothing (the nightly canary's check). Prints
- * one JSON line per page, then a summary.
+ * Opens each page, clicks Apply if needed, cuts the browser off from the
+ * network, and only then fills the form with a complete made-up profile
+ * (the nightly readiness check, checkForm): nothing typed can leave, and
+ * Submit is never pressed. Prints one JSON line per page, then a summary.
  *
  *   docker run --rm -v "$PWD/worker:/app/w" -v "$PWD/extension/fill.js:/app/w/fill.js" \
  *     -w /app/w matrix-worker node probe.mjs urls.json > report.jsonl
@@ -16,6 +16,7 @@
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { makeGuard } from "./guard.mjs";
+import { startEgress } from "./egress.mjs";
 import { checkForm } from "./forms.mjs";
 
 /** A complete profile, so a field left is one MATRIX really can't answer. */
@@ -50,12 +51,14 @@ const PROFILE = [
   ["experience_months", "Experience (months beyond the years)", "0"],
   ["nationality", "Nationality", "Indian"],
   ["headline", "Headline", "Software engineer building web apps"],
+  ["application_consent", "Application consent", process.env.PROBE_CONSENT ?? "Yes"],
 ].map(([key, label, value]) => ({ key, label, value }));
 
 const list = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const delay = Number(process.env.PROBE_DELAY_MS ?? 4000);
 const allowed = makeGuard([]);
-const browser = await chromium.launch({ args: ["--disable-dev-shm-usage"] });
+const egress = await startEgress();
+const browser = await chromium.launch({ args: ["--disable-dev-shm-usage", ...egress.chromiumArgs] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const results = [];
@@ -67,22 +70,20 @@ for (const t of list) {
   await sleep(delay);
 }
 await browser.close();
+await egress.close();
 
 const w = (rows) => rows.reduce((a, r) => a + r.weight, 0);
 const total = w(results);
-const opened = results.filter((r) => r.opened);
-const clear = opened.filter((r) => !r.requiredLeft?.length);
-const email = results.filter((r) => !r.opened && r.emails?.length);
-const boards = results.filter((r) => !r.opened && !r.emails?.length && r.boards?.length);
 const pct = (n) => `${Math.round((100 * n) / Math.max(total, 1))}%`;
+const by = (status) => results.filter((r) => r.status === status);
 console.error(
   [
     `pages ${results.length}, jobs they stand for ${total}`,
-    `form found: ${pct(w(opened))}`,
-    `form found, nothing required left: ${pct(w(clear))}`,
-    `form found, required questions left: ${pct(w(opened) - w(clear))}`,
-    `no form, an email address shown: ${pct(w(email))}`,
-    `no form, a job board linked: ${pct(w(boards))}`,
-    `no form, nothing found: ${pct(total - w(opened) - w(email) - w(boards))}`,
+    `ready: ${pct(w(by("ready")))}`,
+    `ready after the candidate's robot check: ${pct(w(by("user_action")))}`,
+    `needs answers from the candidate: ${pct(w(by("needs_answers")))}`,
+    `sign-in required: ${pct(w(by("auth_required")))} (with an application email on the page: ${pct(w(by("auth_required").filter((r) => r.emails?.length)))})`,
+    `blocked: ${pct(w(by("blocked")))}`,
+    `no form found, or the page failed: ${pct(w(by("failed")))} (with an application email on the page: ${pct(w(by("failed").filter((r) => r.emails?.length)))})`,
   ].join("\n"),
 );

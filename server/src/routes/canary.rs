@@ -1,15 +1,17 @@
-//! Nightly form canary (Phase 4): catches a company's apply form changing
-//! before candidates run into it.
+//! The nightly readiness audit: can MATRIX still apply at each company?
 //!
-//! Every `CANARY_HOURS` (default 24) the cloud browser asks for a list of
-//! targets: one open live job per applicant-tracking system, and one per
-//! company site. It opens each apply form and runs the filler dry, with a
-//! made-up profile: it works out what it would fill but types, ticks,
-//! attaches and submits nothing. Each result is stored in `form_canaries`
-//! and compared with the last one for that target. A form that stopped
-//! opening, or lost fields it used to fill, is flagged: in the logs, in
-//! `GET /api/admin/metrics` (`canary`), and on Telegram when
-//! `CANARY_ALERT_CHAT_ID` is set.
+//! Every `CANARY_HOURS` (default 24) each company with open jobs and no
+//! application email is due. The cloud browser asks for one at a time, so a
+//! candidate's run never waits behind the audit. It opens the apply form of
+//! one open job, cuts its own network, fills the form with a made-up profile
+//! and judges whether it could be sent (worker/readiness.mjs). Nothing is
+//! ever submitted, and no employer gets the made-up profile.
+//!
+//! Results are stored in `form_canaries` and compared with the last one for
+//! that company; what got worse is flagged in the logs, in
+//! `GET /api/admin/metrics` (`canary`) and on Telegram when
+//! `CANARY_ALERT_CHAT_ID` is set. `GET /api/admin/readiness` turns the latest
+//! results into percentages of the open jobs, counting each job once.
 
 use std::collections::HashMap;
 
@@ -20,90 +22,67 @@ use serde_json::{json, Value};
 use super::worker::Worker;
 use crate::{error::ApiResult, AppState};
 
-/// At most this many forms a night, so the canary never holds the browser
-/// away from candidates for long.
-const MAX_TARGETS: usize = 12;
+/// Companies handed to the worker per call; it asks again right after.
+const PER_CALL: usize = 1;
+/// Results older than this say nothing about today's form.
+const FRESH: &str = "7 days";
 
-/// The made-up profile the dry run matches against. Nothing is typed.
+/// The made-up profile the audit fills forms with. It answers what MATRIX
+/// requires of every candidate, plus the privacy consent, so a form that still
+/// isn't ready needs something candidates don't have by default.
 const PROFILE: &[(&str, &str, &str)] = &[
     ("full_name", "Full name", "Matrix Canary"),
     ("email", "Email", "canary@example.invalid"),
     ("phone", "Phone", "9000000000"),
-    ("location", "Current location", "Ahmedabad"),
+    ("location", "Current location", "Ahmedabad, Gujarat"),
+    ("state", "State", "Gujarat"),
     ("experience", "Total experience", "3 years"),
+    ("experience_years", "Experience (whole years)", "3"),
+    ("experience_months", "Experience (months beyond the years)", "0"),
     ("role_title", "Current role", "Software Engineer"),
     ("current_company", "Current company", "Example Ltd"),
     ("expected_ctc", "Expected CTC", "10 LPA"),
     ("notice_period", "Notice period", "30 days"),
+    ("notice_days", "Available to join (days)", "30"),
     ("current_ctc_lpa", "Current CTC (LPA)", "8"),
-    ("work_authorization", "Work authorization", "Yes"),
+    ("work_authorization", "Work authorization", "Indian citizen, authorised to work in India"),
+    ("nationality", "Nationality", "Indian"),
     ("willing_to_relocate", "Willing to relocate", "Yes"),
+    ("preferred_location", "Preferred location", "Ahmedabad"),
+    ("skills", "Skills", "React, Node.js, TypeScript"),
+    ("gender", "Gender", "Prefer not to say"),
+    ("highest_qualification", "Highest qualification", "B.E. Computer Engineering"),
     ("linkedin_url", "LinkedIn", "https://www.linkedin.com/in/example"),
     ("github_url", "GitHub", "https://github.com/example"),
     ("portfolio_url", "Portfolio", "https://example.com"),
+    ("application_consent", "Agree to employers' privacy policy and terms when you apply?", "Yes"),
 ];
 
-/// What the canary checks: the ATS name, or the host for a company's own site.
-fn target_of(url: &str, source_kind: Option<&str>) -> (String, &'static str) {
-    let ats = crate::ats::detect(url, source_kind);
-    if ats.name != "Company site" {
-        return (ats.name.to_string(), ats.name);
-    }
-    let host = url::Url::parse(url)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_ascii_lowercase()))
-        .unwrap_or_default();
-    (host, ats.name)
-}
-
-/// The worker asks whether a canary run is due, and gets its targets.
+/// The worker asks whether a check is due, and gets the next company.
 pub async fn targets(State(state): State<AppState>, _w: Worker) -> ApiResult<Json<Value>> {
     let hours = state.config.canary_hours;
     if hours == 0 {
         return Ok(Json(json!({ "due": false })));
     }
-    let due: bool = sqlx::query_scalar(&format!(
-        "SELECT COALESCE(max(checked_at) < now() - interval '{hours} hours', true) FROM form_canaries"
+    // One job per company: the one checked last time while it's open, so
+    // nights compare the same form, else the most recently seen.
+    type Due = (String, String, String, Option<String>);
+    let due: Vec<Due> = sqlx::query_as(&format!(
+        "SELECT c.id, j.id, j.source_url, j.source_kind FROM companies c \
+           LEFT JOIN LATERAL (SELECT job_id, checked_at FROM form_canaries f WHERE f.target = c.id ORDER BY checked_at DESC LIMIT 1) last ON true \
+           JOIN LATERAL (SELECT id, source_url, source_kind FROM jobs WHERE company_id = c.id AND status = 'open' AND verification = 'live' \
+                         ORDER BY id = last.job_id DESC NULLS LAST, last_checked_at DESC, id LIMIT 1) j ON true \
+         WHERE {} IS NULL AND (last.checked_at IS NULL OR last.checked_at < now() - interval '{hours} hours') \
+         ORDER BY last.checked_at NULLS FIRST, c.id LIMIT {PER_CALL}",
+        crate::apply_email::ROUTE
     ))
-    .fetch_one(&state.db)
-    .await?;
-    if !due {
-        return Ok(Json(json!({ "due": false })));
-    }
-
-    // The job each target was last checked on comes first, so nights compare
-    // the same form; otherwise the most recently seen open job.
-    let last: Vec<(String, Option<String>)> =
-        sqlx::query_as("SELECT DISTINCT ON (target) target, job_id FROM form_canaries ORDER BY target, checked_at DESC")
-            .fetch_all(&state.db)
-            .await?;
-    let last: HashMap<String, String> = last.into_iter().filter_map(|(t, j)| j.map(|j| (t, j))).collect();
-    let jobs: Vec<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, source_url, source_kind FROM jobs WHERE status = 'open' AND verification = 'live' \
-         ORDER BY last_checked_at DESC, id",
-    )
     .fetch_all(&state.db)
     .await?;
-
-    let mut picked: Vec<(String, &'static str, String, String)> = Vec::new();
-    for (id, url, kind) in &jobs {
-        let (target, ats) = target_of(url, kind.as_deref());
-        if target.is_empty() {
-            continue;
-        }
-        match picked.iter_mut().find(|p| p.0 == target) {
-            Some(p) if last.get(&target) == Some(id) => (p.2, p.3) = (id.clone(), url.clone()),
-            Some(_) => {}
-            None => picked.push((target, ats, id.clone(), url.clone())),
-        }
-    }
-    // Named ATSs first: one check covers every company on them.
-    picked.sort_by_key(|p| (p.1 == "Company site", p.0.clone()));
-    picked.truncate(MAX_TARGETS);
-
     let fields: Vec<Value> = PROFILE.iter().map(|(key, label, value)| json!({ "key": key, "label": label, "value": value })).collect();
-    let targets: Vec<Value> =
-        picked.into_iter().map(|(target, ats, job_id, url)| json!({ "target": target, "ats": ats, "jobId": job_id, "url": url })).collect();
+    let targets: Vec<Value> = due
+        .into_iter()
+        .map(|(company, job_id, url, kind)| json!({ "target": company, "ats": crate::ats::detect(&url, kind.as_deref()).name, "jobId": job_id, "url": url }))
+        .collect();
     Ok(Json(json!({ "due": !targets.is_empty(), "targets": targets, "fields": fields })))
 }
 
@@ -124,6 +103,31 @@ pub struct Check {
     #[serde(default)]
     pub captcha: bool,
     pub problem: Option<String>,
+    /// ready, user_action (only a robot check left), needs_answers,
+    /// auth_required, blocked or failed
+    #[serde(default)]
+    pub status: String,
+    /// Why, as words: consent, submit_disabled, resume_refused, …
+    #[serde(default)]
+    pub codes: Vec<String>,
+    #[serde(default)]
+    pub resume: Option<String>,
+    /// The Submit button: enabled, disabled or missing.
+    #[serde(default)]
+    pub submit: Option<String>,
+    #[serde(default)]
+    pub captcha_kind: Option<String>,
+    #[serde(default)]
+    pub asks: Vec<super::worker::Ask>,
+    #[serde(default)]
+    pub emails: Vec<crate::apply_email::Seen>,
+}
+
+const STATUSES: &[&str] = &["ready", "user_action", "needs_answers", "auth_required", "blocked", "failed"];
+
+/// The form can be sent once the candidate has answered and approved.
+fn sendable(status: &str) -> bool {
+    matches!(status, "ready" | "user_action" | "needs_answers")
 }
 
 #[derive(Deserialize)]
@@ -140,6 +144,10 @@ pub fn regression(prev: Option<&Check>, now: &Check) -> Option<String> {
     if prev.opened && !now.opened {
         let why = now.problem.as_deref().unwrap_or("no reason given");
         return Some(format!("{t}: the application form no longer opens ({why})"));
+    }
+    if sendable(&prev.status) && matches!(now.status.as_str(), "blocked" | "auth_required" | "failed") {
+        let why = now.problem.as_deref().filter(|p| !p.is_empty()).map(str::to_string).unwrap_or_else(|| now.codes.join(", "));
+        return Some(format!("{t}: the form could be sent and now can't ({}: {why})", now.status.replace('_', " ")));
     }
     if !(prev.opened && now.opened) || prev.job_id != now.job_id {
         return None;
@@ -160,24 +168,29 @@ pub fn regression(prev: Option<&Check>, now: &Check) -> Option<String> {
     None
 }
 
-type Row = (String, Option<String>, String, bool, i32, i32, Vec<String>, bool, Option<String>);
+type Row = (String, Option<String>, String, bool, i32, i32, Vec<String>, bool, Option<String>, String);
 
 /// The worker reports a canary run.
 pub async fn report(State(state): State<AppState>, _w: Worker, Json(body): Json<Report>) -> ApiResult<Json<Value>> {
     let db = &state.db;
     let mut alerts = Vec::new();
-    for mut c in body.results.into_iter().take(MAX_TARGETS * 2) {
-        c.target.truncate(200);
+    for mut c in body.results.into_iter().take(40) {
+        c.target = c.target.chars().take(200).collect();
+        if !STATUSES.contains(&c.status.as_str()) {
+            c.status = if c.opened { "blocked" } else { "failed" }.into();
+        }
+        c.codes = c.codes.into_iter().take(12).map(|v| v.chars().take(40).collect()).collect();
+        c.asks.truncate(30);
         c.problem = c.problem.map(|p| p.chars().take(300).collect());
         c.required_left = c.required_left.into_iter().take(30).map(|l| l.chars().take(200).collect()).collect();
         let prev: Option<Row> = sqlx::query_as(
-            "SELECT ats, job_id, url, opened, fields, filled, required_left, captcha, problem FROM form_canaries \
+            "SELECT ats, job_id, url, opened, fields, filled, required_left, captcha, problem, status FROM form_canaries \
              WHERE target = $1 ORDER BY checked_at DESC LIMIT 1",
         )
         .bind(&c.target)
         .fetch_optional(db)
         .await?;
-        let prev = prev.map(|(ats, job_id, url, opened, fields, filled, required_left, captcha, problem)| Check {
+        let prev = prev.map(|(ats, job_id, url, opened, fields, filled, required_left, captcha, problem, status)| Check {
             target: c.target.clone(),
             ats,
             job_id,
@@ -188,7 +201,23 @@ pub async fn report(State(state): State<AppState>, _w: Worker, Json(body): Json<
             required_left,
             captcha,
             problem,
+            status,
+            codes: vec![],
+            resume: None,
+            submit: None,
+            captcha_kind: None,
+            asks: vec![],
+            emails: vec![],
         });
+        // The form needs a sign-in, but the company's page names an address
+        // for applications: candidates apply by email from now on.
+        let email = match c.status.as_str() {
+            "auth_required" => match sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM companies WHERE id = $1)").bind(&c.target).fetch_one(db).await? {
+                true => crate::apply_email::find(db, &c.target, &c.emails).await?,
+                false => None,
+            },
+            _ => None,
+        };
         let alert = regression(prev.as_ref(), &c);
         // a job deleted since the worker was told about it
         let job_id: Option<String> = match &c.job_id {
@@ -196,8 +225,8 @@ pub async fn report(State(state): State<AppState>, _w: Worker, Json(body): Json<
             None => None,
         };
         sqlx::query(
-            "INSERT INTO form_canaries (target, ats, job_id, url, opened, fields, filled, required_left, captcha, problem, alert) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            "INSERT INTO form_canaries (target, ats, job_id, url, opened, fields, filled, required_left, captcha, problem, alert, status, codes, detail) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
         )
         .bind(&c.target)
         .bind(&c.ats)
@@ -210,6 +239,12 @@ pub async fn report(State(state): State<AppState>, _w: Worker, Json(body): Json<
         .bind(c.captcha)
         .bind(&c.problem)
         .bind(&alert)
+        .bind(&c.status)
+        .bind(&c.codes)
+        .bind(json!({
+            "resume": c.resume, "submit": c.submit, "captchaKind": c.captcha_kind,
+            "asks": c.asks, "email": email.as_ref().map(crate::apply_email::described),
+        }))
         .execute(db)
         .await?;
         if let Some(a) = alert {
@@ -229,24 +264,134 @@ pub async fn report(State(state): State<AppState>, _w: Worker, Json(body): Json<
     Ok(Json(json!({ "stored": true, "alerts": alerts })))
 }
 
-/// Latest check per target, for the admin metrics.
+/// Latest check per company, for the admin metrics.
 pub async fn latest(state: &AppState) -> ApiResult<Value> {
-    type Latest = (String, String, String, chrono::DateTime<chrono::Utc>, bool, i32, i32, Vec<String>, bool, Option<String>, Option<String>);
-    let rows: Vec<Latest> = sqlx::query_as(
-        "SELECT DISTINCT ON (target) target, ats, url, checked_at, opened, fields, filled, required_left, captcha, problem, alert \
-         FROM form_canaries ORDER BY target, checked_at DESC",
-    )
+    type Latest = (String, String, String, chrono::DateTime<chrono::Utc>, String, Vec<String>, i32, i32, Vec<String>, bool, Option<String>, Option<String>);
+    let rows: Vec<Latest> = sqlx::query_as(&format!(
+        "SELECT DISTINCT ON (target) target, ats, url, checked_at, status, codes, fields, filled, required_left, captcha, problem, alert \
+         FROM form_canaries WHERE status <> '' AND checked_at > now() - interval '{FRESH}' ORDER BY target, checked_at DESC"
+    ))
     .fetch_all(&state.db)
     .await?;
-    let broken = rows.iter().filter(|r| !r.4 || r.10.is_some()).count();
+    let broken = rows.iter().filter(|r| !sendable(&r.4) || r.11.is_some()).count();
     let checks: Vec<Value> = rows
         .into_iter()
-        .map(|(target, ats, url, at, opened, fields, filled, required_left, captcha, problem, alert)| {
-            json!({ "target": target, "ats": ats, "url": url, "checkedAt": at, "opened": opened, "fields": fields,
+        .map(|(target, ats, url, at, status, codes, fields, filled, required_left, captcha, problem, alert)| {
+            json!({ "target": target, "ats": ats, "url": url, "checkedAt": at, "status": status, "codes": codes, "fields": fields,
                     "filled": filled, "requiredLeft": required_left, "captcha": captcha, "problem": problem, "alert": alert })
         })
         .collect();
     Ok(json!({ "everyHours": state.config.canary_hours, "targets": checks.len(), "needsAttention": broken, "checks": checks }))
+}
+
+/* ------------------------------------------------------ readiness report */
+
+/// An open job, as the report counts it.
+#[derive(Clone)]
+struct Job {
+    id: String,
+    company: String,
+    ats: &'static str,
+    by_email: bool,
+}
+
+/// A company's latest check.
+#[derive(Clone, Default)]
+struct Latest {
+    job_id: Option<String>,
+    status: String,
+    codes: Vec<String>,
+    captcha_kind: Option<String>,
+    captcha: bool,
+}
+
+/// The audit's numbers, each job counted once. A company's form is checked
+/// on one job; that result stands for its open jobs on the same system, and
+/// `jobsChecked` says how many were really opened.
+fn summarize(jobs: &[Job], checks: &HashMap<String, Latest>) -> Value {
+    use std::collections::{BTreeMap, HashSet};
+    let mut seen = HashSet::new();
+    let jobs: Vec<&Job> = jobs.iter().filter(|j| seen.insert(j.id.as_str())).collect();
+    let total = jobs.len();
+    let status = |j: &Job| -> String {
+        if j.by_email {
+            return "email".into();
+        }
+        checks.get(&j.company).map(|c| c.status.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| "not_checked".into())
+    };
+    let has = |j: &Job, prefixes: &[&str]| !j.by_email && checks.get(&j.company).is_some_and(|c| c.codes.iter().any(|k| prefixes.iter().any(|p| k.starts_with(p))));
+    let count = |f: &dyn Fn(&Job) -> bool| jobs.iter().filter(|j| f(j)).count();
+    let percent = |n: usize| if total == 0 { 0.0 } else { (n as f64 * 1000.0 / total as f64).round() / 10.0 };
+    let part = |n: usize| json!({ "jobs": n, "percent": percent(n) });
+
+    let mut by_ats: BTreeMap<&str, BTreeMap<String, usize>> = BTreeMap::new();
+    let mut by_company: BTreeMap<&str, (String, usize)> = BTreeMap::new();
+    for j in &jobs {
+        *by_ats.entry(j.ats).or_default().entry(status(j)).or_default() += 1;
+        by_company.entry(&j.company).or_insert((status(j), 0)).1 += 1;
+    }
+    let mut captcha: BTreeMap<String, usize> = BTreeMap::new();
+    for j in jobs.iter().filter(|j| !j.by_email) {
+        if let Some(c) = checks.get(&j.company).filter(|c| c.captcha) {
+            *captcha.entry(c.captcha_kind.clone().unwrap_or_else(|| "captcha".into())).or_default() += 1;
+        }
+    }
+    let of = |s: &str| part(count(&|j| status(j) == s));
+    json!({
+        "jobs": total,
+        "companies": by_company.len(),
+        "companiesChecked": by_company.iter().filter(|(_, (s, _))| s != "email" && s != "not_checked").count(),
+        "jobsChecked": count(&|j| checks.get(&j.company).is_some_and(|c| c.job_id.as_deref() == Some(&j.id)) && !j.by_email),
+        "ready": of("ready"),
+        // filled and complete; the candidate does the robot check at submit
+        "userAction": of("user_action"),
+        // complete once the candidate answers the form's own questions
+        "needsAnswers": of("needs_answers"),
+        "email": of("email"),
+        "authRequired": of("auth_required"),
+        "blocked": of("blocked"),
+        "failed": of("failed"),
+        "notChecked": of("not_checked"),
+        "resumeFailures": count(&|j| has(j, &["resume_", "upload_"])),
+        "submitButtonFailures": count(&|j| has(j, &["submit_"])),
+        "consentFailures": count(&|j| has(j, &["consent"])),
+        "captcha": captcha,
+        "formsThatCanBeSent": part(count(&|j| sendable(&status(j)))),
+        "byAts": by_ats,
+        "byCompany": by_company.into_iter().map(|(c, (s, n))| json!({ "company": c, "status": s, "jobs": n, "codes": checks.get(c).map(|k| k.codes.clone()).unwrap_or_default() })).collect::<Vec<_>>(),
+    })
+}
+
+/// `GET /api/admin/readiness`: how many open jobs MATRIX can apply to now.
+pub async fn readiness(State(state): State<AppState>, headers: axum::http::HeaderMap) -> ApiResult<Json<Value>> {
+    super::admin::admin(&state, &headers)?;
+    let jobs: Vec<(String, String, String, Option<String>, bool)> = sqlx::query_as(&format!(
+        "SELECT j.id, c.id, j.source_url, j.source_kind, {} IS NOT NULL FROM jobs j JOIN companies c ON c.id = j.company_id \
+         WHERE j.status = 'open' AND j.verification = 'live' ORDER BY j.id",
+        crate::apply_email::ROUTE
+    ))
+    .fetch_all(&state.db)
+    .await?;
+    let jobs: Vec<Job> = jobs
+        .into_iter()
+        .map(|(id, company, url, kind, by_email)| Job { id, company, ats: crate::ats::detect(&url, kind.as_deref()).name, by_email })
+        .collect();
+    type Row = (String, Option<String>, String, Vec<String>, Option<String>, bool);
+    let checks: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT DISTINCT ON (target) target, job_id, status, codes, detail->>'captchaKind', captcha FROM form_canaries \
+         WHERE status <> '' AND checked_at > now() - interval '{FRESH}' ORDER BY target, checked_at DESC"
+    ))
+    .fetch_all(&state.db)
+    .await?;
+    let checks = checks
+        .into_iter()
+        .map(|(target, job_id, status, codes, captcha_kind, captcha)| (target, Latest { job_id, status, codes, captcha_kind, captcha }))
+        .collect();
+    let mut report = summarize(&jobs, &checks);
+    // An email can be prepared for all of them; sending it needs the mail server.
+    report["smtpConfigured"] = json!(state.mailer.is_some());
+    report["note"] = json!("Each company's form is checked on one open job and stands for its other open jobs. Nothing was submitted. Email jobs go out through MATRIX only when GET /api/admin/smtp shows a working login; otherwise candidates send the prepared email themselves.");
+    Ok(Json(report))
 }
 
 #[cfg(test)]
@@ -265,6 +410,13 @@ mod tests {
             required_left: required.iter().map(|s| s.to_string()).collect(),
             captcha: false,
             problem: (!opened).then(|| "I couldn't find the application form on the page.".into()),
+            status: if opened { "ready" } else { "failed" }.into(),
+            codes: vec![],
+            resume: None,
+            submit: None,
+            captcha_kind: None,
+            asks: vec![],
+            emails: vec![],
         }
     }
 
@@ -286,9 +438,39 @@ mod tests {
     }
 
     #[test]
-    fn targets_by_ats_or_host() {
-        assert_eq!(target_of("https://acme.keka.com/careers/jobdetails/1", None), ("Keka".into(), "Keka"));
-        assert_eq!(target_of("https://www.acme.in/careers/dev", None), ("acme.in".into(), "Company site"));
-        assert_eq!(target_of("https://apply.workable.com/acme/j/1", None).1, "Workable");
+    fn a_form_that_stops_being_sendable_is_flagged() {
+        let ok = check(true, 10, 7, &[]);
+        let mut now = ok.clone();
+        now.status = "blocked".into();
+        now.codes = vec!["submit_disabled".into()];
+        assert!(regression(Some(&ok), &now).unwrap().contains("submit_disabled"));
+        now.status = "auth_required".into();
+        now.problem = Some("The company asks you to sign in with Google.".into());
+        assert!(regression(Some(&ok), &now).unwrap().contains("Google"));
+        assert_eq!(regression(Some(&now), &now), None, "said once");
+    }
+
+    #[test]
+    fn percentages_count_each_job_once() {
+        let job = |id: &str, company: &str, by_email| Job { id: id.into(), company: company.into(), ats: "Keka", by_email };
+        // "a1" is listed twice, as a crawl may do
+        let jobs = [job("a1", "a", false), job("a1", "a", false), job("a2", "a", false), job("b1", "b", false), job("m1", "m", true), job("n1", "n", false)];
+        let mut checks = HashMap::new();
+        checks.insert("a".to_string(), Latest { job_id: Some("a1".into()), status: "user_action".into(), captcha: true, captcha_kind: Some("text".into()), ..Default::default() });
+        checks.insert("b".to_string(), Latest { job_id: Some("b1".into()), status: "blocked".into(), codes: vec!["resume_refused".into(), "submit_disabled".into()], ..Default::default() });
+        // an old check of a company that has an email route now counts for nothing
+        checks.insert("m".to_string(), Latest { job_id: Some("m1".into()), status: "blocked".into(), codes: vec!["submit_missing".into()], ..Default::default() });
+        let r = summarize(&jobs, &checks);
+        assert_eq!(r["jobs"], 5);
+        assert_eq!(r["userAction"], json!({ "jobs": 2, "percent": 40.0 }));
+        assert_eq!(r["email"]["jobs"], 1);
+        assert_eq!(r["blocked"]["percent"], 20.0);
+        assert_eq!(r["notChecked"]["jobs"], 1);
+        assert_eq!((&r["jobsChecked"], &r["companiesChecked"]), (&json!(2), &json!(2)));
+        assert_eq!((&r["resumeFailures"], &r["submitButtonFailures"]), (&json!(1), &json!(1)));
+        assert_eq!(r["captcha"], json!({ "text": 2 }));
+        let sum: u64 = ["ready", "userAction", "needsAnswers", "email", "authRequired", "blocked", "failed", "notChecked"].iter().map(|k| r[*k]["jobs"].as_u64().unwrap()).sum();
+        assert_eq!(sum, 5, "every job is in exactly one group");
+        assert_eq!(summarize(&[], &HashMap::new())["jobs"], 0);
     }
 }

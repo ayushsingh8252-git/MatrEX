@@ -16,6 +16,10 @@ can't answer. A clear form still needs the candidate's approval, and
 sometimes a robot check they complete themselves. Clear is the ceiling for a
 listing, not a guarantee.
 
+*This is how the figures up to Phase 6 were measured. They counted a form as
+clear when its fields matched, which turned out to be too generous. Phase 7
+measures again, with the form really filled and its Submit button checked.*
+
 ## Baseline (2026-12-10, 199 live jobs, 33 sites)
 
 | Outcome | Share of jobs |
@@ -75,7 +79,9 @@ What blocks them, from the probe:
    - stays within the existing per-company and daily limits;
    - is recorded in the audit log;
    - is off unless SMTP is configured.
-7. **Dry runs for measurement.** Probes and the nightly check type nothing.
+7. **Nothing leaves the page when measuring.** Probes and the nightly audit
+   fill the form only after the browser's network is cut, with a made-up
+   profile, and never press Submit.
 
 ## Phases
 
@@ -189,3 +195,26 @@ The filler also got wider: dropdowns whose options load late (Workday), work-exp
 | No form found (Zignuts' contact page) | 5% |
 
 Eight sites timed out on the test machine's network during this run; their result is taken from the run before. The account-site forms sit behind a login, so they are covered by fixtures (`workday-style.html`) and the extension e2e, not by the live probe.
+
+### Phase 7: proof instead of field counts (2026-12-16)
+
+Forms were counted as clear although they could not be sent: the consent box was left unticked, the resume box was hidden, Submit was disabled, or the "form" was a sign-in page. The worker now fills each form, then checks that it can be sent (`worker/readiness.mjs`). A submission counts only when the page confirms it. See [REFERENCE.md](REFERENCE.md).
+
+Measured on 192 open jobs at 32 companies. 56 live pages were filled with the network cut, and each stands for its company's other jobs. Each job is counted once. The profile was complete and had allowed required consents. Nothing was submitted.
+
+| What an application needs | Jobs | Share |
+|---|---|---|
+| Form: approval, and the candidate does the robot check | 66 | 34.4% |
+| Email to the company's published address: approval | 41 | 21.4% |
+| Form behind a sign-in (Zignuts) or Apply opens an email (Sufalam): email to the official address, approval | 18 | 9.4% |
+| **Approval, and at most a robot check** | **125** | **65.1%** |
+| Form, after the candidate answers its own questions | 27 | 14.1% |
+| **With those answers** | **152** | **79.2%** |
+| The candidate's own account (AIS Technolabs 37, Openxcell 1) | 38 | 19.8% |
+| No form found (Mastercard) | 2 | 1.0% |
+
+Measured the same way, the code before this phase reached 29%.
+
+- The 59 email jobs (30.7%) need working SMTP. Without it MATRIX can send 34.4%, or 48.4% with answers, and the candidate sends the emails.
+- These are forms that can be sent, not applications that were. Real results are in `submissions` and `browser.outcomesByAts`.
+- Going past 79% needs the candidate's own sign-in, where the extension fills the pages.

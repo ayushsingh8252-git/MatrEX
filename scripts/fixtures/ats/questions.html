@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- The answer types other fixtures don't have: dates in four shapes, a
+     list where several boxes may be ticked, a statement of fact, a sign-up,
+     and a question that appears only after another is answered. -->
+<html><head><title>Questions</title></head><body>
+<form novalidate>
+  <label for="n">Full name *</label><input id="n" name="n" required>
+  <label for="e">Email *</label><input id="e" name="e" type="email" required>
+  <label for="dob">Date of birth *</label><input id="dob" name="dob" type="date" required min="1950-01-01" max="2008-12-31">
+  <label for="joined">When did you join your current company? *</label><input id="joined" name="joined" type="month" required>
+  <label for="left">Last working date *</label><input id="left" name="left" type="text" placeholder="MM/DD/YYYY" required>
+  <label for="grad">Graduation date *</label><input id="grad" name="grad" class="hasDatepicker" placeholder="DD MMM YYYY" readonly required>
+  <fieldset><legend>Which shifts can you work? *</legend>
+    <label><input type="checkbox" name="shift" value="1"> Morning</label><label><input type="checkbox" name="shift" value="2"> Evening, late</label><label><input type="checkbox" name="shift" value="3"> Night</label></fieldset>
+  <label><input type="checkbox" id="fact" required> I have worked on a payments product before</label>
+  <label><input type="checkbox" id="news"> Send me marketing updates</label>
+  <label for="car">Do you own a vehicle? *</label><select id="car" name="car" required><option value="">Select</option><option>Yes</option><option>No</option></select>
+  <div id="more"></div>
+  <label><input type="checkbox" id="terms" required> I agree to the privacy policy</label>
+  <button type="submit">Send application</button>
+</form>
+<script>
+  document.getElementById("car").addEventListener("change", (e) => {
+    document.getElementById("more").innerHTML = e.target.value === "Yes" ? '<label for="lic">Driving licence type *</label><input id="lic" name="lic" required>' : "";
+  });
+</script></body></html>

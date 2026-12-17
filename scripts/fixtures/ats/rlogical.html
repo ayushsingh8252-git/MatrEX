@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Rlogical's WordPress form, trimmed from the real page (2026-12): the
+     relocation question is the first option of a hidden <select> behind a
+     select2 widget, and the resume box takes only .pdf and .doc. -->
+<html><head><title>Careers</title><style>.select2-hidden-accessible{position:absolute!important;clip:rect(0 0 0 0)!important;width:1px!important;height:1px!important;overflow:hidden!important}.sel{display:inline-block;width:300px;height:30px;border:1px solid}</style></head><body>
+<p>Thank you for your interest in joining us. Apply below.</p>
+<form class="wpcf7-form init" novalidate>
+  <p><span class="wpcf7-form-control-wrap" data-name="your-name"><input class="wpcf7-text wpcf7-validates-as-required" aria-required="true" aria-invalid="false" placeholder="Name" type="text" name="your-name"></span></p>
+  <p><span class="wpcf7-form-control-wrap" data-name="your-email"><input class="wpcf7-email wpcf7-validates-as-required" aria-required="true" aria-invalid="false" placeholder="Email" type="email" name="your-email"></span></p>
+  <p><span class="wpcf7-form-control-wrap" data-name="current_location"><input class="wpcf7-text wpcf7-validates-as-required" aria-required="true" aria-invalid="false" placeholder="Current Location" type="text" name="current_location"></span></p>
+  <div class="form-group"><p><span class="wpcf7-form-control-wrap" data-name="relocate"><select class="wpcf7-select wpcf7-validates-as-required selc select2-hidden-accessible" aria-required="true" aria-invalid="false" name="relocate" tabindex="-1" aria-hidden="true"><option value="">--Are you willing to relocate?--</option><option value="Yes">Yes</option><option value="No">No</option></select><span class="select2 select2-container select2-container--default sel" dir="ltr"><span class="selection"><span class="select2-selection" role="combobox" aria-haspopup="true" aria-expanded="false" tabindex="0" aria-labelledby="select2-relocate"><span class="select2-selection__rendered" id="select2-relocate">--Are you willing to relocate?--</span></span></span></span></span></p></div>
+  <div><label for="career_resume_data">Attach resume<small> (.pdf/.doc)</small></label><input class="wpcf7-file wpcf7-validates-as-required resume" id="career_resume_data" accept=".pdf,.doc" aria-required="true" type="file" name="resume"></div>
+  <div><p>Input this code*: <img width="72" height="24" alt="captcha"></p><input size="4" maxlength="4" class="wpcf7-captchar" aria-invalid="false" placeholder="Enter captcha code" type="text" name="captcha-170"></div>
+  <input class="wpcf7-submit" type="submit" value="Submit">
+  <div class="wpcf7-response-output" aria-hidden="true"></div>
+</form>
+<script>
+  const sel = document.querySelector("[name=relocate]");
+  sel.addEventListener("change", () => { document.getElementById("select2-relocate").textContent = sel.selectedOptions[0].text; });
+  document.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const j = await (await fetch("/submit", { method: "POST", body: new FormData(e.target) })).json();
+    const out = document.querySelector(".wpcf7-response-output");
+    out.textContent = j.ok ? "Thank you for your message. It has been sent." : "One or more fields have an error. Please check and try again.";
+    if (j.ok) e.target.reset();
+  });
+</script></body></html>

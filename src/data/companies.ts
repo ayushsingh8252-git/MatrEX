@@ -1759,6 +1759,8 @@ export const companies: Company[] = [
     tint: "#1d4ed8",
     website: "https://www.sufalamtech.com/",
     careerPageUrl: "https://www.sufalamtech.com/career",
+    // Its jobs' Apply button writes to this address (checked 2026-12-15).
+    applyEmail: "career@sufalamtech.com",
     careerPageStatus: "verified",
     industry: "IT Services",
     tags: ["Web", "Mobile", "eCommerce", "Cloud"],
@@ -2010,6 +2012,8 @@ export const companies: Company[] = [
     tint: "#0e7490",
     website: "https://zignuts.com/",
     careerPageUrl: "https://zignuts.com/current-openings",
+    // Its form needs a Google sign-in; its job pages name this address (checked 2026-12-15).
+    applyEmail: "talent@zignuts.com",
     careerPageStatus: "verified",
     industry: "AI & Data",
     tags: ["AI", "Web", "Mobile", "Dedicated Teams"],

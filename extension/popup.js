@@ -77,6 +77,7 @@ async function fill(run, btn) {
     await chrome.storage.local.set({ pages });
     $("result-title").textContent = `${step > 1 ? `Page ${step}: f` : "F"}illed ${out.filled.length} field${out.filled.length === 1 ? "" : "s"}${out.resume ? " and attached your resume" : ""}`;
     const items = out.left.length ? out.left.map((l) => `Left for you: ${l}`) : ["Every field we found is filled."];
+    if (out.resumeProblem) items.unshift(`Resume not attached: ${out.resumeProblem}`);
     $("result-list").replaceChildren(
       ...items.map((t) => {
         const li = document.createElement("li");

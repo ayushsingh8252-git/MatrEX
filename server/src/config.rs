@@ -101,6 +101,9 @@ pub struct Config {
     pub smtp_url: Option<Secret>,
     /// The address those emails come from (SMTP_FROM).
     pub smtp_from: Option<String>,
+    /// Shared secret of the delivery-report webhook (EMAIL_WEBHOOK_SECRET,
+    /// 32+ characters; routes/email_events.rs). Unset: the webhook is off.
+    pub email_webhook_secret: Option<Secret>,
     /// How often the cloud browser checks real apply forms (CANARY_HOURS,
     /// default 24; 0 turns the check off).
     pub canary_hours: u64,
@@ -126,6 +129,61 @@ pub struct GoogleOAuth {
     pub userinfo_url: String,
 }
 
+/// The mail server and sender, from either form of settings (audit MX-04):
+///
+/// - SMTP_URL (smtp://user:pass@host:587?tls=required, smtps://…) and SMTP_FROM;
+/// - or SMTP_HOST, SMTP_PORT (default 587; 465 means implicit TLS),
+///   SMTP_USER, SMTP_PASSWORD and SMTP_FROM; SMTP_TLS=off only for a local
+///   test sink.
+///
+/// SMTP_FROM may be left out when SMTP_USER is an email address. Some
+/// settings without the rest is an error, so email is never silently off.
+pub fn smtp_settings(get: impl Fn(&str) -> Option<String>) -> anyhow::Result<(Option<Secret>, Option<String>)> {
+    let get = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let user = get("SMTP_USER");
+    let looks_like_email = |v: &str| v.parse::<lettre::Address>().is_ok();
+    let from = get("SMTP_FROM").or_else(|| user.clone().filter(|u| looks_like_email(u)));
+    if let Some(f) = &from {
+        anyhow::ensure!(looks_like_email(f), "SMTP_FROM must be an email address");
+    }
+    if let Some(raw) = get("SMTP_URL") {
+        let u = url::Url::parse(&raw).map_err(|_| anyhow::anyhow!("SMTP_URL isn't a URL"))?;
+        anyhow::ensure!(matches!(u.scheme(), "smtp" | "smtps"), "SMTP_URL must start with smtp:// or smtps://");
+        anyhow::ensure!(u.host_str().is_some(), "SMTP_URL has no host");
+        let from = from.or_else(|| {
+            let name = url::form_urlencoded::parse(format!("v={}", u.username()).as_bytes()).next().map(|(_, v)| v.into_owned());
+            name.filter(|n| looks_like_email(n))
+        });
+        anyhow::ensure!(from.is_some(), "SMTP_URL is set: set SMTP_FROM, the address application emails come from");
+        return Ok((Some(Secret(raw)), from));
+    }
+    let Some(host) = get("SMTP_HOST") else {
+        let stray: Vec<&str> = ["SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"].into_iter().filter(|k| get(k).is_some()).collect();
+        anyhow::ensure!(stray.is_empty(), "{} set without SMTP_HOST (or SMTP_URL): set the mail server too, or remove them", stray.join(", "));
+        return Ok((None, None));
+    };
+    let port: u16 = match get("SMTP_PORT") {
+        Some(p) => p.parse().map_err(|_| anyhow::anyhow!("SMTP_PORT must be a port number"))?,
+        None => 587,
+    };
+    let password = get("SMTP_PASSWORD");
+    anyhow::ensure!(user.is_some() == password.is_some(), "set both SMTP_USER and SMTP_PASSWORD, or neither");
+    let tls_off = matches!(get("SMTP_TLS").as_deref(), Some("off" | "none" | "false"));
+    let scheme = if port == 465 && !tls_off { "smtps" } else { "smtp" };
+    let mut u = url::Url::parse(&format!("{scheme}://placeholder:{port}")).expect("static URL");
+    u.set_host(Some(&host)).map_err(|_| anyhow::anyhow!("SMTP_HOST isn't a host name"))?;
+    if let (Some(user), Some(password)) = (&user, &password) {
+        // set_username / set_password percent-encode, so '@', ':' and spaces are safe
+        u.set_username(user).map_err(|_| anyhow::anyhow!("SMTP_USER can't be used"))?;
+        u.set_password(Some(password)).map_err(|_| anyhow::anyhow!("SMTP_PASSWORD can't be used"))?;
+    }
+    if scheme == "smtp" && !tls_off {
+        u.set_query(Some("tls=required"));
+    }
+    anyhow::ensure!(from.is_some(), "SMTP_HOST is set: set SMTP_FROM, the address application emails come from");
+    Ok((Some(Secret(u.to_string())), from))
+}
+
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let var = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
@@ -148,6 +206,7 @@ impl Config {
                 .filter(|v| !v.is_empty())
                 .map(Secret)
         };
+        let (smtp_url, smtp_from) = smtp_settings(|k| std::env::var(k).ok())?;
         let cors_origin = var("CORS_ORIGIN", "http://localhost:5173");
         let telegram_bot_token = std::env::var("TELEGRAM_BOT_TOKEN")
             .ok()
@@ -256,8 +315,9 @@ impl Config {
                 .map(|v| v.trim().to_string())
                 .filter(|v| v.len() >= 32)
                 .map(Secret),
-            smtp_url: secret("SMTP_URL"),
-            smtp_from: text("SMTP_FROM"),
+            smtp_url,
+            smtp_from,
+            email_webhook_secret: secret("EMAIL_WEBHOOK_SECRET").filter(|s| s.expose().len() >= 32),
             canary_hours: var("CANARY_HOURS", "24").parse().unwrap_or(24),
             canary_alert_chat: text("CANARY_ALERT_CHAT_ID").and_then(|v| v.parse().ok()),
             telegram_api_base: std::env::var("TELEGRAM_API_BASE")
@@ -266,5 +326,79 @@ impl Config {
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| "https://api.telegram.org".to_string()),
         })
+    }
+}
+
+#[cfg(test)]
+mod smtp_tests {
+    use super::smtp_settings;
+
+    fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |k| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
+    }
+
+    #[test]
+    fn host_user_password_form_turns_email_on() {
+        // the form the audit found in .env (MX-04)
+        let (url, from) = smtp_settings(env(&[("SMTP_HOST", "smtp.gmail.com"), ("SMTP_PORT", "587"), ("SMTP_USER", "me@gmail.com"), ("SMTP_PASSWORD", "abcd efgh ijkl mnop")])).unwrap();
+        let url = url.unwrap();
+        assert_eq!(url.expose(), "smtp://me%40gmail.com:abcd%20efgh%20ijkl%20mnop@smtp.gmail.com:587?tls=required");
+        assert_eq!(from.as_deref(), Some("me@gmail.com"));
+        // and lettre reads it back
+        assert!(lettre::AsyncSmtpTransport::<lettre::Tokio1Executor>::from_url(url.expose()).is_ok());
+    }
+
+    #[test]
+    fn port_465_is_implicit_tls_and_odd_passwords_are_encoded() {
+        let (url, _) = smtp_settings(env(&[("SMTP_HOST", "mail.example.com"), ("SMTP_PORT", "465"), ("SMTP_USER", "apply"), ("SMTP_PASSWORD", "p@ss:w/rd#1"), ("SMTP_FROM", "apply@example.com")])).unwrap();
+        let u = url::Url::parse(url.unwrap().expose()).unwrap();
+        assert_eq!(u.scheme(), "smtps");
+        assert_eq!(u.host_str(), Some("mail.example.com"));
+        assert_eq!(u.port(), Some(465));
+        assert_eq!(u.query(), None);
+        assert_eq!(url::form_urlencoded::parse(format!("v={}", u.password().unwrap()).as_bytes()).next().unwrap().1, "p@ss:w/rd#1");
+    }
+
+    #[test]
+    fn url_form_still_works_and_from_may_come_from_its_user() {
+        let (url, from) = smtp_settings(env(&[("SMTP_URL", "smtps://bot%40example.com:pw@smtp.example.com")])).unwrap();
+        assert!(url.is_some());
+        assert_eq!(from.as_deref(), Some("bot@example.com"));
+        let (_, from) = smtp_settings(env(&[("SMTP_URL", "smtp://sink:2525"), ("SMTP_FROM", "apply@matrix.test")])).unwrap();
+        assert_eq!(from.as_deref(), Some("apply@matrix.test"));
+    }
+
+    #[test]
+    fn local_sink_without_tls() {
+        let (url, from) = smtp_settings(env(&[("SMTP_HOST", "host.docker.internal"), ("SMTP_PORT", "2525"), ("SMTP_TLS", "off"), ("SMTP_FROM", "apply@matrix.test")])).unwrap();
+        assert_eq!(url.unwrap().expose(), "smtp://host.docker.internal:2525");
+        assert_eq!(from.as_deref(), Some("apply@matrix.test"));
+    }
+
+    #[test]
+    fn nothing_set_is_off() {
+        let (url, from) = smtp_settings(env(&[])).unwrap();
+        assert!(url.is_none() && from.is_none());
+    }
+
+    #[test]
+    fn half_configured_is_an_error_not_silently_off() {
+        assert!(smtp_settings(env(&[("SMTP_USER", "me@gmail.com"), ("SMTP_PASSWORD", "x")])).is_err(), "no host");
+        assert!(smtp_settings(env(&[("SMTP_HOST", "smtp.example.com"), ("SMTP_USER", "me@example.com")])).is_err(), "no password");
+        assert!(smtp_settings(env(&[("SMTP_HOST", "smtp.example.com"), ("SMTP_USER", "apply"), ("SMTP_PASSWORD", "x")])).is_err(), "no sender address");
+        assert!(smtp_settings(env(&[("SMTP_URL", "smtp://smtp.example.com")])).is_err(), "URL without SMTP_FROM");
+        assert!(smtp_settings(env(&[("SMTP_URL", "https://smtp.example.com"), ("SMTP_FROM", "a@b.co")])).is_err(), "wrong scheme");
+        assert!(smtp_settings(env(&[("SMTP_HOST", "smtp.example.com"), ("SMTP_PORT", "abc"), ("SMTP_FROM", "a@b.co")])).is_err(), "bad port");
+        assert!(smtp_settings(env(&[("SMTP_HOST", "smtp.example.com"), ("SMTP_FROM", "not an address")])).is_err(), "bad from");
+    }
+
+    #[test]
+    fn errors_never_contain_the_password() {
+        for e in [
+            smtp_settings(env(&[("SMTP_HOST", "smtp.example.com"), ("SMTP_USER", "apply"), ("SMTP_PASSWORD", "hunter2-secret")])).unwrap_err(),
+            smtp_settings(env(&[("SMTP_URL", "smtp://u:hunter2-secret@smtp.example.com")])).unwrap_err(),
+        ] {
+            assert!(!format!("{e:#}").contains("hunter2"));
+        }
     }
 }

@@ -22,6 +22,7 @@ pub(crate) mod history;
 mod insights;
 pub(crate) mod chats;
 mod contacts;
+mod email_events;
 
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -36,6 +37,7 @@ use crate::{error::ApiResult, AppState};
 const JSON_LIMIT: usize = 256 * 1024;
 
 pub use admin::spawn_retention;
+pub use auth::valid_email;
 pub use worker::LiveMap;
 
 pub fn router(state: AppState) -> Router {
@@ -59,7 +61,12 @@ pub fn router(state: AppState) -> Router {
         .route("/sources", get(discovery::sources))
         .route("/admin/crawl", post(discovery::run_crawl))
         .route("/admin/metrics", get(admin::metrics))
+        .route("/admin/ats-analytics", get(admin::ats_analytics))
         .route("/admin/retention", post(admin::retention))
+        .route("/admin/readiness", get(canary::readiness))
+        .route("/admin/smtp", get(admin::smtp))
+        .route("/admin/smtp/test", post(admin::smtp_test))
+        .route("/admin/smtp/confirm", post(admin::smtp_confirm))
         .route("/admin/contacts", post(contacts::run_now))
         .route("/contacts/removal", post(contacts::removal))
         .route("/me/audit", get(admin::my_audit))
@@ -143,6 +150,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me/agent/runs/{id}/answers", post(agent::answer_many))
         .route("/me/agent/runs/{id}/approve", post(agent::approve))
         .route("/me/agent/runs/{id}/confirm", post(agent::confirm))
+        .route("/me/agent/runs/{id}/reconcile", post(agent::reconcile))
         .route("/me/agent/runs/{id}/cancel", post(agent::cancel))
         .route("/me/agent/runs/{id}/browser", post(agent::browser_fill))
         .route("/me/agent/runs/{id}/send", post(agent::send))
@@ -151,6 +159,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me/agent/runs/{id}/self", post(agent::browser_self))
         .route("/me/agent/runs/{id}/shots/{seq}", get(agent::shot))
         // the cloud browser worker (WORKER_TOKEN)
+        .route("/email/events", post(email_events::receive))
         .route("/worker/claim", post(worker::claim))
         .route("/worker/canary", get(canary::targets).post(canary::report))
         .route(

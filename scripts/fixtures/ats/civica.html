@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- Civica's Workable form, trimmed from the real page (2026-12): lists are
+     read-only inputs with role=combobox and a hidden required twin, radios
+     are drawn divs around hidden inputs, and the consent is a yes/no radio. -->
+<html><head><title>Civica</title><style>.off{position:absolute;opacity:0;width:1px;height:1px}[role=radio]{display:inline-block;width:16px;height:16px;border:1px solid}</style></head><body>
+<form novalidate>
+  <label><span id="fn_l">First name</span><input name="firstname" required aria-labelledby="fn_l"></label>
+  <label><span id="ln_l">Last name</span><input name="lastname" required aria-labelledby="ln_l"></label>
+  <label><span id="em_l">Email</span><input name="email" type="email" required aria-labelledby="em_l"></label>
+  <div><span id="res_l">Resume</span><div><label tabindex="0" role="button" for="resume_in" id="d_res">Choose file</label></div><input data-ui="resume" tabindex="-1" id="resume_in" type="file" aria-labelledby="res_l d_res" accept=".pdf,.doc,.docx" class="off" required></div>
+  <div><span><strong>*</strong></span><span id="q1_l"><strong>Do you currently work at Civica?</strong></span>
+    <fieldset role="radiogroup" data-ui="CA_37602" aria-labelledby="q1_l">
+      <label role="presentation"><div role="radio" aria-checked="false" aria-required="true" tabindex="0"><input aria-required="true" required tabindex="-1" aria-hidden="true" type="radio" name="CA_37602" class="off" value="1"></div><span><svg width="1" height="1"><text>SVGs not supported by this browser.</text></svg>Yes (if yes please apply via the internal careers site)</span></label>
+      <label role="presentation"><div role="radio" aria-checked="false" aria-required="true" tabindex="-1"><input aria-required="true" required tabindex="-1" aria-hidden="true" type="radio" name="CA_37602" class="off" value="2"></div><span>No</span></label>
+    </fieldset></div>
+  <div class="q"><span><strong>*</strong></span><span id="CA_15702_label"><strong>Role Preference - Civica Job Family</strong></span>
+    <div data-ui="CA_15702"><label><div><input id="i_15702" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="l_15702" aria-autocomplete="list" aria-labelledby="CA_15702_label" placeholder="Select an option…" type="text" value="" readonly data-options="Bid Management|Business Analysis, UX & UR|Customer & Application Support|Software Development"></div></label><input name="CA_15702" required class="off" tabindex="-1" aria-hidden="true" value=""></div></div>
+  <div class="q"><span><strong>*</strong></span><span id="CA_9_label"><strong>Do you currently have the right to work in the UK?</strong></span>
+    <div data-ui="CA_9"><label><div><input id="i_9" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="l_9" aria-autocomplete="none" aria-labelledby="CA_9_label" placeholder="Select an option…" type="text" value="" readonly data-options="Yes|No|I require Visa sponsorship"></div></label><input name="CA_9" required class="off" tabindex="-1" aria-hidden="true" value=""></div></div>
+  <div><span><strong>*</strong></span><span id="gdpr_l"><strong>Civica will process your personal data in line with our privacy notice to handle this application. Do you consent to this?</strong></span>
+    <fieldset role="radiogroup" aria-labelledby="gdpr_l">
+      <label role="presentation"><div role="radio" aria-checked="false" tabindex="0"><input required tabindex="-1" aria-hidden="true" type="radio" name="gdpr" class="off" value="y"></div><span>YES</span></label>
+      <label role="presentation"><div role="radio" aria-checked="false" tabindex="-1"><input required tabindex="-1" aria-hidden="true" type="radio" name="gdpr" class="off" value="n"></div><span>NO</span></label>
+    </fieldset></div>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+  for (const r of document.querySelectorAll("input[type=radio]")) r.addEventListener("change", () => {
+    for (const o of document.querySelectorAll(`input[name="${r.name}"]`)) o.parentElement.setAttribute("aria-checked", String(o.checked));
+  });
+  for (const box of document.querySelectorAll("[role=combobox]")) {
+    const close = () => { document.getElementById(box.getAttribute("aria-controls"))?.remove(); box.setAttribute("aria-expanded", "false"); };
+    box.addEventListener("click", () => setTimeout(() => {
+      if (document.getElementById(box.getAttribute("aria-controls"))) return;
+      const ul = document.createElement("ul"); ul.setAttribute("role", "listbox"); ul.id = box.getAttribute("aria-controls");
+      for (const t of box.dataset.options.split("|")) { const li = document.createElement("li"); li.setAttribute("role", "option"); li.textContent = t; li.addEventListener("click", () => { box.value = t; box.closest(".q").querySelector("input[required]").value = t; close(); }); ul.append(li); }
+      box.closest(".q").append(ul); box.setAttribute("aria-expanded", "true");
+    }, 120));
+    box.addEventListener("keydown", (e) => e.key === "Escape" && close());
+  }
+  document.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await fetch("/submit", { method: "POST", body: new FormData(e.target) });
+    document.body.innerHTML = "<h2>Thank you for your application!</h2>";
+  });
+</script></body></html>

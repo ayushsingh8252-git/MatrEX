@@ -3,7 +3,7 @@ import { ClipboardList, Plus, Trash2 } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Notice, Skeleton } from "@/components/ui/Feedback";
-import { Field, Input, Textarea } from "@/components/ui/Form";
+import { Field, Input, Select, Textarea } from "@/components/ui/Form";
 import { useAppState } from "@/store/AppState";
 import { api, ApiError, type AnswerBank } from "@/services/api";
 
@@ -98,6 +98,14 @@ export function ApplicationAnswersCard() {
                     hint={s.hint}
                     htmlFor={`ans-${s.key}`}
                   >
+                    {s.key === "application_consent" ? (
+                      // A clear yes or no, in one click.
+                      <Select id={`ans-${s.key}`} value={/^y/i.test(s.answer ?? "") ? "Yes" : s.answer ? "No" : ""} disabled={saving === s.key} onChange={(e) => save(s.key, e.target.value)}>
+                        <option value="">Ask me each time</option>
+                        <option value="Yes">Yes</option>
+                        <option value="No">No</option>
+                      </Select>
+                    ) : (
                     <div className="flex gap-2">
                       <Input
                         id={`ans-${s.key}`}
@@ -110,6 +118,7 @@ export function ApplicationAnswersCard() {
                         Save
                       </Button>
                     </div>
+                    )}
                   </Field>
                 );
               })}

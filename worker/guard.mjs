@@ -3,28 +3,20 @@
  * pages, so a link to an internal address (the database, the API, a cloud
  * metadata endpoint) must not be followed: only public http(s) hosts, plus
  * the hosts in WORKER_ALLOW_HOSTS (for tests).
+ *
+ * This is the early check, used before a page is opened and on each request
+ * Playwright sees, so a refusal has a clear reason. It is not what keeps the
+ * browser in: that is egress.mjs, the proxy every connection goes through,
+ * which also connects to the address it checked (no DNS rebinding) and sees
+ * redirects and WebSockets.
  */
 import dns from "node:dns/promises";
 import net from "node:net";
+import { blockedIp } from "./egress.mjs";
 
+/** True for any address the browser must not reach (see egress.mjs blockedIp). */
 export function privateIp(ip) {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 198 && (b === 18 || b === 19)) ||
-      a >= 224
-    );
-  }
-  const v = ip.toLowerCase();
-  if (v.startsWith("::ffff:")) return privateIp(v.slice(7));
-  return v === "::" || v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80");
+  return blockedIp(ip) !== null;
 }
 
 export function makeGuard(allowHosts = [], lookup = (h) => dns.lookup(h, { all: true })) {
@@ -49,6 +41,8 @@ export function makeGuard(allowHosts = [], lookup = (h) => dns.lookup(h, { all: 
           .then((addrs) => addrs.length > 0 && addrs.every((a) => !privateIp(a.address)))
           .catch(() => false),
       );
+      // a name's answer can change: don't keep it for the whole run
+      setTimeout(() => cache.delete(host), 60_000).unref?.();
     }
     return cache.get(host);
   };

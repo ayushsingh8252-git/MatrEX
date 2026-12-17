@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- Apexon's form (WPForms), trimmed from the real page (2026-12): its lists
+     are drawn by Choices.js, which leaves only the chosen option in the real
+     select. The script behaves as the widget does: a click opens the list and
+     a mousedown on an item picks it. -->
+<html><head><title>Apply</title></head><body>
+<form class="wpforms-form">
+  <div><label for="n">Name <span class="wpforms-required-label">*</span></label><input id="n" name="n" required></div>
+  <div><label for="e">Email <span class="wpforms-required-label">*</span></label><input id="e" name="e" type="email" required></div>
+  <div><label for="f50">Current Location <span class="wpforms-required-label">*</span></label>
+    <div class="choices" data-type="select-one" role="listbox"><div class="choices__inner"><select id="f50" name="f50" class="choices__input"><option value="">Current Location</option></select></div>
+      <div class="choices__list choices__list--dropdown" hidden></div></div></div>
+  <div><label for="cv">Resume <span class="wpforms-required-label">*</span></label><input id="cv" name="cv" type="file" accept=".pdf,.doc,.docx" required></div>
+  <button type="submit">Submit</button>
+</form>
+<script>
+  const box = document.querySelector(".choices"), list = box.querySelector(".choices__list--dropdown"), real = box.querySelector("select");
+  const draw = () => {
+    list.innerHTML = ["", "India", "United Kingdom", "United States"].map((v) => `<div class="choices__item choices__item--choice${v ? " choices__item--selectable" : " choices__placeholder choices__item--disabled"}" role="option" data-value="${v}">${v || "Current Location"}</div>`).join("");
+  };
+  draw();
+  box.querySelector(".choices__inner").addEventListener("click", () => { draw(); list.hidden = false; });
+  list.addEventListener("mousedown", (e) => {
+    const v = e.target.closest("[data-value]")?.dataset.value;
+    if (list.hidden || !v) return;
+    real.innerHTML = `<option value="${v}" selected>${v}</option>`;
+    list.hidden = true;
+    real.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  document.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await fetch("/submit", { method: "POST", body: new FormData(e.target) });
+    document.body.innerHTML = "<p>Thank you for applying. We have received your application.</p>";
+  });
+</script></body></html>
