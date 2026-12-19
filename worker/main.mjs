@@ -32,7 +32,7 @@
 import { chromium } from "playwright";
 import { makeGuard } from "./guard.mjs";
 import { startEgress } from "./egress.mjs";
-import { VIEW, CODE_BOX, applyEmail, captchaIn, captchaPassed, captchaToView, checkForm, checkReady, clickApply, emailRoutes, fillSteps, findWall, formFrame, guardedContext, open, pressSubmit, readyAfterCheck, toForm } from "./forms.mjs";
+import { VIEW, CODE_BOX, applyEmail, captchaIn, captchaPassed, captchaToView, checkForm, checkReady, clickApply, emailRoutes, fillSteps, findBlock, findWall, formFrame, guardedContext, open, pressSubmit, readyAfterCheck, toForm } from "./forms.mjs";
 import { emailFromUrl } from "./readiness.mjs";
 import { Pipeline, detectAdapter, stopState } from "./adapters.mjs";
 import { matrixFill } from "./fill.js";
@@ -245,6 +245,12 @@ async function work(browser, job) {
       const reason = `${adapter.name} forms are filled by you, with the MATRIX extension: ${adapter.limitations[0]}`;
       await step("observe", "Over to you on this site", reason, page);
       return await result({ outcome: "blocked", code: "assisted_ats", reason, emails });
+    }
+    const block = fields < 2 && (await findBlock(page));
+    if (block) {
+      const reason = `The site refused an automated browser (it said “${block.slice(0, 80)}”), and MATRIX doesn't get around that. Nothing was submitted.`;
+      await step("observe", "The site blocked the browser", reason, page);
+      return await result({ outcome: "blocked", code: "bot_blocked", reason, emails });
     }
     if (fields < 2) {
       const reason = "I couldn't find the application form on the page.";

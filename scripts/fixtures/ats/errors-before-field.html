@@ -1,0 +1,9 @@
+<!doctype html><title>Apply</title>
+<!-- Synthetic: each field's hidden validation message sits between its label and the field. -->
+<style>.ng-hide{display:none!important}</style>
+<form>
+  <p>Full Name *</p><div class="msg ng-hide">Enter your email address</div><input name="a" required>
+  <p>Email *</p><div class="validation-error ng-hide">Your phone number is missing</div><input name="b" type="email" required>
+  <p>Phone</p><span role="alert" class="ng-hide">Your email is missing</span><input name="c">
+  <button type="submit">Submit</button>
+</form>

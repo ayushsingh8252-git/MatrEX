@@ -146,6 +146,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/me/agent/runs/{id}", get(agent::get))
         .route("/me/agent/runs/{id}/events", get(agent::events))
+        .route("/me/agent/runs/{id}/transitions", get(agent::transitions))
         .route("/me/agent/runs/{id}/answer", post(agent::answer))
         .route("/me/agent/runs/{id}/answers", post(agent::answer_many))
         .route("/me/agent/runs/{id}/approve", post(agent::approve))

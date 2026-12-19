@@ -6,7 +6,7 @@
  */
 import { matrixFill } from "./fill.js";
 import { advanceStep, nextOn } from "./adapters.mjs";
-import { authSigns, authWall, careerEmails, emailFromUrl, formState, judgeOutcome, pageProof, verdict, watchUploads } from "./readiness.mjs";
+import { authSigns, authWall, botBlock, careerEmails, emailFromUrl, formState, judgeOutcome, pageProof, verdict, watchUploads } from "./readiness.mjs";
 
 export const VIEW = { width: 1280, height: 900 };
 
@@ -108,7 +108,7 @@ export async function settle(page, orApply = false) {
     .catch(() => {});
 }
 
-export const APPLY = /^\s*(apply( now| online| here| to (this )?job| for (this|the) (job|position|role|opening))?|i'?m interested)\s*$/i;
+export const APPLY = /^\s*(apply( now| online| here| (to|for) ((this|the) )?(job|position|role|opening))?|i'?m interested)\s*$/i;
 
 /**
  * Hosted job boards put the application form at its own address, and their
@@ -212,6 +212,27 @@ export async function findWall(page, frame, fields) {
   }
   return null;
 }
+
+/**
+ * The site refused this browser as automated: the words it said, or null.
+ * Anti-bot services often draw their page in an iframe (DataDome's
+ * captcha-delivery.com on SmartRecruiters), so every frame is read.
+ */
+export async function findBlock(page) {
+  for (const f of page.frames()) {
+    if (/(^|\.)captcha-delivery\.com$/.test(hostOf(f.url()))) return "DataDome bot check";
+    const said = await f.evaluate(botBlock).catch(() => null);
+    if (said) return said;
+  }
+  return null;
+}
+const hostOf = (u) => {
+  try {
+    return new URL(u).hostname;
+  } catch {
+    return "";
+  }
+};
 
 /** The robot check on the page or in the form's frame: its kind, or null. */
 export async function captchaIn(page, frame) {
@@ -429,6 +450,8 @@ export async function checkForm(browser, t, fields, allowed) {
     const found = { ...base, fields: n, emails, page: page.url().slice(0, 500) };
     if (composed && n < 4) return { ...found, status: "auth_required", codes: ["email_only"], problem: "The Apply button writes an email instead of opening a form." };
     if (wall) return { ...found, status: "auth_required", codes: ["auth_required"], problem: wall.reason };
+    const block = n < 2 && (await findBlock(page));
+    if (block) return { ...found, status: "blocked", codes: ["bot_blocked"], problem: `The site refused an automated browser (“${block.slice(0, 80)}”); MATRIX doesn't get around that.` };
     if (n < 2) return { ...found, ...(await page.evaluate(elsewhere).catch(() => ({}))), emails, status: "failed", codes: ["no_form"], problem: "no application form found" };
 
     const errorsBefore = (await frame.evaluate(formState, "").catch(() => null))?.errors ?? [];

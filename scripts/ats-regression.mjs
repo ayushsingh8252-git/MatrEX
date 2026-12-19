@@ -28,7 +28,7 @@ if (!process.env.ATS_INSIDE) {
 const { chromium } = createRequire("/app/")("playwright");
 const W = existsSync("/tmp/w/forms.mjs") ? "/tmp/w" : join(root, "worker");
 const load = (f) => import(pathToFileURL(join(W, f)).href);
-const { applyEmail, captchaIn, captchaPassed, checkForm, checkReady, clickApply, emailRoutes, fillForm, fillSteps, findWall, formFrame, guardedContext, open, pressSubmit, readyAfterCheck } = await load("forms.mjs");
+const { APPLY, applyEmail, captchaIn, captchaPassed, checkForm, checkReady, clickApply, emailRoutes, fillForm, fillSteps, findBlock, findWall, formFrame, guardedContext, open, pressSubmit, readyAfterCheck } = await load("forms.mjs");
 const { ADAPTERS, CUSTOM, Pipeline, STATES, canMove, capabilityReport, detectAdapter, pickAdapter, stopState } = await load("adapters.mjs");
 const { emailFromUrl } = await load("readiness.mjs");
 
@@ -358,6 +358,40 @@ await test("Sufalam: Apply writes an email", async (ok, use) => {
   ok("also when Gmail sent us to its sign-in page first", emailFromUrl(`https://accounts.google.com/ServiceLogin?continue=${encodeURIComponent("https://mail.google.com/mail/u/0/?view=cm&to=career@sufalamtech.com&su=Hi")}`) === "career@sufalamtech.com");
 });
 
+await test("Breezy HR: “Apply To Position” opens the form", async (ok, use) => {
+  ok("Apply wordings", ["Apply To Position", "Apply for position", "Apply to this role", "Apply now", "Apply"].every((w) => APPLY.test(w)) && !["Apply filters", "Applying tips"].some((w) => APPLY.test(w)));
+  const { ctx, p } = use(await jobPage("/breezy-job"));
+  const before = await formFrame(p);
+  const opened = await clickApply(ctx, p);
+  const after = await formFrame(opened);
+  ok("the button was found and the form appeared", before.fields < 2 && !!opened && after.fields >= 3, [before.fields, after.fields]);
+});
+await test("Breezy HR (live markup): each answer in its own box, the honeypot untouched", async (ok, use) => {
+  const r = use(await apply(at("jobs", "/breezy")));
+  ok("full name in Full Name", (await r.val("[name=cName]")) === "Asha Patel", await r.val("[name=cName]"));
+  ok("email in Email Address", (await r.val("[name=cEmail]")) === "asha@example.com", await r.val("[name=cEmail]"));
+  ok("phone in Phone Number, never the email", (await r.val("[name=cPhoneNumber]")) === "9876543210", await r.val("[name=cPhoneNumber]"));
+  ok("the hidden trap field stays empty", (await r.val("[name=hp_7f2b]")) === "");
+  ok("no error message read as a label", !r.fill.filled.some((f) => /is required/i.test(f.label)), r.fill.filled.map((f) => f.label));
+  ok("SMS consent isn't ticked for the candidate", !(await r.on("[name=smsConsent]")));
+});
+await test("A hidden validation message is never a field's label", async (ok, use) => {
+  const r = use(await apply(at("jobs", "/errors-before-field")));
+  ok("name, email and phone each in their own box", (await r.val("[name=a]")) === "Asha Patel" && (await r.val("[name=b]")) === "asha@example.com" && (await r.val("[name=c]")) === "9876543210", [await r.val("[name=a]"), await r.val("[name=b]"), await r.val("[name=c]")]);
+});
+await test("An anti-bot page is said to be one, never bypassed", async (ok, use) => {
+  const { p } = use(await jobPage("/bot-block"));
+  const block = await findBlock(p);
+  ok("seen as a block, with the site's words", /access is temporarily restricted/i.test(block ?? ""), block);
+  ok("a stop state the candidate takes over", stopState("bot_blocked") === "CANDIDATE_ASSISTED");
+  const r = await checkForm(browser, { url: at("jobs", "/bot-block") }, [], async (u) => /\.test/.test(u));
+  ok("the nightly check reports it as blocked, not as no form", r.status === "blocked" && r.codes?.[0] === "bot_blocked", r);
+  const { p: framed } = use(await jobPage("/bot-block-frame"));
+  await framed.waitForTimeout(300);
+  ok("also when the block is drawn in an iframe", /access is temporarily restricted/i.test((await findBlock(framed)) ?? ""));
+  const { p: form } = use(await jobPage("/breezy-job"));
+  ok("a page with a form isn't a block", (await findBlock(form)) === null);
+});
 
 /* ----------------------------------------------------- ATS adapters */
 /** Opens a vendor mock, picks its adapter, fills every step the adapter allows. */

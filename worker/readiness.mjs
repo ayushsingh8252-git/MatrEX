@@ -148,6 +148,21 @@ export function pageProof() {
 }
 
 /** Signs that the page wants the visitor to sign in. */
+/**
+ * In the page: the words of a site's anti-bot block ("Access is temporarily
+ * restricted", Cloudflare's "Just a moment…", CloudFront's "The request
+ * could not be satisfied"), when the page has no form. MATRIX never gets
+ * around these; it says so instead of "no form found".
+ */
+export function botBlock() {
+  const fields = [...document.querySelectorAll("input:not([type=hidden]), textarea, select")].filter((el) => el.getClientRects().length > 0).length;
+  if (fields >= 2) return null;
+  const text = `${document.title} ${(document.body?.innerText || "").slice(0, 4000)}`.replace(/\s+/g, " ");
+  return (
+    /\b(access (is )?(temporarily )?(restricted|denied|blocked)|unusual (activity|traffic) from your (device|network|computer)|automated \(bot\) activity|are you a (robot|human)\??|verify(ing)? (that )?you are (a )?human|just a moment\.\.\.|checking (if the site connection is secure|your browser)|attention required!? \| cloudflare|the request could not be satisfied|request (was )?blocked|pardon our interruption)/i.exec(text)?.[0] ?? null
+  );
+}
+
 export function authSigns() {
   const shown = (el) => {
     const s = getComputedStyle(el);

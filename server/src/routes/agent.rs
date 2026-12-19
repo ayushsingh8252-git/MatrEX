@@ -204,6 +204,36 @@ pub(crate) async fn transition(db: &sqlx::PgPool, run_id: Uuid, from: &str, to: 
     move_run(db, run_id, from, to, None).await
 }
 
+/// Moves a run into the browser and assigns its task in one write. Keeping
+/// status and task together prevents the worker from seeing a browser run
+/// with no task (or an old task after a retry).
+async fn start_browser_task(
+    db: &sqlx::PgPool,
+    run_id: Uuid,
+    from: &str,
+    task: &str,
+    job_answers: Option<&Value>,
+) -> ApiResult<bool> {
+    if !run_state::allowed(from, "browser") || !matches!(task, "fill" | "submit") {
+        return Err(AppError::Conflict(format!("A run can't start browser task {task} from {from}.")));
+    }
+    let result = sqlx::query(
+        "UPDATE agent_runs SET status = 'browser', browser_task = $3, browser_claimed_at = NULL, \
+           browser_attempts = 0, stop_code = NULL, updated_at = now(), \
+           draft = CASE WHEN $4::jsonb IS NULL THEN draft ELSE \
+             jsonb_set(COALESCE(draft, '{}'::jsonb), '{jobAnswers}', \
+               COALESCE(draft->'jobAnswers', '{}'::jsonb) || $4::jsonb) END \
+         WHERE id = $1 AND status = $2",
+    )
+    .bind(run_id)
+    .bind(from)
+    .bind(task)
+    .bind(job_answers)
+    .execute(db)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 /// Hands a run the browser had to the candidate, with the reason (a stop code).
 pub(crate) async fn hand_over(db: &sqlx::PgPool, run_id: Uuid, code: &str) -> ApiResult<bool> {
     move_run(db, run_id, "browser", "handoff", Some(code)).await
@@ -1512,13 +1542,9 @@ pub async fn browser_fill_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> 
             "MATRIX's browser fills {DAILY_BROWSER} forms a day for you. Use the extension, or try again tomorrow."
         )));
     }
-    if !transition(&state.db, run_id, "awaiting_approval", "browser").await? {
+    if !start_browser_task(&state.db, run_id, "awaiting_approval", "fill", None).await? {
         return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
     }
-    sqlx::query("UPDATE agent_runs SET browser_task = 'fill', browser_claimed_at = NULL, browser_attempts = 0 WHERE id = $1")
-        .bind(run_id)
-        .execute(&state.db)
-        .await?;
     add_step(
         &state.db,
         run_id,
@@ -1539,13 +1565,9 @@ pub async fn browser_submit_run(state: &AppState, user_id: Uuid, run_id: Uuid) -
     if run.status != "awaiting_submit" {
         return Err(AppError::Conflict("There's no filled form waiting for you.".into()));
     }
-    if !transition(&state.db, run_id, "awaiting_submit", "browser").await? {
+    if !start_browser_task(&state.db, run_id, "awaiting_submit", "submit", None).await? {
         return Err(AppError::Conflict("There's no filled form waiting for you.".into()));
     }
-    sqlx::query("UPDATE agent_runs SET browser_task = 'submit', browser_claimed_at = NULL, browser_attempts = 0 WHERE id = $1")
-        .bind(run_id)
-        .execute(&state.db)
-        .await?;
     add_step(
         &state.db,
         run_id,
@@ -1702,17 +1724,9 @@ pub async fn retry_run(state: &AppState, user_id: Uuid, run_id: Uuid, answers: &
             crate::audit::record(&state.db, user_id, "consent_answer", json!({ "runId": run_id, "text": q, "answer": a })).await?;
         }
     }
-    if !transition(&state.db, run_id, "handoff", "browser").await? {
+    if !start_browser_task(&state.db, run_id, "handoff", "fill", Some(&Value::Object(this_job.clone()))).await? {
         return Err(AppError::Conflict("This run isn't waiting for answers to the form's questions.".into()));
     }
-    sqlx::query(
-        "UPDATE agent_runs SET browser_task = 'fill', browser_claimed_at = NULL, browser_attempts = 0, \
-           draft = jsonb_set(COALESCE(draft, '{}'::jsonb), '{jobAnswers}', COALESCE(draft->'jobAnswers', '{}'::jsonb) || $2) WHERE id = $1",
-    )
-    .bind(run_id)
-    .bind(Value::Object(this_job))
-    .execute(&state.db)
-    .await?;
     let saved: Vec<String> = answers.iter().map(|(q, a)| format!("{}: {a}", q.chars().take(160).collect::<String>())).collect();
     add_step(&state.db, run_id, "act", "Saved your answers; filling the form again", Some(&saved.join("; ")), None).await?;
     let draft = run.draft.clone().unwrap_or(Value::Null);
@@ -1805,6 +1819,34 @@ pub async fn get(
     Path(run_id): Path<Uuid>,
 ) -> ApiResult<Json<Run>> {
     Ok(Json(load_run(&state, user.id, run_id).await?))
+}
+
+/// Every state change of a run's application, oldest first: the run, its
+/// submission and the browser's pipeline (state_transitions, migration 0031).
+pub async fn transitions(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(run_id): Path<Uuid>,
+) -> ApiResult<Json<Value>> {
+    let rows: Vec<(i64, Uuid, Option<Uuid>, String, Option<String>, String, String, Option<String>, Option<String>, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "SELECT t.id, t.application_id, t.run_id, t.subject, t.prev_state, t.new_state, t.execution_id, t.reason, t.evidence_ref, t.at \
+           FROM state_transitions t JOIN agent_runs r ON r.application_id = t.application_id \
+          WHERE r.id = $1 AND r.user_id = $2 AND t.user_id = $2 ORDER BY t.id LIMIT 500",
+    )
+    .bind(run_id)
+    .bind(user.id)
+    .fetch_all(&state.db)
+    .await?;
+    if rows.is_empty() {
+        load_run(&state, user.id, run_id).await?; // 404 when it isn't theirs
+    }
+    let list: Vec<Value> = rows
+        .into_iter()
+        .map(|(id, application_id, run, subject, prev, next, execution_id, reason, evidence_ref, at)| {
+            json!({ "id": id, "applicationId": application_id, "runId": run, "subject": subject, "prevState": prev, "newState": next, "executionId": execution_id, "reason": reason, "evidenceRef": evidence_ref, "at": at })
+        })
+        .collect();
+    Ok(Json(json!({ "transitions": list })))
 }
 
 struct Tail {

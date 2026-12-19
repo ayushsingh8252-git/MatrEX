@@ -1,0 +1,13 @@
+<!doctype html><title>Employee #12 at Example Trial</title>
+<!-- Shaped like a Breezy HR job page: the form appears after "Apply To Position" (live probe, 2026-12-19). -->
+<h1>Employee #12</h1><p>Roses and Rainbows until 30 days in.</p>
+<button id="go" class="button">Apply To Position</button>
+<a href="#">Use My Indeed Resume</a>
+<form id="f" hidden>
+  <label for="name">Full Name *</label><input id="name" name="name" required>
+  <label for="email">Email Address *</label><input id="email" name="email" type="email" required>
+  <label for="phone">Phone Number</label><input id="phone" name="phone">
+  <label for="resume">Resume</label><input id="resume" name="resume" type="file">
+  <button type="submit">Submit Application</button>
+</form>
+<script>document.getElementById("go").onclick = () => { document.getElementById("f").hidden = false; document.getElementById("go").remove(); };</script>

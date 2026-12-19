@@ -335,6 +335,25 @@ try {
   r = await call("POST", `/api/me/agent/runs/${run.id}/reconcile`, { received: true });
   check("“the confirmation arrived” → verified and done", r.data?.status === "done" && r.data.submissionState === "SUBMITTED_VERIFIED" && submissions.quiet2 === 1, JSON.stringify(r.data?.submission ?? r.data));
 
+  console.log("\n— every state change is on record");
+  const log = (await call("GET", `/api/me/agent/runs/${run.id}/transitions`)).data?.transitions ?? [];
+  const path = (subject) => log.filter((t) => t.subject === subject).map((t) => t.newState).join(" > ");
+  check(
+    "the run's whole lifecycle, in order",
+    path("run").includes("awaiting_approval > browser:fill > awaiting_submit > browser:submit > browser:submitting") && path("run").endsWith(" > done"),
+    path("run"),
+  );
+  check("the submission's: sending, unconfirmed, then verified", path("submission") === "submitting > submitted_unverified > submitted_verified", path("submission"));
+  check("the browser's pipeline, fill and submit", /FORM_REACHED.*FILLED.*VALIDATED/.test(path("worker")) && path("worker").includes("SUBMITTING"), path("worker"));
+  check(
+    "each row: application, previous state, time, execution and proof",
+    log.length > 0 && log.every((t) => t.applicationId === app.id && t.at && t.executionId && t.newState) && log.filter((t) => t.subject === "run").slice(1).every((t, i) => t.prevState === log.filter((x) => x.subject === "run")[i].newState),
+    JSON.stringify(log.slice(0, 3)),
+  );
+  check("evidence references point at the steps and the submission", log.some((t) => /^agent_steps\//.test(t.evidenceRef ?? "")) && log.some((t) => /^submissions\//.test(t.evidenceRef ?? "")));
+  check("the reason a run stopped is kept", log.some((t) => t.subject === "run" && /handoff/.test(t.newState) && t.reason), JSON.stringify(log.filter((t) => /handoff/.test(t.newState))));
+  check("someone else's run: not found", (await call("GET", `/api/me/agent/runs/00000000-0000-4000-8000-000000000000/transitions`)).status === 404);
+
   console.log("\n— the API doesn't take the worker's word for it");
   // This run is held by the script: to the real worker it looks claimed.
   const id = (await start("gate")).run.id;

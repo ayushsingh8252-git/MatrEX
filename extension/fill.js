@@ -121,7 +121,10 @@ export async function matrixFill(input) {
         // another field comes first: what's before it is that field's label
         if (prev.matches("input, select, textarea, button") || prev.querySelector("input, select, textarea")) break;
         const forOther = prev.matches("label[for]") && prev.htmlFor !== el.id && !rootOf(el).getElementById(prev.htmlFor)?.contains(el);
-        if (!forOther && prev.matches("label, legend, .label, [class*='label'], h4, h5, h6, p, span, div, td, th, dt")) {
+        // A hidden validation message ("A full name is required", Breezy) sits
+        // between the last field and this one's label: never a label.
+        const message = prev.matches("[class*='error'], [role=alert], [aria-live]") || (!prev.matches("label") && !shown(prev));
+        if (!forOther && !message && prev.matches("label, legend, .label, [class*='label'], h3, h4, h5, h6, p, span, div, td, th, dt")) {
           const t = text(prev);
           if (t && t.length <= 160) {
             if (STAR.test(prev.textContent)) starred.add(el);
@@ -436,10 +439,18 @@ export async function matrixFill(input) {
     const phone = (values.get("phone") || "").replace(/\D/g, "");
     return phone.length === 10 || (phone.length === 12 && phone.startsWith("91"));
   }
-  /** A currency picker next to the field (Keka's "INR" beside the salary). */
+  /**
+   * Rupees stated next to the field: a currency picker with INR, or a fixed
+   * INR box (Keka draws "INR" as a read-only input beside Expected Salary).
+   */
   function currencyNear(el) {
     const box = el.parentElement?.parentElement?.parentElement;
-    return !!box && [...box.querySelectorAll("select")].some((s) => s !== el && [...s.options].some((o) => /\binr\b|₹|rupee/i.test(o.text)));
+    if (!box) return false;
+    if ([...box.querySelectorAll("select")].some((s) => s !== el && [...s.options].some((o) => /\binr\b|₹|rupee/i.test(o.text)))) return true;
+    const rupees = /^\s*(inr|₹|rs\.?)\s*$/i;
+    return [...box.querySelectorAll("input[readonly], input[disabled], span, div")].some(
+      (n) => n !== el && !n.contains(el) && (n.matches("input") ? rupees.test(n.value) : !n.children.length && rupees.test(n.textContent || "")),
+    );
   }
   /**
    * The candidate's CTC (in LPA) in the unit the field states: per month or

@@ -117,7 +117,7 @@ export function stopState(code) {
   if (/^(required|consent|consent_refused)$/.test(code)) return "ANSWER_REQUIRED";
   if (/^(resume_refused|resume_missing|resume_unverified|upload_failed)$/.test(code)) return "UPLOAD_FAILED";
   if (code === "no_form") return "FORM_NOT_FOUND";
-  if (/^(assisted_ats|step_saves_data)$/.test(code)) return "CANDIDATE_ASSISTED";
+  if (/^(assisted_ats|step_saves_data|bot_blocked)$/.test(code)) return "CANDIDATE_ASSISTED";
   return "VALIDATION_FAILED"; // invalid_fields, page_errors, submit_missing, submit_disabled, changed, step_stuck
 }
 

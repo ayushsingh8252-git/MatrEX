@@ -26,7 +26,7 @@
     <div class="col"><div class="d-flex"><select name="currentSalary.currency"><option>INR</option><option>USD</option></select></div><div><label>Current Salary</label><input type="text" formcontrolname="currentSalary"></div></div>
   </div></div>
   <div class="form-group"><div class="row">
-    <div class="col"><div class="d-flex"><select name="expectedSalary.currency"><option>INR</option><option>USD</option></select></div><div><label>Expected Salary</label><input type="text" formcontrolname="expectedSalary"></div></div>
+    <div class="col"><label>Expected Salary</label><div class="input-group"><div class="input-group-dropdown p-0 col-3"><input name="expectedSalary.currency" value="INR" readonly></div><div class="col p-0"><input type="text" formcontrolname="expectedSalary" name="expectedSalary.amount"></div><div class="col-3 p-0"><span>Annual</span><input name="expectedSalary.salaryPeriod" value="Annual" readonly></div></div></div><!-- 2026-12-19: Keka now shows a fixed INR box here, not a picker -->
   </div></div>
   <div class="form-group"><label>Available To Join (in days)</label><input type="number" formcontrolname="availableToJoin"></div>
   <div class="form-group"><label>Current Location</label><input type="text" formcontrolname="currentLocation"></div>

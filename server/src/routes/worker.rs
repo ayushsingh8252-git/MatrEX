@@ -871,6 +871,7 @@ fn next_step(code: &str) -> &'static str {
         "resume_refused" => "Nothing was submitted. Upload a resume in a format the form takes (PDF is the safest), or open the apply page and fill it yourself; the extension can help.",
         "consent_refused" => "Nothing was submitted: this form can't be sent without that consent, and you said No. If you change your mind, submit it yourself on the apply page.",
         "captcha_timeout" => "Nothing was submitted. Open the apply page, fill it with the extension, do the robot check there and submit it yourself.",
+        "bot_blocked" => "Nothing was submitted. The site turned MATRIX's browser away as automated. Open the apply page in your own browser and apply there; the MATRIX extension can fill the form.",
         "assisted_ats" | "step_saves_data" => "Nothing was submitted. Open the apply page and apply yourself; on each step, click the MATRIX extension to fill it, check it, and press Next and Submit yourself.",
         _ => "Nothing was submitted. Open the apply page and fill it yourself; the extension can help.",
     }
@@ -910,6 +911,26 @@ pub async fn result(
             .bind(&m)
             .execute(db)
             .await?;
+        // The browser's own pipeline states, one row each (state_transitions,
+        // migration 0031), timed back from now by their offsets in the run.
+        let code: String = body.code.chars().take(60).collect();
+        sqlx::query(
+            "INSERT INTO state_transitions (application_id, run_id, user_id, subject, prev_state, new_state, execution_id, reason, evidence_ref, at) \
+             SELECT r.application_id, r.id, r.user_id, 'worker', lag(s.v->>'state') OVER (ORDER BY s.i), s.v->>'state', \
+                    r.id::text || ':' || r.browser_attempts, \
+                    CASE WHEN s.i = s.n THEN NULLIF($3, '') END, 'draft.metrics.' || $4, \
+                    clock_timestamp() - make_interval(secs => (COALESCE(($2->>'ms')::float8, 0) - COALESCE((s.v->>'ms')::float8, 0)) / 1000.0) \
+               FROM agent_runs r, \
+                    LATERAL (SELECT v, i, count(*) OVER () AS n FROM jsonb_array_elements($2->'states') WITH ORDINALITY AS e(v, i)) s \
+              WHERE r.id = $1 \
+              ORDER BY s.i",
+        )
+        .bind(run_id)
+        .bind(&m)
+        .bind(&code)
+        .bind(slot)
+        .execute(db)
+        .await?;
     }
     let reason: String = body.reason.chars().take(900).collect();
     let left: Vec<String> = body.left.iter().take(30).map(|l| l.chars().take(120).collect()).collect();

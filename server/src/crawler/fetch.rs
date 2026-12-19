@@ -3,6 +3,8 @@
 
 use std::{
     collections::HashMap,
+    net::{IpAddr, SocketAddr, ToSocketAddrs},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -30,7 +32,19 @@ impl Fetcher {
             .user_agent(user_agent)
             .timeout(Duration::from_secs(30))
             .connect_timeout(Duration::from_secs(10))
-            .redirect(reqwest::redirect::Policy::limited(5))
+            // Only the public internet: crawled pages (and their redirects)
+            // can't send the server to its own network or the cloud metadata
+            // address (169.254.169.254).
+            .dns_resolver(Arc::new(PublicOnly))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 5 {
+                    attempt.error("too many redirects")
+                } else if !host_allowed(attempt.url()) {
+                    attempt.error("redirect to a private address refused")
+                } else {
+                    attempt.follow()
+                }
+            }))
             .build()?;
         let agent_token = user_agent
             .split(|c: char| c == '/' || c.is_whitespace() || c == ';' || c == '(')
@@ -139,6 +153,9 @@ impl Fetcher {
         if parsed.scheme() != "https" && parsed.scheme() != "http" {
             bail!("unsupported URL scheme in {url}");
         }
+        if !host_allowed(&parsed) {
+            bail!("private address refused: {url}");
+        }
         if !self.allowed(&parsed).await {
             bail!("robots.txt does not allow {url}");
         }
@@ -158,6 +175,72 @@ impl Fetcher {
             bail!("{url} returned HTTP {}", res.status().as_u16());
         }
         Ok(res)
+    }
+}
+
+/// False for an address on a private, loopback, link-local (cloud metadata),
+/// shared, multicast or otherwise non-public network.
+pub fn public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            !(v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || v4.is_documentation()
+                || a == 0
+                || (a == 100 && (64..128).contains(&b)) // shared (CGNAT)
+                || (a == 192 && b == 0 && v4.octets()[2] == 0) // IETF protocol
+                || (a == 198 && (b == 18 || b == 19)) // benchmarking
+                || a >= 240) // reserved
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return public_ip(IpAddr::V4(v4));
+            }
+            let first = v6.segments()[0];
+            !(v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (first & 0xfe00) == 0xfc00 // unique local
+                || (first & 0xffc0) == 0xfe80 // link-local
+                || (first == 0x64 && v6.segments()[1] == 0xff9b) // NAT64 (wraps a v4 address)
+                || (first == 0x2001 && v6.segments()[1] == 0x0db8)) // documentation
+        }
+    }
+}
+
+/// A URL whose host is an IP literal must be a public one; names are checked
+/// when resolved (`PublicOnly`).
+fn host_allowed(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => public_ip(IpAddr::V4(ip)),
+        Some(url::Host::Ipv6(ip)) => public_ip(IpAddr::V6(ip)),
+        Some(url::Host::Domain(d)) => !d.eq_ignore_ascii_case("localhost") && !d.to_ascii_lowercase().ends_with(".localhost"),
+        None => false,
+    }
+}
+
+/// DNS that answers only with public addresses: a name that resolves to a
+/// private one (DNS rebinding included) fails to connect.
+struct PublicOnly;
+
+impl reqwest::dns::Resolve for PublicOnly {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_string();
+        Box::pin(async move {
+            let addrs: Vec<SocketAddr> = tokio::task::spawn_blocking(move || (host.as_str(), 0).to_socket_addrs().map(|a| a.collect::<Vec<_>>()))
+                .await
+                .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { Box::new(e) })??;
+            let public: Vec<SocketAddr> = addrs.into_iter().filter(|a| public_ip(a.ip())).collect();
+            if public.is_empty() {
+                return Err("the name has no public address".into());
+            }
+            Ok::<reqwest::dns::Addrs, Box<dyn std::error::Error + Send + Sync>>(Box::new(public.into_iter()))
+        })
     }
 }
 
@@ -297,6 +380,31 @@ fn pattern_matches(pattern: &str, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_public_addresses() {
+        for bad in ["169.254.169.254", "127.0.0.1", "10.0.0.5", "172.17.0.1", "192.168.1.1", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe"] {
+            assert!(!public_ip(bad.parse().unwrap()), "{bad}");
+        }
+        for good in ["8.8.8.8", "104.18.0.1", "2606:4700::6810:1"] {
+            assert!(public_ip(good.parse().unwrap()), "{good}");
+        }
+        assert!(!host_allowed(&Url::parse("http://169.254.169.254/latest/meta-data/").unwrap()));
+        assert!(!host_allowed(&Url::parse("http://[::1]:8080/").unwrap()));
+        assert!(!host_allowed(&Url::parse("http://localhost:5432/").unwrap()));
+        assert!(host_allowed(&Url::parse("https://careers.example.com/jobs").unwrap()));
+    }
+
+    #[tokio::test]
+    async fn refuses_private_targets_before_any_request() {
+        let f = Fetcher::new("matrix-test-bot", Duration::ZERO).unwrap();
+        let e = f.get_text("http://169.254.169.254/latest/meta-data/").await.unwrap_err();
+        assert!(e.to_string().contains("private address refused"), "{e}");
+        // a name that resolves to loopback gets no address to connect to
+        use reqwest::dns::Resolve;
+        let r = PublicOnly.resolve("localhost".parse().unwrap()).await;
+        assert!(r.is_err());
+    }
 
     #[test]
     fn keka_style_allows_careers_only() {
