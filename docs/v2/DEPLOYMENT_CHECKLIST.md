@@ -14,7 +14,7 @@ For deploying this work to matrix.ayushships.in. Every step has a check; don't t
 ## Deploy
 
 - [ ] `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile worker up -d --build`
-- [ ] Migrations: `SELECT max(version) FROM _sqlx_migrations` returns 30.
+- [ ] Migrations: `SELECT max(version) FROM _sqlx_migrations` returns 31.
 - [ ] API log says `application email configured (SMTP)`, or `off` if you meant it to be.
 - [ ] Worker log says `worker ready`; it must not print `egress refused` for ordinary job sites.
 
