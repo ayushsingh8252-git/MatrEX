@@ -140,7 +140,8 @@ export const ADAPTERS = [
     priority: 1,
     mode: "automated",
     hosts: ["keka.com", "kekahire.com"],
-    signs: [/keka\.com|kekahire/i],
+    // its hosted form's own ids (keka.html was trimmed from live Keka pages)
+    signs: [/keka\.com|kekahire|id="jobApplicationSubmitButton"/i],
     multiStep: false,
     capabilities: C({ ...SHARED, detection: "yes", multiStep: "no", verification: "yes" }),
     confirm: { url: /\/careers\/success\//i },

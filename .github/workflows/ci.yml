@@ -51,6 +51,15 @@ jobs:
         run: |
           cargo install cargo-audit --locked --quiet
           cargo audit
+      - name: Ignored advisories are not built
+        # .cargo/audit.toml ignores two advisories of crates sqlx lists but
+        # MATRIX never compiles; this fails the day one of them is compiled.
+        run: |
+          for c in libsqlite3-sys rsa; do
+            if cargo tree -e normal,build -i "$c" --target all 2>/dev/null | grep -q .; then
+              echo "::error::$c is now built: its advisory is no longer safe to ignore"; exit 1
+            fi
+          done
       - name: Every migration applies, in order, to an empty database
         env:
           PGPASSWORD: ci

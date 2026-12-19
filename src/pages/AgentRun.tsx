@@ -48,6 +48,27 @@ import {
   type StepShot,
 } from "@/services/api";
 
+/** The application's state (run_state.rs, pipeline_state), in plain words. Confirmed only with the employer's own evidence. */
+const PIPELINE: Record<string, string> = {
+  MATCHED: "Matched",
+  FILLING: "Filling the form",
+  APPROVAL_REQUIRED: "Waiting for your approval",
+  APPROVED: "Approved",
+  CAPTCHA_REQUIRED: "Robot check needed",
+  SUBMITTING: "Submitting",
+  SUBMITTED_UNCONFIRMED: "Sent, not confirmed",
+  SUBMITTED_CONFIRMED: "Confirmed by the employer's page",
+  LOGIN_REQUIRED: "Sign-in needed",
+  ANSWER_REQUIRED: "Answers needed",
+  VALIDATION_FAILED: "Form not ready",
+  UPLOAD_FAILED: "Resume upload failed",
+  SUBMISSION_FAILED: "Not sent",
+  FORM_NOT_FOUND: "No form found",
+  CANDIDATE_ASSISTED: "Over to you",
+  CANCELLED: "Stopped",
+  FAILED: "Failed",
+};
+
 const KIND: Record<AgentStepKind, { icon: typeof Bot; tone: string }> = {
   think: { icon: Brain, tone: "bg-violet-50 text-violet-700" },
   act: { icon: MousePointerClick, tone: "bg-ink-100 text-ink-700" },
@@ -332,6 +353,11 @@ export default function AgentRunPage() {
             {company?.name}
             {company && " · "}
             {run.channel === "email" ? "by email" : "on the company's page"}
+            {run.pipelineState && PIPELINE[run.pipelineState] && (
+              <span title={run.pipelineState} className="ml-2 rounded-full bg-ink-100 px-2 py-0.5 text-[11px] text-ink-700">
+                {PIPELINE[run.pipelineState]}
+              </span>
+            )}
           </p>
         </div>
       </div>

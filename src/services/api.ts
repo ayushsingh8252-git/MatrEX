@@ -195,6 +195,8 @@ export interface AgentRun {
   /** QUEUED, PREPARING, NEEDS_INPUT, AUTH_REQUIRED, … */
   state?: string;
   submissionState?: string;
+  /** Where the application is in the ATS state machine: FILLING, APPROVAL_REQUIRED, SUBMITTED_CONFIRMED, … */
+  pipelineState?: string;
   /** Why it's with the candidate: auth_required, unconfirmed, rejected, … */
   stopCode?: string;
   submission?: Submission;

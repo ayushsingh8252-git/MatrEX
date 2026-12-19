@@ -183,6 +183,7 @@ pub async fn ats_analytics(State(state): State<AppState>, headers: HeaderMap, Qu
         .into_iter()
         .map(|(url, kind, fill, submit, approved, submission, stop, secs)| crate::ats_analytics::RunFacts {
             ats: crate::ats::detect(&url, kind.as_deref()).name.to_string(),
+            url,
             fill: fill.filter(|v| v.is_object()),
             submit: submit.filter(|v| v.is_object()),
             approved,
@@ -197,10 +198,17 @@ pub async fn ats_analytics(State(state): State<AppState>, headers: HeaderMap, Qu
     for (url, kind) in jobs {
         *discovered.entry(crate::ats::detect(&url, kind.as_deref()).name.to_string()).or_insert(0u64) += 1;
     }
+    // Distinct live forms the nightly read-only check opened, per ATS.
+    let opened: Vec<(String, String)> =
+        sqlx::query_as(&format!("SELECT ats, url FROM form_canaries WHERE opened AND checked_at > now() - interval '{days} days'")).fetch_all(db).await?;
+    let mut live_forms: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = Default::default();
+    for (ats, url) in opened {
+        live_forms.entry(ats).or_default().insert(url);
+    }
     Ok(Json(json!({
         "days": days,
         "note": "Each stage is its own rate with numerator, denominator and sample size; they are not combined. Rates under 5 samples are marked smallSample.",
-        "byAts": crate::ats_analytics::by_ats(&runs, &discovered),
+        "byAts": crate::ats_analytics::by_ats_with_forms(&runs, &discovered, &live_forms),
     })))
 }
 

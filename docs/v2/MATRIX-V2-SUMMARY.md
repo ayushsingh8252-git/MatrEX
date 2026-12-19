@@ -146,8 +146,11 @@ Levels: 0 not detected · 1 detected · 2 form reached · 3 form understood · 4
 5. **Privacy items** in `docs/DPDP-REVIEW.md` (privacy notice, consent record, 18+ statement).
 6. The production server hasn't been inspected.
 
-### Not started (Phases 2–12)
-Common ATS adapter framework · vendor adapters · shadow DOM and multi-step forms in the cloud browser · upload verification · the 19 explicit application states with an audit table · structured failure records · per-ATS analytics · ATS performance page · application detail page.
+### Done in Phase 2 (ATS automation engine, December 18–19)
+Adapter framework with 9 vendors plus the employer's own forms · the explicit state machine (worker-enforced, server-derived `pipelineState`, shown on the run page) · shadow DOM and guarded multi-step in the cloud browser · per-ATS analytics with numerator, denominator, sample size and Wilson intervals · evidence-based support levels and production qualification · 6 new vendor mocks and 59 new regression checks · `scripts/test-all.sh` (every suite, isolated, in one run). See `ATS-IMPLEMENTATION-REPORT.md`.
+
+### Still not started
+An audit table of every state change (states are derived, not logged one by one) · an ATS performance page in the UI (the data is at `GET /api/admin/ats-analytics`) · an application detail page.
 
 ### Smaller known issues
 No AI budget in money (MX-24) · slow Gemini fallback (MX-09) · one worker at a time (MX-17) · a robots.txt network error skips a source for the whole crawl (MX-23) · "enter the emailed code" pages read as errors (MX-28) · the admin crawl request stays open for the whole crawl (MX-29) · API smoke fails on a used database (MX-25) · per-IP limits are per process · the bounce endpoint's reply miscounts one rare case · the cover-letter check still mixes candidate and job numbers.
@@ -156,9 +159,9 @@ No AI budget in money (MX-24) · slow Gemini fallback (MX-09) · one worker at a
 
 ## 6. Next steps, in order
 
-1. Commit this work on a branch and push it; get CI green.
+1. Get CI green on GitHub (the `cargo audit` failure is fixed in the Phase 2 commit).
 2. Deploy using `docs/v2/DEPLOYMENT_CHECKLIST.md` (backup and restore drill first).
 3. Send a test email to your own inbox and confirm it arrived.
 4. Connect a bounce source (your mail provider's webhook, or a bounce-mailbox reader).
 5. Run a supervised pilot: real candidates, real approvals, recording every outcome.
-6. Only then start Phase 2 (adapters) and the vendor work.
+6. Use the pilot's runs and the nightly read-only checks to raise ATS levels from live evidence (`GET /api/admin/ats-analytics` → `qualification`).

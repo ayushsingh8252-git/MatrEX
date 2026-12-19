@@ -17,6 +17,8 @@ pub const SMALL_SAMPLE: u64 = 5;
 #[derive(Debug, Default, Clone)]
 pub struct RunFacts {
     pub ats: String,
+    /// The job's apply page, to count distinct live forms.
+    pub url: String,
     /// The worker's metrics for the fill task, if the browser ran it.
     pub fill: Option<Value>,
     /// … and for the submit task.
@@ -69,6 +71,7 @@ pub fn summarize(runs: &[&RunFacts], jobs_discovered: u64) -> Value {
     let reached: Vec<&&Value> = fills.iter().filter(|m| passed(m, "FORM_REACHED")).collect();
     let understood: Vec<&&Value> = reached.iter().copied().filter(|m| passed(m, "FORM_UNDERSTOOD") && n(m, "understood") > 0).collect();
     let filled: Vec<&&Value> = understood.iter().copied().filter(|m| passed(m, "FILLED")).collect();
+    let validated = filled.iter().filter(|m| passed(m, "VALIDATED")).count() as u64;
     let required_done = filled.iter().filter(|m| n(m, "requiredLeft") == 0).count() as u64;
     // fields filled out of fields filled or left empty (all steps)
     let filled_sum: u64 = filled.iter().map(|m| n(m, "filled")).sum();
@@ -105,6 +108,7 @@ pub fn summarize(runs: &[&RunFacts], jobs_discovered: u64) -> Value {
         "formsUnderstood": rate(understood.len() as u64, reached.len() as u64),
         "formsFilled": rate(filled.len() as u64, understood.len() as u64),
         "requiredCompleted": rate(required_done, filled.len() as u64),
+        "formsValidated": rate(validated, filled.len() as u64),
         "fieldCompletion": rate(filled_sum, field_sum),
         "knownFieldCorrectness": {
             "numerator": Value::Null, "denominator": Value::Null, "sampleSize": 0, "percent": Value::Null,
@@ -124,16 +128,72 @@ pub fn summarize(runs: &[&RunFacts], jobs_discovered: u64) -> Value {
     })
 }
 
-/// Per ATS, by the name ats.rs gives (Keka, Lever, Company site, …).
+/// Distinct live application forms needed before an ATS may be called production-supported.
+pub const LIVE_FORMS_NEEDED: u64 = 5;
+
+/// The ATS's support level (0–7) from live evidence only, and whether it
+/// qualifies as production-supported. Levels: 1 detected, 2 form reached,
+/// 3 form understood, 4 filled and validated, 5 resume upload verified,
+/// 6 multi-step done (or no multi-step flow seen), 7 a real submission
+/// confirmed by the employer's page. Fixture results never count here; the
+/// checks outside the data (regression tests in CI, no open critical
+/// security issue, documented login/CAPTCHA limits) are listed as manual.
+pub fn qualify(s: &Value, live_forms: u64) -> Value {
+    let num = |k: &str| s[k]["numerator"].as_u64().unwrap_or(0);
+    let den = |k: &str| s[k]["denominator"].as_u64().unwrap_or(0);
+    let steps = [
+        ("detected", s["jobsDiscovered"].as_u64().unwrap_or(0) > 0 || s["runs"].as_u64().unwrap_or(0) > 0 || live_forms > 0, format!("{} open live jobs", s["jobsDiscovered"])),
+        ("form reached", num("pagesReached") > 0 || live_forms > 0, format!("{} runs reached the form; {live_forms} distinct live forms opened", num("pagesReached"))),
+        ("form understood", num("formsUnderstood") > 0, format!("{}/{} reached forms understood", num("formsUnderstood"), den("formsUnderstood"))),
+        ("filled and validated", num("formsValidated") > 0, format!("{}/{} filled forms passed the readiness check", num("formsValidated"), den("formsValidated"))),
+        ("resume upload verified", num("resumeUploadVerified") > 0, format!("{}/{} uploads verified", num("resumeUploadVerified"), den("resumeUploadVerified"))),
+        ("multi-step done", num("multiStepCompleted") > 0 || den("multiStepCompleted") == 0, if den("multiStepCompleted") == 0 { "no multi-step flow seen".to_string() } else { format!("{}/{} multi-step flows completed", num("multiStepCompleted"), den("multiStepCompleted")) }),
+        ("real submission confirmed", num("confirmedSubmissions") > 0, format!("{} submissions confirmed by the employer's page", num("confirmedSubmissions"))),
+    ];
+    let level = steps.iter().take_while(|(_, met, _)| *met).count();
+    let forms_ok = live_forms >= LIVE_FORMS_NEEDED;
+    let accuracy_measured = den("fieldCompletion") > 0;
+    let missing: Vec<String> = [
+        (!forms_ok).then(|| format!("{live_forms}/{LIVE_FORMS_NEEDED} distinct live forms tested")),
+        (!accuracy_measured).then(|| "no field completion measured on live runs".to_string()),
+        (level < 7).then(|| "no real submission confirmed by the employer's page".to_string()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    json!({
+        "level": level,
+        "levels": steps.iter().enumerate().map(|(i, (name, met, evidence))| json!({ "level": i + 1, "name": name, "met": met, "evidence": evidence })).collect::<Vec<_>>(),
+        "liveForms": live_forms,
+        "productionSupported": level == 7 && forms_ok && accuracy_measured,
+        "missing": missing,
+        "manualChecks": ["regression tests pass in CI", "no unresolved critical security issue", "login and CAPTCHA limits documented"],
+    })
+}
+
+/// Per ATS, without nightly-check evidence (tests).
+#[cfg(test)]
 pub fn by_ats(runs: &[RunFacts], jobs: &BTreeMap<String, u64>) -> Value {
+    by_ats_with_forms(runs, jobs, &BTreeMap::new())
+}
+
+/// Per ATS, by the name ats.rs gives (Keka, Lever, Company site, …).
+/// `live_forms`: distinct live form addresses opened per ATS by the nightly
+/// check; runs that reached a form add theirs.
+pub fn by_ats_with_forms(runs: &[RunFacts], jobs: &BTreeMap<String, u64>, live_forms: &BTreeMap<String, std::collections::BTreeSet<String>>) -> Value {
     let mut names: Vec<String> = jobs.keys().cloned().collect();
+    names.extend(live_forms.keys().cloned());
     names.extend(runs.iter().map(|r| r.ats.clone()));
     names.sort();
     names.dedup();
     let mut out = Map::new();
     for name in names {
         let mine: Vec<&RunFacts> = runs.iter().filter(|r| r.ats == name).collect();
-        out.insert(name.clone(), summarize(&mine, jobs.get(&name).copied().unwrap_or(0)));
+        let mut forms = live_forms.get(&name).cloned().unwrap_or_default();
+        forms.extend(mine.iter().filter(|r| r.fill.as_ref().is_some_and(|m| passed(m, "FORM_REACHED"))).map(|r| r.url.clone()));
+        let mut summary = summarize(&mine, jobs.get(&name).copied().unwrap_or(0));
+        summary["qualification"] = qualify(&summary, forms.len() as u64);
+        out.insert(name.clone(), summary);
     }
     Value::Object(out)
 }
@@ -189,5 +249,36 @@ mod tests {
         assert_eq!(k["knownFieldCorrectness"]["percent"], Value::Null);
         // there is no combined success rate
         assert!(k.get("successRate").is_none());
+        // filled and validated, upload verified, nothing confirmed: level 6, not production-supported
+        assert_eq!(k["qualification"]["level"], 6);
+        assert_eq!(k["qualification"]["productionSupported"], false);
+    }
+
+    #[test]
+    fn level_7_needs_a_confirmed_submission_and_five_live_forms() {
+        let run = |url: &str, sub: &str| RunFacts {
+            ats: "Lever".into(),
+            url: url.into(),
+            fill: Some(metrics(&FULL[..7], 8, 8, 0)),
+            approved: true,
+            submission: Some(sub.into()),
+            ..Default::default()
+        };
+        let jobs = BTreeMap::from([("Lever".to_string(), 9)]);
+        let four: Vec<RunFacts> = (0..4).map(|i| run(&format!("https://jobs.lever.co/a/{i}"), "submitted_verified")).collect();
+        let q = &by_ats(&four, &jobs)["Lever"]["qualification"];
+        assert_eq!(q["level"], 7);
+        assert_eq!(q["productionSupported"], false, "four live forms are not five");
+        let mut five = four.clone();
+        five.push(run("https://jobs.lever.co/a/4", "submitted_unverified"));
+        assert_eq!(by_ats(&five, &jobs)["Lever"]["qualification"]["productionSupported"], true);
+        // unconfirmed submissions never reach level 7
+        let unconfirmed: Vec<RunFacts> = (0..6).map(|i| run(&format!("https://jobs.lever.co/b/{i}"), "submitted_unverified")).collect();
+        assert_eq!(by_ats(&unconfirmed, &jobs)["Lever"]["qualification"]["level"], 6);
+        // nightly checks count as live forms, fixtures don't exist here at all
+        let forms = BTreeMap::from([("Keka".to_string(), (0..5).map(|i| format!("https://x{i}.keka.com/careers")).collect())]);
+        let k = &by_ats_with_forms(&[], &BTreeMap::new(), &forms)["Keka"]["qualification"];
+        assert_eq!(k["liveForms"], 5);
+        assert_eq!(k["level"], 2);
     }
 }

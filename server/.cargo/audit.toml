@@ -1,0 +1,10 @@
+# cargo audit reads Cargo.lock, which lists every database driver sqlx's
+# macro crate can use. MATRIX builds sqlx with Postgres only, so these crates
+# are in the lock file but never compiled. CI checks that with `cargo tree`
+# (.github/workflows/ci.yml, "Ignored advisories are not built"): if either
+# crate ever enters the build, that step fails and this file must change.
+[advisories]
+ignore = [
+  "RUSTSEC-2026-0459", # libsqlite3-sys (sqlx-sqlite): SQLite isn't built
+  "RUSTSEC-2023-0071", # rsa (sqlx-mysql): MySQL isn't built
+]

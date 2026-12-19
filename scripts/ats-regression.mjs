@@ -108,6 +108,23 @@ async function apply(url, extra = [], { resume = PDF, resumeAlt } = {}) {
 const codes = (v) => v.blockers.map((b) => b.code);
 const key = (fill, k) => fill.filled.some((f) => f.key === k);
 
+/** Field accuracy per vendor mock: known fields filled with exactly the right value. */
+const accuracy = {};
+const tally = async (ats, s, expected) => {
+  const a = (accuracy[ats] ??= { right: 0, known: 0, uploads: 0, uploadsAsked: 0, steps: [] });
+  for (const [sel, want] of Object.entries(expected)) {
+    a.known++;
+    const got = await s.frame.locator(sel).first().inputValue().catch(() => null);
+    if (got === want) a.right++;
+    else console.log(`  (field ${sel}: wanted ${JSON.stringify(want)}, got ${JSON.stringify(got)})`);
+  }
+};
+const upload = (ats, ok) => {
+  const a = (accuracy[ats] ??= { right: 0, known: 0, uploads: 0, uploadsAsked: 0, steps: [] });
+  a.uploadsAsked++;
+  if (ok) a.uploads++;
+};
+
 /* ------------------------------------------------------------- checks */
 let failed = 0;
 let passed = 0;
@@ -143,6 +160,8 @@ for (const tenant of Object.keys(KEKA)) {
     ok("the resume upload was accepted", s.fill.uploads.some((u) => u.ok) && /accepted/.test(s.v.resume), s.v.resume);
     ok("the approved answers win over the site's resume parser", (await s.val("#email")) === "asha@example.com" && (await s.val("#firstName")) === "Asha" && (await s.val("#currentLocation")) === "Ahmedabad", await s.val("#email"));
     ok("the date of birth isn't guessed", (await s.val("#dateOfBirth")) === "");
+    await tally("keka", s, { "#firstName": "Asha", "#lastName": "Patel", "#email": "asha@example.com", "#currentLocation": "Ahmedabad", "#dateOfBirth": "" });
+    upload("keka", s.fill.uploads.some((u) => u.ok) && /accepted/.test(s.v.resume));
 
     if (tenant !== "ecosmob") return;
     await s.frame.locator("#captcha").fill("WRONG");
@@ -255,6 +274,8 @@ await test("Apexon (WPForms): lists drawn by Choices.js", async (ok, use) => {
   ok("a city that isn't on the list is asked, with the widget's options", q?.kind === "choice" && q.options.join() === "India,United Kingdom,United States" && !ask.v.ready, ask.fill.asks);
   const s = use(await apply(at("apexon", "/apexon"), [{ key: "c_loc", label: q?.label ?? "", value: "India" }]));
   ok("the answer is picked in the widget", (await s.val("#f50")) === "India" && s.v.ready, { asks: s.fill.asks, v: s.v.blockers });
+  await tally("custom", s, { "#n": "Asha Patel", "#e": "asha@example.com", "#f50": "India" });
+  upload("custom", (await s.frame.locator("#cv").evaluate((el) => el.files[0]?.name)) === PDF.name);
   const before = sent.length;
   const o = await pressSubmit(s.p, s.frame, 6000);
   ok("and it's what the employer gets", o.status === "verified" && sent.length === before + 1 && /name="f50"\r\n\r\nIndia/.test(sent.at(-1).body), o);
@@ -273,6 +294,8 @@ await test("Civica (Workable): lists, drawn radios, consent as a radio", async (
   ok("saved answers fill the lists", (await s.val("#i_15702")) === "Software Development" && (await s.val("#i_9")) === "I require Visa sponsorship");
   ok("and the radios", await s.frame.evaluate(() => document.querySelector("[name=CA_37602][value='2']").checked && document.querySelector("[name=gdpr][value=y]").checked));
   ok("ready", s.v.ready && /file box/.test(s.v.resume), s.v.blockers);
+  await tally("workable", s, { "input[name=firstname]": "Asha", "input[name=lastname]": "Patel", "input[name=email]": "asha@example.com", "#i_15702": "Software Development", "#i_9": "I require Visa sponsorship" });
+  upload("workable", (await s.frame.locator("#resume_in").evaluate((el) => el.files[0]?.name)) === PDF.name);
   const wrong = use(await apply(at("civica", "/civica"), [CONSENT, own("Role Preference - Civica Job Family", "Astronaut")]));
   ok("an answer that isn't an option is never forced: asked again", (await wrong.val("#i_15702")) === "" && wrong.fill.asks.some((a) => /Role Preference/.test(a.label)));
 });
@@ -337,22 +360,6 @@ await test("Sufalam: Apply writes an email", async (ok, use) => {
 
 
 /* ----------------------------------------------------- ATS adapters */
-/** Field accuracy per vendor mock: known fields filled with exactly the right value. */
-const accuracy = {};
-const tally = async (ats, s, expected) => {
-  const a = (accuracy[ats] ??= { right: 0, known: 0, uploads: 0, uploadsAsked: 0, steps: [] });
-  for (const [sel, want] of Object.entries(expected)) {
-    a.known++;
-    const got = await s.frame.locator(sel).first().inputValue().catch(() => null);
-    if (got === want) a.right++;
-    else console.log(`  (field ${sel}: wanted ${JSON.stringify(want)}, got ${JSON.stringify(got)})`);
-  }
-};
-const upload = (ats, ok) => {
-  const a = (accuracy[ats] ??= { right: 0, known: 0, uploads: 0, uploadsAsked: 0, steps: [] });
-  a.uploadsAsked++;
-  if (ok) a.uploads++;
-};
 /** Opens a vendor mock, picks its adapter, fills every step the adapter allows. */
 async function applyAts(url, extra = [], { profile = PROFILE, multiStep } = {}) {
   const ctx = await guardedContext(browser, async (u) => /^(https?:\/\/[^/]*\.test(:|\/|$)|data:|blob:|about:)/.test(u));
@@ -387,6 +394,24 @@ await test("Adapters: picked by address, by embed, else the employer's own form"
   ok("every adapter states all 13 capabilities and its limitations", cards.every((c) => KEYS.every((k) => ["yes", "partial", "no", "candidate"].includes(c.capabilities[k])) && c.limitations.length > 0), cards.map((c) => c.id));
   ok("no adapter claims to verify submissions on its own besides Keka", cards.filter((c) => c.capabilities.verification === "yes").map((c) => c.id).join() === "keka");
   ok("login-heavy systems are candidate-assisted", cards.filter((c) => c.mode === "assisted").map((c) => c.id).sort().join() === "icims,workday");
+});
+
+await test("Adapters: the forms trimmed from live pages are recognised", async (ok) => {
+  const ctx = await guardedContext(browser, async (u) => /^(https?:\/\/[^/]*\.test(:|\/|$)|data:|blob:|about:)/.test(u));
+  try {
+    const on = async (url) => {
+      const p = await ctx.newPage();
+      await open(p, url);
+      const { frame } = await formFrame(p);
+      return (await detectAdapter(p, frame, url)).adapter.id;
+    };
+    ok("a Keka tenant's form is Keka", (await on(at("ecosmob.keka", "/careers/applyjob/1"))) === "keka");
+    ok("Civica's form is Workable", (await on(at("civica", "/civica"))) === "workable");
+    ok("a WPForms page is the employer's own form", (await on(at("apexon", "/apexon"))) === "custom");
+    ok("a Contact Form 7 page too", (await on(at("rlogical", "/rlogical"))) === "custom");
+  } finally {
+    await ctx.close();
+  }
 });
 
 await test("The application state machine", async (ok) => {
