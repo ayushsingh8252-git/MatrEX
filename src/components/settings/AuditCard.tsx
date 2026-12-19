@@ -91,7 +91,7 @@ export function AuditCard() {
       <div className="px-5 pt-2 pb-5">
         {!entries && !error && <Skeleton className="h-16 w-full" />}
         {error && <Notice tone="ink">{error}</Notice>}
-        {entries && shown.length === 0 && <p className="text-[13px] text-ink-500">Nothing yet. Start with Auto apply on a job.</p>}
+        {entries && shown.length === 0 && <p className="text-[13px] text-ink-500">Nothing yet. Start with Apply with MATRIX on a job.</p>}
         {shown.length > 0 && (
           <ol className="divide-y divide-ink-100 text-[13px]">
             {shown.map(({ e, text }, i) => (

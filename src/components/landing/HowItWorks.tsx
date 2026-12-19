@@ -30,7 +30,7 @@ const STEPS = [
     n: "03",
     icon: MousePointerClick,
     title: "One tap. Watch the agent work.",
-    body: "Tap Auto apply and watch the MATRIX agent live: it checks your details, asks for anything missing and writes your email or form answers. You approve and send emails yourself; company forms can be filled for you, and are submitted only after you check a screenshot of the filled form.",
+    body: "Tap Apply with MATRIX and watch the agent work: it checks your details, asks for anything missing and prepares your email or form answers. You review before sending; company forms are submitted only after you check the filled form.",
     visual: <FormFillVisual />,
   },
   {

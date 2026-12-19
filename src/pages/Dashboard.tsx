@@ -43,14 +43,14 @@ export default function Dashboard() {
 
   const open = catalog?.jobs.filter((j) => j.status === "open") ?? [];
   const recommended = catalog
-    ? open.filter((j) => (catalog.matches.get(j.id)?.score ?? 0) >= 70).sort((a, b) => catalog.matches.get(b.id)!.score - catalog.matches.get(a.id)!.score)
+    ? open.filter((j) => (catalog.matches.get(j.id)?.score ?? 0) > 75).sort((a, b) => catalog.matches.get(b.id)!.score - catalog.matches.get(a.id)!.score)
     : [];
   const fresh = open.filter((j) => Date.now() - new Date(j.postedAt).getTime() <= 7 * 864e5);
   const prepared = applications.filter((a) => a.status === "Prepared" || a.status === "Awaiting Approval");
   const submitted = applications.filter((a) => a.appliedAt);
 
   const stats = [
-    { label: "Recommended jobs", value: recommended.length, hint: "70%+ match with your profile", to: "/jobs?sort=match", icon: Sparkles },
+    { label: "Recommended jobs", value: recommended.length, hint: "76%+ match with your profile", to: "/jobs?sort=match", icon: Sparkles },
     { label: "New opportunities", value: fresh.length, hint: "posted in the last 7 days", to: "/jobs", icon: Briefcase },
     { label: "Applications prepared", value: prepared.length, hint: `${applications.filter((a) => a.status === "Awaiting Approval").length} awaiting your approval`, to: "/applications", icon: FileText },
     { label: "Applications submitted", value: submitted.length, hint: "marked as submitted by you", to: "/applications", icon: Send },

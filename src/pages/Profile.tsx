@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Check, CircleDashed, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Trash2, Briefcase, IndianRupee } from "lucide-react";
+import { useNavigate } from "react-router";
+import { ArrowUpRight, Check, CircleDashed, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Trash2, Briefcase, IndianRupee, Sparkles } from "lucide-react";
 import type { Candidate, Education } from "@/types";
 import { ApiError, useAppState } from "@/store/AppState";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -7,7 +8,7 @@ import { profileCompletion } from "@/lib/matching";
 import { LOCATION_OPTIONS, SKILL_SUGGESTIONS } from "@/data/candidates";
 import { PageHeader } from "@/components/layout/AppLayout";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { Chip, Field, Input } from "@/components/ui/Form";
 import { MatchRing } from "@/components/ui/MatchRing";
 import { ProgressBar } from "@/components/ui/Feedback";
@@ -35,7 +36,8 @@ const ROLE_SUGGESTIONS = ["Full-Stack Developer", "Frontend Engineer", "Backend 
 
 export default function Profile() {
   useDocumentTitle("Resume & profile");
-  const { candidate, saveProfile, uploadResume, removeResume, notify } = useAppState();
+  const { candidate, settings, saveProfile, uploadResume, removeResume, notify } = useAppState();
+  const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Candidate>(candidate);
@@ -94,6 +96,31 @@ export default function Profile() {
         }
       />
 
+      <ResumeWorkspace
+        candidate={candidate}
+        aiEnabled={settings.aiDrafts}
+        disabled={editing || saving}
+        onUpload={async (file) => {
+          const ok = await uploadResume(file);
+          if (ok) notify({ tone: "success", title: "Resume uploaded", description: "Review detected details below and correct anything that needs your confirmation." });
+          return ok;
+        }}
+        onRemove={async () => {
+          const ok = await removeResume();
+          if (ok) notify({ title: "Resume removed" });
+          return ok;
+        }}
+        onAsk={(question) => navigate("/assistant", { state: { resumeQuestion: question } })}
+        onAddSkills={async (skills) => {
+          try {
+            await saveProfile({ ...candidate, skills: [...candidate.skills, ...skills] });
+            notify({ tone: "success", title: skills.length === 1 ? `Added ${skills[0]}` : `Added ${skills.length} skills`, description: "Your profile is ready to use for application autofill." });
+          } catch (err) {
+            notify({ tone: "warning", title: "Could not add skills", description: err instanceof Error ? err.message : undefined });
+          }
+        }}
+      />
+
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">
         <div className="space-y-6">
           {/* identity */}
@@ -115,8 +142,6 @@ export default function Profile() {
               </div>
             </div>
           </Card>
-
-          {candidate.resume && <ResumeStudio resumeKey={candidate.resume.uploadedAt} />}
 
           <Section title="Personal details" description="How employers and MATRIX can reach you.">
             {editing ? (
@@ -308,54 +333,144 @@ export default function Profile() {
             )}
           </Card>
 
-          <Card>
-            <CardHeader title="Resume" description="Upload the resume MATRIX should work from" />
-            <div className="p-5 pt-4">
-              <ResumeUpload
-                resume={candidate.resume}
-                onUpload={async (file) => {
-                  const ok = await uploadResume(file);
-                  if (ok) notify({ tone: "success", title: "Resume uploaded", description: "Clear resume details were added to blank profile fields. Review them below before using them in applications." });
-                  return ok;
-                }}
-                onRemove={async () => {
-                  const ok = await removeResume();
-                  if (ok) notify({ title: "Resume removed" });
-                  return ok;
-                }}
-              />
-            </div>
-          </Card>
-
           <GoalsCard />
           <SkillGapCard />
-
-          {candidate.resume && (
-            <Card>
-              <CardHeader title="Skills found in your resume" description="Read from the file you uploaded. Add the ones that are yours." />
-              <div className="p-5 pt-4">
-                <ResumeSkills
-                  candidate={candidate}
-                  onAdd={async (skills) => {
-                    try {
-                      await saveProfile({ ...candidate, skills: [...candidate.skills, ...skills] });
-                      notify({
-                        tone: "success",
-                        title: skills.length === 1 ? `Added ${skills[0]}` : `Added ${skills.length} skills`,
-                        description: "Match scores have been recalculated.",
-                      });
-                    } catch (err) {
-                      notify({ tone: "warning", title: "Could not add skills", description: err instanceof Error ? err.message : undefined });
-                    }
-                  }}
-                  disabled={editing || saving}
-                />
-              </div>
-            </Card>
-          )}
         </aside>
       </div>
     </>
+  );
+}
+
+function ResumeWorkspace({
+  candidate,
+  aiEnabled,
+  disabled,
+  onUpload,
+  onRemove,
+  onAsk,
+  onAddSkills,
+}: {
+  candidate: Candidate;
+  aiEnabled: boolean;
+  disabled: boolean;
+  onUpload: (file: File) => Promise<boolean>;
+  onRemove: () => Promise<boolean>;
+  onAsk: (question: string) => void;
+  onAddSkills: (skills: string[]) => Promise<void>;
+}) {
+  const [question, setQuestion] = useState("");
+  const [showStudio, setShowStudio] = useState(false);
+  const resume = candidate.resume;
+  const submitQuestion = (event: React.FormEvent) => {
+    event.preventDefault();
+    const text = question.trim();
+    if (!text) return;
+    onAsk(`I just uploaded my resume. Please answer this follow-up using my MATRIX profile facts, and point out anything that needs my confirmation: ${text}`);
+  };
+
+  return (
+    <Card className="mb-6 overflow-hidden">
+      <CardHeader
+        title="Start with your resume"
+        description="Upload your resume. MATRIX extracts skills locally; with AI Help on, it can fill clear role, company, experience, education and headline details into blank profile fields."
+      />
+      <div className="space-y-5 p-5 pt-4">
+        <ResumeUpload resume={resume} onUpload={onUpload} onRemove={onRemove} />
+
+        {resume && (
+          <>
+            <div className="rounded-xl border border-ink-200 bg-ink-50/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[14px] font-semibold text-ink-950">Profile details ready for applications</h3>
+                  <p className="mt-0.5 text-[12px] text-ink-500">Existing details are kept. Check anything MATRIX could not read.</p>
+                </div>
+                <span className={cn(
+                  "rounded-full px-2.5 py-1 text-[11.5px] font-medium",
+                  resume.parseStatus === "parsed" ? "bg-signal-50 text-signal-700" : "bg-amber-50 text-amber-800",
+                )}>
+                  {resume.parseStatus === "parsed" ? "Resume read" : resume.parseStatus === "unsupported" ? "Format needs review" : "Could not read resume"}
+                </span>
+              </div>
+              {resume.parseStatus === "parsed" ? (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <SummaryItem label="Headline" value={candidate.headline || "Not found — add in profile"} />
+                  <SummaryItem label="Role" value={candidate.currentRole || "Not found — add in profile"} />
+                  <SummaryItem label="Company" value={candidate.currentCompany || "Not found — add in profile"} />
+                  <SummaryItem label="Experience" value={candidate.totalExperienceYears ? `${candidate.totalExperienceYears} years` : "Not found — add in profile"} />
+                  <SummaryItem label="Education" value={candidate.education.length ? candidate.education.map((e) => [e.degree, e.institution, e.year].filter(Boolean).join(" · ")).join("; ") : "Not found — add in profile"} />
+                  <SummaryItem label="Phone" value={candidate.phone || "Not found — add in profile"} />
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <SummaryItem label="Skills on your profile" value={candidate.skills.length ? candidate.skills.join(" · ") : "None yet — choose from the skills found below"} />
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-3 text-[13px] text-ink-600">
+                  {resume.parseStatus === "unsupported"
+                    ? "This older Word format could not be read. Upload a PDF or DOCX instead."
+                    : "Try a text-based PDF or DOCX. Scanned PDFs are read with OCR; if this file still fails, add details in your profile."}
+                </p>
+              )}
+              {resume.parseStatus === "parsed" && !aiEnabled && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink-200 bg-white p-3">
+                  <p className="text-[12.5px] leading-relaxed text-ink-600">
+                    AI autofill is off. Skills and phone are read locally; turn on AI Help to add role, company, experience, education and headline details to blank fields when the resume supports them with at least 80% confidence.
+                  </p>
+                  <ButtonLink to="/settings" variant="secondary" size="sm">AI settings</ButtonLink>
+                </div>
+              )}
+              {resume.parseStatus === "parsed" && (
+                <p className="mt-3 text-[11.5px] text-ink-500">Salary, job preferences, and location are not guessed from your resume. Set those yourself in the profile below.</p>
+              )}
+            </div>
+
+            {resume.parseStatus === "parsed" && (
+              <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+                <div className="rounded-xl border border-ink-200 p-4">
+                  <h3 className="text-[13.5px] font-semibold text-ink-950">Skills found in the resume</h3>
+                  <p className="mt-0.5 text-[12px] text-ink-500">Add any detected skills you want included in your profile.</p>
+                  <div className="mt-3">
+                    <ResumeSkills candidate={candidate} onAdd={onAddSkills} disabled={disabled} />
+                  </div>
+                </div>
+                <form onSubmit={submitQuestion} className="rounded-xl border border-ink-200 bg-signal-50/40 p-4">
+                  <label htmlFor="resume-follow-up" className="text-[13.5px] font-semibold text-ink-950">Ask a follow-up</label>
+                  <p className="mt-0.5 text-[12px] text-ink-500">Ask MATRIX about your profile or what needs your confirmation.</p>
+                  <div className="mt-3 flex gap-2">
+                    <input
+                      id="resume-follow-up"
+                      value={question}
+                      onChange={(event) => setQuestion(event.target.value)}
+                      maxLength={1800}
+                      placeholder="e.g. What profile details should I check?"
+                      className="h-10 min-w-0 flex-1 rounded-lg border border-ink-200 bg-white px-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-signal-500"
+                    />
+                    <Button type="submit" disabled={!question.trim()} rightIcon={<ArrowUpRight className="size-3.5" />}>Ask MATRIX</Button>
+                  </div>
+                  <p className="mt-2 flex items-center gap-1 text-[11px] text-ink-400"><Sparkles className="size-3" /> Continues in Ask MATRIX with your profile context.</p>
+                </form>
+              </div>
+            )}
+
+            <div className="border-t border-ink-100 pt-3">
+              <button type="button" onClick={() => setShowStudio((open) => !open)} aria-expanded={showStudio} className="text-[12.5px] font-medium text-ink-600 underline hover:text-ink-950">
+                {showStudio ? "Hide resume tools" : "Open resume editing and ATS tools"}
+              </button>
+            </div>
+            {showStudio && <ResumeStudio resumeKey={resume.uploadedAt} />}
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function SummaryItem({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 rounded-lg bg-white px-3 py-2.5">
+      <p className="text-[10.5px] font-semibold uppercase tracking-wide text-ink-400">{label}</p>
+      <p className="mt-1 break-words text-[12.5px] leading-snug text-ink-800">{value}</p>
+    </div>
   );
 }
 

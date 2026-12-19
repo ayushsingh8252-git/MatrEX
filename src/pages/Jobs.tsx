@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Info, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { Info, SearchX, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { useCatalog } from "@/hooks/useCatalog";
 import { useAppState } from "@/store/AppState";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { PageHeader } from "@/components/layout/AppLayout";
 import { JobCard, JobCardSkeleton } from "@/components/jobs/JobCard";
 import { JobFiltersPanel } from "@/components/jobs/JobFiltersPanel";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Form";
 import { EmptyState, ErrorState, Notice } from "@/components/ui/Feedback";
 import { Search } from "lucide-react";
@@ -35,7 +35,9 @@ export default function Jobs() {
     q: params.get("q") ?? "",
     companyId: params.get("company") ?? "",
   }));
-  const [sort, setSort] = useState<SortKey>((params.get("sort") as SortKey) || "latest");
+  const [sort, setSort] = useState<SortKey>((params.get("sort") as SortKey) || "match");
+  const [showAllJobs, setShowAllJobs] = useState(() => params.get("fit") === "all");
+  const [showFilters, setShowFilters] = useState(false);
   const [drawer, setDrawer] = useState(false);
   // live listings first; the labelled demo listings only on request
   const [includeDemo, setIncludeDemo] = useState(false);
@@ -49,8 +51,9 @@ export default function Jobs() {
     if (filters.q) next.set("q", filters.q);
     if (filters.companyId) next.set("company", filters.companyId);
     if (sort !== "latest") next.set("sort", sort);
+    if (showAllJobs) next.set("fit", "all");
     setParams(next, { replace: true });
-  }, [filters.q, filters.companyId, sort, setParams]);
+  }, [filters.q, filters.companyId, sort, showAllJobs, setParams]);
 
   // react to topbar searches while already on this page
   const urlQ = params.get("q") ?? "";
@@ -68,10 +71,13 @@ export default function Jobs() {
     const hidden = new Set(hiddenJobIds);
     const pool = showHidden ? all : all.filter((j) => !hidden.has(j.id));
     const hiddenCount = all.length - all.filter((j) => !hidden.has(j.id)).length;
-    const results = sortJobs(applyFilters(pool, filters, catalog.companyMap), sort, catalog.matches);
+    const matchingJobs = sortJobs(applyFilters(pool, filters, catalog.companyMap), sort, catalog.matches);
+    const strongMatches = matchingJobs.filter((j) => (catalog.matches.get(j.id)?.score ?? 0) > 75);
+    const bestAvailableScore = matchingJobs.reduce((best, job) => Math.max(best, catalog.matches.get(job.id)?.score ?? 0), 0);
+    const results = showAllJobs ? matchingJobs : strongMatches;
     const locations = [...new Set(pool.map(jobLocationKey))].filter((l) => l !== "Remote").sort();
-    return { results, skills: topSkills(pool, 30), locations, hiddenCount };
-  }, [catalog, filters, sort, includeDemo, hiddenJobIds, showHidden]);
+    return { results, matchingJobs, bestAvailableScore, skills: topSkills(pool, 30), locations, hiddenCount };
+  }, [catalog, filters, sort, includeDemo, hiddenJobIds, showHidden, showAllJobs]);
   const demoCount = catalog ? catalog.allOpenJobs.length - catalog.jobs.length : 0;
   useImpressions((derived?.results ?? []).slice(0, 20).map((j) => j.id), "jobs");
 
@@ -82,7 +88,7 @@ export default function Jobs() {
     <>
       <PageHeader
         title="Discover jobs"
-        description="Openings from official career pages of Gujarat companies, scored against your profile."
+        description="Start with roles scoring above 75% for your profile. Switch to all jobs whenever you want to explore more."
       />
 
       {catalog && !catalog.hasLive && (
@@ -119,11 +125,14 @@ export default function Jobs() {
           <Button variant="secondary" className="lg:hidden" onClick={() => setDrawer(true)} leftIcon={<SlidersHorizontal className="size-4" />}>
             Filters{active ? ` · ${active}` : ""}
           </Button>
+          <Button variant="secondary" className="hidden lg:inline-flex" onClick={() => setShowFilters((shown) => !shown)} leftIcon={<SlidersHorizontal className="size-4" />} aria-expanded={showFilters}>
+            {showFilters ? "Hide filters" : "Filters"}{active ? ` · ${active}` : ""}
+          </Button>
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[264px_1fr]">
-        <aside className="hidden lg:block">
+      <div className={cn("mt-6 grid grid-cols-1 gap-8", showFilters && "lg:grid-cols-[264px_1fr]")}>
+        {showFilters && <aside className="hidden lg:block">
           <div className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto pr-1 pb-4 scrollbar-thin">
             <div className="mb-4 flex items-center justify-between">
               <p className="text-[13px] font-semibold text-ink-900">Filters</p>
@@ -137,10 +146,28 @@ export default function Jobs() {
               <JobFiltersPanel filters={filters} onChange={patch} companies={catalog.companies} skills={derived.skills} locations={derived.locations} />
             )}
           </div>
-        </aside>
+        </aside>}
 
         <section aria-live="polite">
           <div className="mb-4 flex flex-wrap items-center gap-2">
+            <div className="mr-2 inline-flex rounded-lg border border-ink-200 bg-white p-1" role="group" aria-label="Job match filter">
+              <button
+                type="button"
+                aria-pressed={!showAllJobs}
+                onClick={() => setShowAllJobs(false)}
+                className={cn("rounded-md px-3 py-1.5 text-[12.5px] font-medium transition", !showAllJobs ? "bg-ink-950 text-white" : "text-ink-600 hover:bg-ink-50")}
+              >
+                Strong matches <span className="ml-1 opacity-75">76%+</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={showAllJobs}
+                onClick={() => setShowAllJobs(true)}
+                className={cn("rounded-md px-3 py-1.5 text-[12.5px] font-medium transition", showAllJobs ? "bg-ink-950 text-white" : "text-ink-600 hover:bg-ink-50")}
+              >
+                All jobs
+              </button>
+            </div>
             <p className="mr-1 text-[13.5px] text-ink-600">
               {derived ? (
                 <>
@@ -198,13 +225,25 @@ export default function Jobs() {
                 <JobCardSkeleton key={i} />
               ))}
             </div>
+          ) : derived.results.length === 0 && !showAllJobs && derived.matchingJobs.length > 0 ? (
+            <EmptyState
+              icon={<Sparkles className="size-5" />}
+              title="No strong matches right now"
+              description={`Your closest role is ${derived.bestAvailableScore}%. Add relevant skills or experience to your profile, or browse all ${derived.matchingJobs.length} available ${derived.matchingJobs.length === 1 ? "role" : "roles"}.`}
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button variant="secondary" onClick={() => setShowAllJobs(true)}>Show all jobs</Button>
+                  <ButtonLink to="/profile" variant="link">Improve my profile</ButtonLink>
+                </div>
+              }
+            />
           ) : derived.results.length === 0 ? (
             <EmptyState
               icon={<SearchX className="size-5" />}
               title="No openings match these filters"
               description="Try removing a filter or broadening your search. New openings are added as company career pages are checked."
               action={
-                <Button variant="secondary" onClick={() => setFilters(DEFAULT_FILTERS)}>
+                <Button variant="secondary" onClick={() => { setFilters(DEFAULT_FILTERS); setSort("match"); setShowAllJobs(false); }}>
                   Reset search & filters
                 </Button>
               }

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowRight, ArrowUp, Info, Lock, RotateCcw, ShieldCheck, Sparkles, Square } from "lucide-react";
 import { AGENTS } from "@/data/agents";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -41,6 +41,8 @@ const MAX_CHARS = 2000;
 
 export default function Assistant() {
   useDocumentTitle("AI Assistant");
+  const location = useLocation();
+  const navigate = useNavigate();
   const { candidate, settings, saveSettings, notify } = useAppState();
   const status = useAsync(api.assistantStatus, []);
   const storeKey = `matrix.assistant.${candidate.id}`;
@@ -73,6 +75,13 @@ export default function Assistant() {
     bottom.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [messages]);
   useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => {
+    const state = location.state as { resumeQuestion?: unknown } | null;
+    if (typeof state?.resumeQuestion !== "string" || !state.resumeQuestion.trim()) return;
+    setDraft(state.resumeQuestion.trim().slice(0, MAX_CHARS));
+    navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state: null });
+    requestAnimationFrame(() => input.current?.focus());
+  }, [location, navigate]);
 
   const s = status.data;
   const ready = !!s?.available && !!s.consent;
@@ -349,7 +358,7 @@ export default function Assistant() {
             </p>
             <ul className="mt-3 space-y-2 text-[13px] leading-relaxed text-ink-600">
               <li>Answers from your profile, your applications and MATRIX's open jobs. It never makes up jobs.</li>
-              <li>It never applies or sends anything. <strong className="font-semibold text-ink-800">Auto apply</strong> on a job card starts the agent, which asks for your approval.</li>
+              <li>AI help does not submit applications. <strong className="font-semibold text-ink-800">Apply with MATRIX</strong> prepares one application and waits for your approval before it is sent.</li>
               <li>
                 Your phone number and email aren't sent to the AI.{" "}
                 {settings.keepChatHistory
@@ -592,7 +601,7 @@ function JobChip({ job, note }: { job: AssistantJob; note?: string }) {
           Details
         </Link>
         <Button size="sm" variant="signal" disabled={starting} onClick={() => void start(job.id)}>
-          {starting ? "Starting…" : "Auto apply"}
+          {starting ? "Starting…" : "Apply with MATRIX"}
         </Button>
       </div>
     </div>

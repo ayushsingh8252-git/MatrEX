@@ -250,8 +250,9 @@ export default function JobDetail() {
               ) : (
                 <>
                   <Button className="w-full" size="lg" variant="signal" disabled={job.status === "closed" || agent.starting} onClick={() => agent.start(job.id)} leftIcon={<Bot className="size-4" />}>
-                    {agent.starting ? "Starting…" : "Auto apply"}
+                    {agent.starting ? "Starting…" : "Apply with MATRIX"}
                   </Button>
+                  <p className="text-center text-[11.5px] text-ink-500">MATRIX prepares this application for you to review before anything is submitted.</p>
                   <Button className="w-full" variant="ghost" size="sm" disabled={job.status === "closed"} onClick={() => prepare(job)} leftIcon={<Sparkles className="size-3.5" />}>
                     Only add to my tracker
                   </Button>

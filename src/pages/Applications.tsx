@@ -325,7 +325,7 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
           showPack &&
           job.status !== "closed" && (
             <Button variant="signal" className="w-full" leftIcon={<Bot className="size-4" />} disabled={agent.starting} onClick={() => agent.start(job.id)}>
-              Auto apply
+              Apply with MATRIX
             </Button>
           )
         )}
@@ -445,7 +445,7 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
       >
         <div className="space-y-4 text-[13.5px] leading-relaxed text-ink-600">
           <Notice icon={<Info className="size-4" />}>
-            Use this if you applied on your own. To have the Application Agent fill the form for you, use Auto apply — it
+            Use this if you applied on your own. To have the Application Agent fill the form for you, use Apply with MATRIX — it
             waits for your approval before anything is submitted.
           </Notice>
           <p>To apply now, open the company's official career page, find the role and submit your application there. Then mark it as submitted to keep tracking it here.</p>

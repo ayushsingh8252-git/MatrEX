@@ -146,7 +146,7 @@ export function JobCard({ job, company, match, variant = "full", className }: Pr
               onClick={() => agent.start(job.id)}
               leftIcon={<Bot className="size-3.5" />}
             >
-              {existing ? "Continue" : "Auto apply"}
+              {existing ? "Continue" : "Apply with MATRIX"}
             </Button>
           )}
         </div>
