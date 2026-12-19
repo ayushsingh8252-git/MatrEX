@@ -129,7 +129,6 @@ pub struct Trace(Option<Live>);
 
 impl Trace {
     /// A trace that records nothing.
-    #[cfg(test)]
     pub fn off() -> Self {
         Self(None)
     }

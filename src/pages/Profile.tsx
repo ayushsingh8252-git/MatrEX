@@ -315,7 +315,7 @@ export default function Profile() {
                 resume={candidate.resume}
                 onUpload={async (file) => {
                   const ok = await uploadResume(file);
-                  if (ok) notify({ tone: "success", title: "Resume uploaded", description: file.name });
+                  if (ok) notify({ tone: "success", title: "Resume uploaded", description: "Clear resume details were added to blank profile fields. Review them below before using them in applications." });
                   return ok;
                 }}
                 onRemove={async () => {
@@ -385,7 +385,7 @@ function ResumeSkills({
   if (resume.parseStatus === "failed")
     return (
       <p className="text-[13px] text-ink-500">
-        We couldn't read text from this file (scanned PDFs have none). Add your skills in the profile instead.
+        We couldn't read text from this file. Try a text-based PDF or DOCX, or add your details in the profile instead.
       </p>
     );
   if (found.length === 0) return <p className="text-[13px] text-ink-500">No skills from MATRIX's skill list were found in this resume.</p>;
@@ -416,7 +416,7 @@ function ResumeSkills({
           <Check className="size-3.5" /> All {found.length} skills found in your resume are in your profile.
         </p>
       )}
-      <p className="mt-3 text-[11.5px] text-ink-500">Only the skill names are kept; MATRIX does not store your resume's text.</p>
+      <p className="mt-3 text-[11.5px] text-ink-500">MATRIX stores extracted profile details and skill names, not the resume text used to read them.</p>
     </div>
   );
 }

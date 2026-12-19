@@ -173,7 +173,7 @@ pub struct ResumeFile {
     pub uploaded_at: DateTime<Utc>,
     /// pending | parsed | unsupported | failed
     pub parse_status: String,
-    /// Skills found in the resume text (suggestions; the profile is not changed).
+    /// Skills found in the resume text; copied into the profile only when its skills are empty.
     pub extracted_skills: Vec<String>,
 }
 

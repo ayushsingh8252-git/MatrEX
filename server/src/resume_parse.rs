@@ -13,6 +13,8 @@ pub struct Parsed {
     /// parsed | unsupported | failed
     pub status: &'static str,
     pub skills: Vec<String>,
+    /// Kept in memory for profile extraction; never persisted here.
+    pub text: Option<String>,
 }
 
 const MAX_XML: u64 = 8 * 1024 * 1024;
@@ -61,8 +63,11 @@ fn extract_text(bytes: &[u8], content_type: &str) -> anyhow::Result<Option<Strin
     match content_type {
         // Poppler reads far more resumes correctly; the crate is the fallback.
         "application/pdf" => match crate::pdf_text::read(bytes) {
-            Some(t) => Ok(Some(t)),
-            None => Ok(Some(pdf_extract::extract_text_from_mem(bytes)?)),
+            Some(t) if t.trim().len() >= 20 => Ok(Some(t)),
+            Some(_) | None => match pdf_extract::extract_text_from_mem(bytes) {
+                Ok(t) if t.trim().len() >= 20 => Ok(Some(t)),
+                _ => Ok(crate::pdf_text::read_ocr(bytes)),
+            },
         },
         t if t.contains("wordprocessingml") => Ok(Some(docx_text(bytes)?)),
         // legacy .doc (binary) is stored but not parsed
@@ -100,9 +105,9 @@ pub async fn read_text(bytes: Vec<u8>, content_type: String) -> Text {
 
 pub async fn parse(bytes: Vec<u8>, content_type: String) -> Parsed {
     match read_text(bytes, content_type).await {
-        Text::Read(text) => Parsed { status: "parsed", skills: skills::extract(&text) },
-        Text::Unsupported => Parsed { status: "unsupported", skills: Vec::new() },
-        Text::Failed => Parsed { status: "failed", skills: Vec::new() },
+        Text::Read(text) => Parsed { status: "parsed", skills: skills::extract(&text), text: Some(text) },
+        Text::Unsupported => Parsed { status: "unsupported", skills: Vec::new(), text: None },
+        Text::Failed => Parsed { status: "failed", skills: Vec::new(), text: None },
     }
 }
 

@@ -23,6 +23,58 @@ pub fn read(bytes: &[u8]) -> Option<String> {
     Some(logical_lines(&layout))
 }
 
+/// OCR fallback for image-only PDFs. It is optional at runtime and bounded to
+/// the first three pages so a missing tool or a large scan cannot stall upload.
+pub fn read_ocr(bytes: &[u8]) -> Option<String> {
+    use std::fs;
+    let base = std::env::temp_dir().join(format!("matrix-ocr-{}", uuid::Uuid::new_v4()));
+    let input = base.with_extension("pdf");
+    let prefix = base.with_extension("page");
+    let run = || -> Option<String> {
+        fs::write(&input, bytes).ok()?;
+        let started = Instant::now();
+        let mut render = Command::new("pdftoppm")
+            .args(["-f", "1", "-l", "3", "-r", "150", "-png"])
+            .arg(&input).arg(&prefix).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+        loop {
+            match render.try_wait().ok()? {
+                Some(s) if s.success() => break,
+                Some(_) => return None,
+                None if started.elapsed() > Duration::from_secs(6) => { let _ = render.kill(); let _ = render.wait(); return None; }
+                None => std::thread::sleep(Duration::from_millis(15)),
+            }
+        }
+        let mut text = String::new();
+        for page in 1..=3 {
+            if started.elapsed() > Duration::from_secs(12) { break; }
+            let image = std::path::PathBuf::from(format!("{}-{page}.png", prefix.display()));
+            if !image.exists() { break; }
+            let output_base = std::path::PathBuf::from(format!("{}-ocr-{page}", base.display()));
+            let output_text = output_base.with_extension("txt");
+            let mut ocr = Command::new("tesseract").arg(&image).arg(&output_base).args(["-l", "eng"])
+                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+            loop {
+                match ocr.try_wait().ok()? {
+                    Some(s) if s.success() => break,
+                    Some(_) => return None,
+                    None if started.elapsed() > Duration::from_secs(12) => { let _ = ocr.kill(); let _ = ocr.wait(); return None; }
+                    None => std::thread::sleep(Duration::from_millis(15)),
+                }
+            }
+            text.push_str(&fs::read_to_string(&output_text).ok()?);
+            text.push('\n');
+        }
+        (!text.trim().is_empty()).then_some(text)
+    };
+    let text = run();
+    let _ = fs::remove_file(&input);
+    for page in 1..=3 {
+        let _ = fs::remove_file(format!("{}-{page}.png", prefix.display()));
+        let _ = fs::remove_file(format!("{}-ocr-{page}.txt", base.display()));
+    }
+    text
+}
+
 fn pdftotext(bytes: &[u8], layout: bool) -> Option<String> {
     let base = std::env::temp_dir().join(format!("matrix-{}", uuid::Uuid::new_v4()));
     let (input, output) = (base.with_extension("pdf"), base.with_extension("txt"));
