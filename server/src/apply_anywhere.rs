@@ -496,6 +496,20 @@ pub fn company_id(user_id: Uuid, name: &str) -> String {
 }
 
 /// Two letters for the company's tile.
+/// Two spellings of one employer: case, punctuation and legal suffixes
+/// ("Pvt. Ltd.", "Inc") aside.
+pub fn same_employer(a: &str, b: &str) -> bool {
+    fn core(s: &str) -> String {
+        const SUFFIXES: [&str; 14] = ["the", "ltd", "limited", "pvt", "private", "inc", "llc", "llp", "co", "corp", "corporation", "company", "gmbh", "plc"];
+        s.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty() && !SUFFIXES.contains(w))
+            .collect()
+    }
+    let a = core(a);
+    !a.is_empty() && a == core(b)
+}
+
 pub fn initials(name: &str) -> String {
     let words: Vec<&str> = name.split_whitespace().filter(|w| w.chars().next().is_some_and(char::is_alphanumeric)).collect();
     let s: String = match words.as_slice() {
@@ -533,6 +547,15 @@ pub fn site_host(url: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_employer_ignores_case_punctuation_and_suffixes() {
+        assert!(same_employer("Anywhere Labs", "anywhere labs pvt. ltd."));
+        assert!(same_employer("The Acme Company, Inc.", "ACME"));
+        assert!(!same_employer("Anywhere Labs", "E2E Embedded Ltd"));
+        assert!(!same_employer("Ltd", "Pvt Ltd"));
+        assert!(!same_employer("", ""));
+    }
 
     fn link(s: &str) -> Link {
         parse_link(s, &[]).unwrap_or_else(|r| panic!("{s}: {r:?}"))

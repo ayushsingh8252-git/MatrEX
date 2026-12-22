@@ -18,6 +18,8 @@ services:
       # Real jobs only: no sample listings.
       SEED_DEMO_JOBS: "false"
       LANGFUSE_ENVIRONMENT: production
+      # Never let a pasted job link reach a private address in production.
+      INTAKE_ALLOW_HOSTS: ""
     logging: &logs
       driver: json-file
       options: { max-size: "20m", max-file: "10" }

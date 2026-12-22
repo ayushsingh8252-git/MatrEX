@@ -176,7 +176,7 @@ pub async fn mine(State(state): State<AppState>, user: AuthUser) -> ApiResult<Js
 /// "Typical for this role in Ahmedabad: 6–9 LPA (from 23 listings)", or null.
 pub async fn job_salary(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     ensure_stats(&state).await?;
-    let (title, location): (String, String) = sqlx::query_as("SELECT title, location FROM jobs WHERE id = $1")
+    let (title, location): (String, String) = sqlx::query_as("SELECT title, location FROM jobs WHERE id = $1 AND owner_id IS NULL")
         .bind(&id)
         .fetch_optional(&state.db)
         .await?

@@ -511,17 +511,21 @@ pub async fn lever_posting(f: &Fetcher, api: &str, site: &str, id: &str) -> anyh
 
 pub async fn ashby_posting(f: &Fetcher, board: &str, id: &str) -> anyhow::Result<Option<Posting>> {
     let b: AshbyBoard = f.get_json(&format!("https://api.ashbyhq.com/posting-api/job-board/{board}")).await?;
-    Ok(b.jobs.into_iter().find(|j| j.id.eq_ignore_ascii_case(id)).map(|j| Posting { job: ashby_job(j), company: None }))
+    Ok(ashby_find(b, id))
+}
+
+fn ashby_find(b: AshbyBoard, id: &str) -> Option<Posting> {
+    b.jobs.into_iter().find(|j| j.id.eq_ignore_ascii_case(id)).map(|j| Posting { job: ashby_job(j), company: None })
 }
 
 pub async fn workable_posting(f: &Fetcher, account: &str, shortcode: &str) -> anyhow::Result<Option<Posting>> {
     let acc: WorkableAccount = f.get_json(&format!("https://apply.workable.com/api/v1/widget/accounts/{account}?details=true")).await?;
+    Ok(workable_find(acc, shortcode))
+}
+
+fn workable_find(acc: WorkableAccount, shortcode: &str) -> Option<Posting> {
     let company = acc.name.filter(|n| !n.trim().is_empty());
-    Ok(acc
-        .jobs
-        .into_iter()
-        .find(|j| j.shortcode.eq_ignore_ascii_case(shortcode))
-        .map(|j| Posting { job: workable_job(j), company }))
+    acc.jobs.into_iter().find(|j| j.shortcode.eq_ignore_ascii_case(shortcode)).map(|j| Posting { job: workable_job(j), company })
 }
 
 /// `path` is the job's part of the link, from `/job/` on.
@@ -1078,6 +1082,61 @@ mod tests {
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].company.as_deref(), Some("Acme Labs"));
         assert_eq!(jsonld_jobs(html, "https://careers.example.com/jobs/1")[0].title, "Tester");
+    }
+
+    #[test]
+    fn reads_one_lever_posting() {
+        let p: LeverPosting = serde_json::from_value(json!({
+            "id": "5f1c-aa", "text": "Frontend Engineer", "createdAt": 1764547200000u64,
+            "categories": { "commitment": "Full-time", "department": "Engineering", "location": "Bengaluru", "allLocations": ["Bengaluru", "Pune"] },
+            "descriptionPlain": "We build hiring tools.",
+            "lists": [{ "text": "Requirements", "content": "<li>3 years of React</li><li>TypeScript</li>" }],
+            "additionalPlain": "Hybrid, 3 days in office.",
+            "hostedUrl": "https://jobs.lever.co/acme/5f1c-aa", "workplaceType": "hybrid"
+        }))
+        .unwrap();
+        let j = lever_job(p);
+        assert_eq!(j.external_id, "5f1c-aa");
+        assert_eq!(j.title, "Frontend Engineer");
+        assert!(j.places.contains(&"Pune".to_string()) && j.places.contains(&"Bengaluru".to_string()));
+        assert!(j.text.contains("Requirements") && j.text.contains("3 years of React") && !j.text.contains("<li>"), "{}", j.text);
+        assert_eq!(j.source_url, "https://jobs.lever.co/acme/5f1c-aa");
+        assert_eq!(j.job_type.as_deref(), Some("Full-time"));
+        assert!(j.posted_at.is_some());
+    }
+
+    #[test]
+    fn finds_one_workable_posting_with_its_employer() {
+        let acc: WorkableAccount = serde_json::from_value(json!({
+            "name": "Acme Software Pvt Ltd",
+            "jobs": [
+                { "title": "QA Engineer", "shortcode": "AAA111", "url": "https://apply.workable.com/j/AAA111", "city": "Vadodara" },
+                { "title": "Data Analyst", "shortcode": "BBB222", "url": "https://apply.workable.com/j/BBB222", "telecommuting": true,
+                  "locations": [{ "city": "Ahmedabad" }], "description": "<p>SQL and <b>Python</b>.</p>", "published_on": "2026-12-01", "experience": "Mid-Senior level" }
+            ]
+        }))
+        .unwrap();
+        let p = workable_find(acc, "bbb222").expect("shortcodes match without case");
+        assert_eq!(p.company.as_deref(), Some("Acme Software Pvt Ltd"));
+        assert_eq!(p.job.title, "Data Analyst");
+        assert_eq!(p.job.places, vec!["Ahmedabad".to_string()]);
+        assert_eq!(p.job.work_mode.as_deref(), Some("remote"));
+        assert!(p.job.text.contains("SQL and Python") && !p.job.text.contains('<'), "{}", p.job.text);
+        assert!(p.job.posted_at.is_some());
+        let none: WorkableAccount = serde_json::from_value(json!({ "name": " ", "jobs": [] })).unwrap();
+        assert!(workable_find(none, "AAA111").is_none(), "a closed job is not found");
+    }
+
+    #[test]
+    fn finds_one_ashby_posting() {
+        let b: AshbyBoard = serde_json::from_value(json!({ "jobs": [
+            { "id": "a1", "title": "Designer", "location": "Pune", "jobUrl": "https://jobs.ashbyhq.com/acme/a1" },
+            { "id": "B2", "title": "Engineer", "location": "Pune", "jobUrl": "https://jobs.ashbyhq.com/acme/B2", "isListed": false }
+        ]}))
+        .unwrap();
+        assert_eq!(ashby_find(b, "b2").map(|p| p.job.title), Some("Engineer".to_string()), "an unlisted job opened by its own link is still read");
+        let b: AshbyBoard = serde_json::from_value(json!({ "jobs": [] })).unwrap();
+        assert!(ashby_find(b, "a1").is_none());
     }
 
     #[test]

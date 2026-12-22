@@ -69,6 +69,9 @@ services:
       APP_URL: ${APP_URL:-http://localhost:5173}
       # Shared secret of the cloud browser worker; empty turns it off.
       WORKER_TOKEN: ${WORKER_TOKEN:-}
+      # Only for tests: private hosts a pasted job link may point at
+      # (Apply Anywhere). Leave unset in real use.
+      INTAKE_ALLOW_HOSTS: ${INTAKE_ALLOW_HOSTS:-}
       # Mail server for "Send it for me" on approved application emails, e.g.
       # smtps://user:password@smtp.example.com, and the address they come
       # from. Leave empty: candidates send the approved email themselves.

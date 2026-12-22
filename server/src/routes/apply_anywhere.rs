@@ -214,14 +214,17 @@ async fn company_for(db: &sqlx::PgPool, user_id: Uuid, link: &Link, name: &str, 
         Board::Ashby { board, .. } => source_company(db, "ashby", "board", board).await?,
         Board::Workable { account, .. } => source_company(db, "workable", "account", account).await?,
         Board::Workday { host, .. } => source_company(db, "workday", "host", host).await?,
+        // A known company's own site, unless the page names another
+        // employer: one site can carry several companies' jobs.
         Board::Page => {
             let host = aa::site_host(link.fetch.as_str()).unwrap_or_default();
-            let sites: Vec<(String, String, String)> =
-                sqlx::query_as("SELECT id, website, career_page_url FROM companies WHERE owner_id IS NULL").fetch_all(db).await?;
+            let sites: Vec<(String, String, String, String)> =
+                sqlx::query_as("SELECT id, name, website, career_page_url FROM companies WHERE owner_id IS NULL").fetch_all(db).await?;
             sites
                 .into_iter()
-                .find(|(_, web, careers)| {
-                    [web, careers].iter().filter_map(|u| aa::site_host(u)).any(|h| !h.is_empty() && (host == h || host.ends_with(&format!(".{h}"))))
+                .find(|(_, known, web, careers)| {
+                    (name.trim().is_empty() || aa::same_employer(name, known))
+                        && [web, careers].iter().filter_map(|u| aa::site_host(u)).any(|h| !h.is_empty() && (host == h || host.ends_with(&format!(".{h}"))))
                 })
                 .map(|(id, ..)| id)
         }

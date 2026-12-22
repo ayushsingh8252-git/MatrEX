@@ -311,8 +311,10 @@ pub async fn save_job(
     user: AuthUser,
     Path(job_id): Path<String>,
 ) -> ApiResult<Json<Vec<String>>> {
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1)")
+    // The catalog, or a job this candidate pasted: never another's.
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1 AND (owner_id IS NULL OR owner_id = $2))")
         .bind(&job_id)
+        .bind(user.id)
         .fetch_one(&state.db)
         .await?;
     if !exists {
@@ -378,8 +380,10 @@ pub async fn hide_job(
             return Err(AppError::BadRequest("Unknown reason.".into()));
         }
     }
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1)")
+    // The catalog, or a job this candidate pasted: never another's.
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1 AND (owner_id IS NULL OR owner_id = $2))")
         .bind(&job_id)
+        .bind(user.id)
         .fetch_one(&state.db)
         .await?;
     if !exists {
