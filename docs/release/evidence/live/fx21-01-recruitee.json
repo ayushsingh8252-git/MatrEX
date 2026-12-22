@@ -1,0 +1,116 @@
+{
+  "id": "fx21-01-recruitee",
+  "vendor": "Recruitee",
+  "url": "https://basispathinc.recruitee.com/o/software-developer",
+  "startedAt": "2026-12-22T19:28:49.776Z",
+  "submitted": false,
+  "title": "BasisPath Inc - Software Developer",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": true,
+  "finalUrl": "https://basispathinc.recruitee.com/o/software-developer/c/new",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "custom",
+    "by": "default",
+    "mode": "automated",
+    "matchesExpected": false
+  },
+  "fields": 20,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "Full name",
+    "Email address",
+    "Are you a US citizen?",
+    "This is not a remote position. Can you commute to the physical job location?",
+    "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+    "What is your preferred work location?"
+  ],
+  "submitButton": {
+    "text": "Send",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "Full name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Email address",
+      "key": "email",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "Are you a US citizen?",
+    "This is not a remote position. Can you commute to the physical job location?",
+    "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+    "What is your preferred work location?"
+  ],
+  "requiredLeft": [
+    "Are you a US citizen?",
+    "This is not a remote position. Can you commute to the physical job location?",
+    "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+    "What is your preferred work location?"
+  ],
+  "asks": [
+    {
+      "label": "Are you a US citizen?",
+      "kind": "choice"
+    },
+    {
+      "label": "This is not a remote position. Can you commute to the physical job location?",
+      "kind": "choice"
+    },
+    {
+      "label": "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+      "kind": "choice"
+    },
+    {
+      "label": "What is your preferred work location?",
+      "kind": "multi"
+    }
+  ],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "in the form's file box"
+  },
+  "readiness": {
+    "ready": false,
+    "blockers": [
+      "required"
+    ],
+    "submit": {
+      "text": "Send",
+      "disabled": false
+    }
+  },
+  "values": [
+    {
+      "label": "Full name *",
+      "type": "text",
+      "value": "Test Candidate"
+    },
+    {
+      "label": "Email address *",
+      "type": "email",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "CV or resume *",
+      "type": "file",
+      "value": "test-candidate-resume.pdf"
+    }
+  ],
+  "outcome": "not_ready: required",
+  "ms": 17086
+}

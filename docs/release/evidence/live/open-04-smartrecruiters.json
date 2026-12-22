@@ -1,0 +1,29 @@
+{
+  "id": "open-04-smartrecruiters",
+  "vendor": "SmartRecruiters",
+  "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000168248530",
+  "startedAt": "2026-12-22T17:54:14.202Z",
+  "submitted": false,
+  "title": "Ubisoft Testeur.euse de développement | SmartRecruiters",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": true,
+  "finalUrl": "https://jobs.smartrecruiters.com/oneclick-ui/company/Ubisoft2/publication/d8ef5a93-f229-4e78-b599-0164c01a6592",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "smartrecruiters",
+    "by": "page",
+    "mode": "safe_fill",
+    "matchesExpected": true
+  },
+  "fields": 0,
+  "wall": null,
+  "botBlock": "DataDome bot check",
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": null,
+  "networkCutBeforeFill": true,
+  "outcome": "bot_blocked (not bypassed): DataDome bot check",
+  "ms": 20907
+}

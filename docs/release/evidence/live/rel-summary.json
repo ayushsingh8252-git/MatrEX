@@ -1,0 +1,455 @@
+{
+  "at": "2026-12-22T17:52:33.270Z",
+  "profile": "synthetic (example.com)",
+  "submitted": 0,
+  "adapters": [
+    "custom",
+    "custom",
+    "custom",
+    "smartrecruiters",
+    "smartrecruiters",
+    "smartrecruiters",
+    "custom",
+    "custom",
+    "custom",
+    null,
+    "custom",
+    "custom"
+  ],
+  "results": [
+    {
+      "id": "rel-01-jobvite",
+      "vendor": "Jobvite",
+      "url": "https://jobs.jobvite.com/egnyte/job/o5rjffwO",
+      "startedAt": "2026-12-22T17:50:13.981Z",
+      "submitted": false,
+      "title": "Egnyte Careers",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": false,
+      "finalUrl": "https://jobs.jobvite.com/careers/egnyte/jobs",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 13303
+    },
+    {
+      "id": "rel-02-jobvite",
+      "vendor": "Jobvite",
+      "url": "https://jobs.jobvite.com/insurity-in/job/oBaFyfwI",
+      "startedAt": "2026-12-22T17:50:27.293Z",
+      "submitted": false,
+      "title": "Job Seeker FAQs and Support | Jobvite",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": false,
+      "finalUrl": "https://www.jobvite.com/support/job-seeker-support",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 16372
+    },
+    {
+      "id": "rel-03-jobvite",
+      "vendor": "Jobvite",
+      "url": "https://jobs.jobvite.com/progress/job/oZyMyfwB",
+      "startedAt": "2026-12-22T17:50:43.668Z",
+      "submitted": false,
+      "title": "Progress Careers",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": false,
+      "finalUrl": "https://jobs.jobvite.com/careers/progress/jobs",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 11865
+    },
+    {
+      "id": "rel-04-smartrecruiters",
+      "vendor": "SmartRecruiters",
+      "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000156027817-project-coordinator-assistant-stage-6-mois-fevrier-mars-2027-f-h-nb-",
+      "startedAt": "2026-12-22T17:50:55.536Z",
+      "submitted": false,
+      "title": "Ubisoft Project Coordinator Assistant – Stage (6 mois) Février/Mars 2027 (F/H/NB) | SmartRecruiters",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": false,
+      "finalUrl": "https://jobs.smartrecruiters.com/Ubisoft2/744000156027817-project-coordinator-assistant-stage-6-mois-fevrier-mars-2027-f-h-nb-",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "smartrecruiters",
+        "by": "page",
+        "mode": "safe_fill",
+        "matchesExpected": true
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": {
+        "text": "Désolé, cette offre a expiré",
+        "disabled": true
+      },
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 10839
+    },
+    {
+      "id": "rel-05-smartrecruiters",
+      "vendor": "SmartRecruiters",
+      "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000157839269-stage-gameplay-programmer-6-mois-f-h-nb-",
+      "startedAt": "2026-12-22T17:51:06.378Z",
+      "submitted": false,
+      "title": "Ubisoft Stage Gameplay Programmer - 6 mois (F/H/NB) | SmartRecruiters",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": false,
+      "finalUrl": "https://jobs.smartrecruiters.com/Ubisoft2/744000157839269-stage-gameplay-programmer-6-mois-f-h-nb-",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "smartrecruiters",
+        "by": "page",
+        "mode": "safe_fill",
+        "matchesExpected": true
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": {
+        "text": "Désolé, cette offre a expiré",
+        "disabled": true
+      },
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 9144
+    },
+    {
+      "id": "rel-06-smartrecruiters",
+      "vendor": "SmartRecruiters",
+      "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000089520100",
+      "startedAt": "2026-12-22T17:51:15.525Z",
+      "submitted": false,
+      "title": "Ubisoft Data Scientist Assistant - Stage (6 mois) Mars 2026 (F/H/NB) | SmartRecruiters",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": false,
+      "finalUrl": "https://jobs.smartrecruiters.com/Ubisoft2/744000089520100",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "smartrecruiters",
+        "by": "page",
+        "mode": "safe_fill",
+        "matchesExpected": true
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": {
+        "text": "Sorry, this job has expired",
+        "disabled": true
+      },
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 8290
+    },
+    {
+      "id": "rel-07-recruitee",
+      "vendor": "Recruitee",
+      "url": "https://curotec.recruitee.com/o/senior-front-end-engineer-reactjs",
+      "startedAt": "2026-12-22T17:51:23.819Z",
+      "submitted": false,
+      "title": "We couldn’t find this job",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": false,
+      "finalUrl": "https://curotec.recruitee.com/o/senior-front-end-engineer-reactjs",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 14029
+    },
+    {
+      "id": "rel-08-recruitee",
+      "vendor": "Recruitee",
+      "url": "https://constructivedialogue.recruitee.com/o/software-engineer-early-career",
+      "startedAt": "2026-12-22T17:51:37.854Z",
+      "submitted": false,
+      "title": "We couldn’t find this job",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": false,
+      "finalUrl": "https://constructivedialogue.recruitee.com/o/software-engineer-early-career",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 11594
+    },
+    {
+      "id": "rel-09-recruitee",
+      "vendor": "Recruitee",
+      "url": "https://basispathinc.recruitee.com/o/software-developer",
+      "startedAt": "2026-12-22T17:51:49.451Z",
+      "submitted": false,
+      "title": "BasisPath Inc - Software Developer",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://basispathinc.recruitee.com/o/software-developer/c/new",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 20,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "Full name",
+        "Email address",
+        "Yes",
+        "None",
+        "Alexandria (Alexandria, Virginia, United States)",
+        "Chantilly (Chantilly, Virginia, United States)",
+        "Colorado Springs, CO (Colorado Springs, Colorado, United States)"
+      ],
+      "submitButton": {
+        "text": "Send",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "steps": 1,
+      "stepStop": null,
+      "filled": [
+        {
+          "label": "Full name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Email address",
+          "key": "email",
+          "how": "rule"
+        }
+      ],
+      "left": [
+        "Are you a US citizen?",
+        "This is not a remote position. Can you commute to the physical job location?",
+        "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+        "What is your preferred work location?"
+      ],
+      "requiredLeft": [
+        "Are you a US citizen?",
+        "This is not a remote position. Can you commute to the physical job location?",
+        "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+        "What is your preferred work location?"
+      ],
+      "asks": [
+        {
+          "label": "Are you a US citizen?",
+          "kind": "choice"
+        },
+        {
+          "label": "This is not a remote position. Can you commute to the physical job location?",
+          "kind": "choice"
+        },
+        {
+          "label": "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+          "kind": "choice"
+        },
+        {
+          "label": "What is your preferred work location?",
+          "kind": "multi"
+        }
+      ],
+      "resume": {
+        "field": true,
+        "given": true,
+        "problem": null,
+        "verdict": "in the form's file box"
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "required"
+        ],
+        "submit": {
+          "text": "Send",
+          "disabled": false
+        }
+      },
+      "values": [
+        {
+          "label": "Full name *",
+          "type": "text",
+          "value": "Test Candidate"
+        },
+        {
+          "label": "Email address *",
+          "type": "email",
+          "value": "matrix.qa.candidate@example.com"
+        },
+        {
+          "label": "CV or resume *",
+          "type": "file",
+          "value": "test-candidate-resume.pdf"
+        }
+      ],
+      "outcome": "not_ready: required",
+      "ms": 15303
+    },
+    {
+      "id": "rel-10-taleo",
+      "vendor": "Taleo",
+      "url": "https://engie.taleo.net/careersection/10551/jobdetail.ftl?job=ENG00037187",
+      "startedAt": "2026-12-22T17:52:04.760Z",
+      "submitted": false,
+      "outcome": "error",
+      "error": "page.goto: net::ERR_BLOCKED_BY_CLIENT at https://engie.taleo.net/careersection/10551/jobdetail.ftl?job=ENG00037187",
+      "ms": 4328
+    },
+    {
+      "id": "rel-11-taleo",
+      "vendor": "Taleo",
+      "url": "https://pmg.taleo.net/careersection/m1/jobdetail.ftl?lang=en&job=200151",
+      "startedAt": "2026-12-22T17:52:09.090Z",
+      "submitted": false,
+      "title": "Job Description - Electronics Engineer I (200151)",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://pmg.taleo.net/careersection/iam/accessmanagement/login.jsf",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 2,
+      "wall": {
+        "code": "auth_required",
+        "provider": "pmg.taleo.net",
+        "reason": "The page asks you to sign in, and MATRIX doesn't sign in for you."
+      },
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "login_required",
+      "ms": 13884
+    },
+    {
+      "id": "rel-12-taleo",
+      "vendor": "Taleo",
+      "url": "https://towson.taleo.net/careersection/ex/jobdetail.ftl?job=260000UG",
+      "startedAt": "2026-12-22T17:52:22.976Z",
+      "submitted": false,
+      "title": "Job Description - Stationary Engineer High Temp/Press 2nd Shift (260000UG)",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://towson.taleo.net/careersection/iam/accessmanagement/login.jsf",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 2,
+      "wall": {
+        "code": "auth_required",
+        "provider": "towson.taleo.net",
+        "reason": "The page asks you to sign in, and MATRIX doesn't sign in for you."
+      },
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "login_required",
+      "ms": 10291
+    }
+  ]
+}

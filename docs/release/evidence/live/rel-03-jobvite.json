@@ -1,0 +1,29 @@
+{
+  "id": "rel-03-jobvite",
+  "vendor": "Jobvite",
+  "url": "https://jobs.jobvite.com/progress/job/oZyMyfwB",
+  "startedAt": "2026-12-22T17:50:43.668Z",
+  "submitted": false,
+  "title": "Progress Careers",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": false,
+  "finalUrl": "https://jobs.jobvite.com/careers/progress/jobs",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "custom",
+    "by": "default",
+    "mode": "automated",
+    "matchesExpected": false
+  },
+  "fields": 0,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": null,
+  "networkCutBeforeFill": true,
+  "outcome": "no_form",
+  "ms": 11865
+}

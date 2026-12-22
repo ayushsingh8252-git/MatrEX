@@ -1,0 +1,33 @@
+{
+  "id": "rel-11-taleo",
+  "vendor": "Taleo",
+  "url": "https://pmg.taleo.net/careersection/m1/jobdetail.ftl?lang=en&job=200151",
+  "startedAt": "2026-12-22T17:52:09.090Z",
+  "submitted": false,
+  "title": "Job Description - Electronics Engineer I (200151)",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": true,
+  "finalUrl": "https://pmg.taleo.net/careersection/iam/accessmanagement/login.jsf",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "custom",
+    "by": "default",
+    "mode": "automated",
+    "matchesExpected": false
+  },
+  "fields": 2,
+  "wall": {
+    "code": "auth_required",
+    "provider": "pmg.taleo.net",
+    "reason": "The page asks you to sign in, and MATRIX doesn't sign in for you."
+  },
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": null,
+  "networkCutBeforeFill": true,
+  "outcome": "login_required",
+  "ms": 13884
+}

@@ -1,0 +1,32 @@
+{
+  "id": "rel-04-smartrecruiters",
+  "vendor": "SmartRecruiters",
+  "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000156027817-project-coordinator-assistant-stage-6-mois-fevrier-mars-2027-f-h-nb-",
+  "startedAt": "2026-12-22T17:50:55.536Z",
+  "submitted": false,
+  "title": "Ubisoft Project Coordinator Assistant – Stage (6 mois) Février/Mars 2027 (F/H/NB) | SmartRecruiters",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": false,
+  "finalUrl": "https://jobs.smartrecruiters.com/Ubisoft2/744000156027817-project-coordinator-assistant-stage-6-mois-fevrier-mars-2027-f-h-nb-",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "smartrecruiters",
+    "by": "page",
+    "mode": "safe_fill",
+    "matchesExpected": true
+  },
+  "fields": 0,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": {
+    "text": "Désolé, cette offre a expiré",
+    "disabled": true
+  },
+  "networkCutBeforeFill": true,
+  "outcome": "no_form",
+  "ms": 10839
+}

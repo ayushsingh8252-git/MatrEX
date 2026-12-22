@@ -1,0 +1,32 @@
+{
+  "id": "open-07-recruitee",
+  "vendor": "Recruitee",
+  "url": "https://curotec.recruitee.com/o/software-engineer-rpacomputer-vision-7",
+  "startedAt": "2026-12-22T17:55:15.340Z",
+  "submitted": false,
+  "title": "Curotec - Software Engineer - (RPA/Computer Vision)",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": true,
+  "finalUrl": "https://curotec.recruitee.com/o/software-engineer-rpacomputer-vision-7",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "custom",
+    "by": "default",
+    "mode": "automated",
+    "matchesExpected": false
+  },
+  "fields": 0,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": {
+    "text": "Apply",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "outcome": "no_form",
+  "ms": 17704
+}

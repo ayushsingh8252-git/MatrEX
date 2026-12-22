@@ -1,0 +1,33 @@
+{
+  "id": "rel-12-taleo",
+  "vendor": "Taleo",
+  "url": "https://towson.taleo.net/careersection/ex/jobdetail.ftl?job=260000UG",
+  "startedAt": "2026-12-22T17:52:22.976Z",
+  "submitted": false,
+  "title": "Job Description - Stationary Engineer High Temp/Press 2nd Shift (260000UG)",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": true,
+  "finalUrl": "https://towson.taleo.net/careersection/iam/accessmanagement/login.jsf",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "custom",
+    "by": "default",
+    "mode": "automated",
+    "matchesExpected": false
+  },
+  "fields": 2,
+  "wall": {
+    "code": "auth_required",
+    "provider": "towson.taleo.net",
+    "reason": "The page asks you to sign in, and MATRIX doesn't sign in for you."
+  },
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": null,
+  "networkCutBeforeFill": true,
+  "outcome": "login_required",
+  "ms": 10291
+}

@@ -1,5 +1,7 @@
 # ATS compatibility, agent execution and QA report
 
+> Updated by `docs/release/FINAL-ATS-COMPATIBILITY.md` (23 December 2026): Jobvite's consent step, SmartRecruiters' French Apply and the Recruitee click were fixed and re-probed live; Taleo was probed. This report's method and per-vendor detail still apply.
+
 Branch `ats-compat` (from `post-merge-audit`), 22 December 2026. It tests the merged implementation: Apply Anywhere's reader (`server/src/apply_anywhere.rs`, `server/src/crawler/sources.rs`), the shared form filler (`extension/fill.js`), and the cloud browser (`worker/forms.mjs`, `worker/readiness.mjs`, `worker/adapters.mjs`). No new engine was written. Nothing here was merged or deployed.
 
 Earlier ATS documents still stand for what they measured: `docs/audit/2026-12-matrix-audit/ATS-COMPATIBILITY-REPORT.md` (16–17 December audit), `ATS_SUPPORT_MATRIX.md` and `ATS-COMPATIBILITY-MATRIX.md` (levels from real runs). This report adds the 22 December live checks and the fixes they led to.

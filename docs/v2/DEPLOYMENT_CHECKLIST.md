@@ -6,7 +6,7 @@ For deploying `main` to matrix.ayushships.in (the EC2 host in `deploy/EC2.md`, c
 alias dc='docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile worker'
 ```
 
-This release adds migrations **0032** (Apply Anywhere) and **0033** (submission outcome). Both are forward-only in practice: see "Roll back" before you start.
+Migrations up to **0037** ship with `final-release` (0032 Apply Anywhere, 0033 submission outcome, 0034–0035 company state, 0036 operations alerts, 0037 beta feedback). The server last inspected (19 December 2026) was at 30, so 31–37 run at the next start. 0032 and later are forward-only in practice: see "Roll back" before you start. The release-specific order of steps is in `docs/release/FINAL-DEPLOYMENT-RUNBOOK.md`.
 
 ## 1. Before
 
@@ -14,6 +14,8 @@ This release adds migrations **0032** (Apply Anywhere) and **0033** (submission 
 - [ ] `.env` mail settings, one form only: `SMTP_URL` + `SMTP_FROM`, **or** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (+ `SMTP_FROM` unless `SMTP_USER` is an address). A half setup stops the API. Check: `dc config | grep -E 'SMTP_(URL|HOST|FROM)'` shows what you expect (it prints the values: don't paste them anywhere).
 - [ ] `WORKER_TOKEN` (32+ characters) and `ADMIN_TOKEN` set; `EMAIL_WEBHOOK_SECRET` (32+) if a delivery provider posts reports.
 - [ ] `WORKER_ALLOW_HOSTS` and `INTAKE_ALLOW_HOSTS` empty: `dc config | grep ALLOW_HOSTS` shows two empty values.
+- [ ] `SIGNUP_ALLOWED_EMAILS` lists the invited students (or their college's `@domain`) for a closed beta; empty means anyone with the address can sign up.
+- [ ] `ALERT_WEBHOOK_URL` and/or `ALERT_TELEGRAM_CHAT_ID` set, so operations alerts reach someone.
 - [ ] Note the commit now running, for a roll-forward reference: `git -C ~/matrix rev-parse --short HEAD`.
 
 ## 2. Backup (minutes before the deploy)
@@ -35,7 +37,7 @@ cd ~/matrix && git pull && dc up -d --build
 dc exec -T db psql -U matrix -d matrix -Atc "SELECT max(version), bool_and(success) FROM _sqlx_migrations"
 ```
 
-- [ ] Returns `33|t`. The API applies migrations at start; if it doesn't come up, read `dc logs api | tail -50` before anything else.
+- [ ] Returns `37|t`. The API applies migrations at start; if it doesn't come up, read `dc logs api | tail -50` before anything else.
 - [ ] `dc ps` shows api `healthy`, db `healthy`, worker and web `running`.
 - [ ] API log says `application email configured (SMTP)`, or `off` if you meant it to be: `dc logs api | grep 'application email'`.
 - [ ] Worker log says `worker ready`, and no `egress refused` for ordinary job sites: `dc logs worker | tail -20`.
@@ -57,6 +59,11 @@ curl -fsS -H "x-admin-token: $ADMIN_TOKEN" "https://matrix.ayushships.in/api/adm
 - [ ] Worker egress: start a dry-run fill of a known Keka form from the app; screenshots arrive; nothing submitted. An apply URL pointing at `http://169.254.169.254/` is refused with "MATRIX's browser doesn't open this address".
 - [ ] Intake smoke: paste one real public job link (a Greenhouse, Lever or Ashby job). It is read, appears only under Apply Anywhere, and is **not** in Discover Jobs or `GET /api/jobs`. Don't press Submit on it unless you mean to apply.
 - [ ] Sweeper: `run sweeper:` appears in the API log only when a run was resumed or ended.
+- [ ] Alerts: `curl -X POST -H "x-admin-token: $ADMIN_TOKEN" https://matrix.ayushships.in/api/admin/alerts/test` answers `"ok":true` and the message arrives in the channel.
+- [ ] Operations cron: `./deploy/install-ops-cron.sh` lists three entries; `./deploy/healthcheck.sh --dry-run` reports no problem except, before the first night, the backup checks.
+- [ ] Headers: `curl -sI https://matrix.ayushships.in/ | grep -i content-security-policy` shows `script-src 'self'`; the app's pages load without console errors.
+- [ ] Closed beta: signing up with an address not on `SIGNUP_ALLOWED_EMAILS` says "closed beta"; an invited one works.
+- [ ] Worker health: `dc ps` shows the worker `healthy` within 2 minutes (heartbeat check).
 
 ## 5. Roll back, or roll forward
 

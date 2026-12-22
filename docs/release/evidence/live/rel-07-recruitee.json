@@ -1,0 +1,29 @@
+{
+  "id": "rel-07-recruitee",
+  "vendor": "Recruitee",
+  "url": "https://curotec.recruitee.com/o/senior-front-end-engineer-reactjs",
+  "startedAt": "2026-12-22T17:51:23.819Z",
+  "submitted": false,
+  "title": "We couldn’t find this job",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": false,
+  "finalUrl": "https://curotec.recruitee.com/o/senior-front-end-engineer-reactjs",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "custom",
+    "by": "default",
+    "mode": "automated",
+    "matchesExpected": false
+  },
+  "fields": 0,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": null,
+  "networkCutBeforeFill": true,
+  "outcome": "no_form",
+  "ms": 14029
+}

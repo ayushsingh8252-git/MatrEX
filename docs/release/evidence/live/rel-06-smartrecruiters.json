@@ -1,0 +1,32 @@
+{
+  "id": "rel-06-smartrecruiters",
+  "vendor": "SmartRecruiters",
+  "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000089520100",
+  "startedAt": "2026-12-22T17:51:15.525Z",
+  "submitted": false,
+  "title": "Ubisoft Data Scientist Assistant - Stage (6 mois) Mars 2026 (F/H/NB) | SmartRecruiters",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": false,
+  "finalUrl": "https://jobs.smartrecruiters.com/Ubisoft2/744000089520100",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "smartrecruiters",
+    "by": "page",
+    "mode": "safe_fill",
+    "matchesExpected": true
+  },
+  "fields": 0,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": {
+    "text": "Sorry, this job has expired",
+    "disabled": true
+  },
+  "networkCutBeforeFill": true,
+  "outcome": "no_form",
+  "ms": 8290
+}

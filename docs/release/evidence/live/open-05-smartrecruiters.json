@@ -1,0 +1,29 @@
+{
+  "id": "open-05-smartrecruiters",
+  "vendor": "SmartRecruiters",
+  "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000167966707",
+  "startedAt": "2026-12-22T17:54:35.113Z",
+  "submitted": false,
+  "title": "Ubisoft Concepteur·trice sonore | SmartRecruiters",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": true,
+  "finalUrl": "https://jobs.smartrecruiters.com/oneclick-ui/company/Ubisoft2/publication/563cd718-344c-4e79-8db7-5b7b081a813c",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "smartrecruiters",
+    "by": "page",
+    "mode": "safe_fill",
+    "matchesExpected": true
+  },
+  "fields": 0,
+  "wall": null,
+  "botBlock": "DataDome bot check",
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": null,
+  "networkCutBeforeFill": true,
+  "outcome": "bot_blocked (not bypassed): DataDome bot check",
+  "ms": 20036
+}

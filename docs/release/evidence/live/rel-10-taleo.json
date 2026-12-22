@@ -1,0 +1,10 @@
+{
+  "id": "rel-10-taleo",
+  "vendor": "Taleo",
+  "url": "https://engie.taleo.net/careersection/10551/jobdetail.ftl?job=ENG00037187",
+  "startedAt": "2026-12-22T17:52:04.760Z",
+  "submitted": false,
+  "outcome": "error",
+  "error": "page.goto: net::ERR_BLOCKED_BY_CLIENT at https://engie.taleo.net/careersection/10551/jobdetail.ftl?job=ENG00037187",
+  "ms": 4328
+}

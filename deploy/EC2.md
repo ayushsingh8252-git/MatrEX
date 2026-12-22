@@ -179,9 +179,17 @@ Database changes (migrations) are applied automatically when the API starts.
    ```bash
    sudo snap install aws-cli --classic
    echo "BACKUP_BUCKET=matrix-backups-<you>" >> .env
-   chmod +x deploy/backup.sh && ./deploy/backup.sh      # try it once
-   (crontab -l 2>/dev/null; echo "30 2 * * * $HOME/matrix/deploy/backup.sh >> $HOME/backup.log 2>&1") | crontab -
+   ./deploy/backup.sh               # try it once: "backup … done (… bytes database, … bytes uploads, copied to S3)"
+   ./deploy/verify-backup.sh        # restores that dump into a throwaway Postgres and checks it
+   ./deploy/healthcheck.sh --dry-run  # what the 5-minute check would report, changing nothing
+   ./deploy/install-ops-cron.sh     # nightly backup 02:30 UTC, weekly verify (Sun 03:30), health check every 5 min
    ```
+   The scripts log to `~/matrix-ops.log`. `backup.sh` writes `~/backups/last-success`
+   and `verify-backup.sh` `last-verified` (or `last-verify-failed`);
+   `healthcheck.sh` alerts when a backup is over 26 hours old, a
+   verification is over 8 days old or failed, the disk is over 85% full, a
+   container is unhealthy, or `/api/health` doesn't answer. Alerts go to
+   `ALERT_WEBHOOK_URL` and/or `ALERT_TELEGRAM_CHAT_ID` (step 8).
 
 **Restore** (test this once before launch):
 
@@ -192,8 +200,26 @@ dc exec -T api tar -C /data -xzf - < ~/backups/uploads-<stamp>.tgz
 
 ## 8. After launch
 
-- **Uptime alert.** Add `https://<your-domain>/api/health` to a free monitor
-  such as UptimeRobot, so you hear when it's down.
+- **Alerts.** Set `ALERT_WEBHOOK_URL` (a Slack, Discord or ntfy webhook) and/or
+  `ALERT_TELEGRAM_CHAT_ID` in `.env`, `dc up -d api`, then check delivery:
+  ```bash
+  curl -X POST -H "x-admin-token: <ADMIN_TOKEN>" "https://<your-domain>/api/admin/alerts/test"
+  ```
+  It answers which channels delivered. The API alerts on its own problems
+  (database, cloud browser, stuck runs, unknown submissions); `healthcheck.sh`
+  covers what the API can't see (the API itself down, disk, backups).
+- **Uptime alert.** Also add `https://<your-domain>/api/health` to a free monitor
+  such as UptimeRobot, so you hear when the whole server is down.
+- **Closed beta.** Set `SIGNUP_ALLOWED_EMAILS` to the invited students'
+  emails (or `@their-college.edu`), then `dc up -d api`. Anyone else is told
+  MATRIX is in a closed beta.
+- **Feedback.** Students write from Settings or the sidebar; each message
+  sends an alert (without its content). Read and answer them:
+  ```bash
+  curl -H "x-admin-token: <ADMIN_TOKEN>" "https://<your-domain>/api/admin/feedback?status=new"
+  curl -X PATCH -H "x-admin-token: <ADMIN_TOKEN>" -H "content-type: application/json" \
+    -d '{"status":"resolved","reply":"Fixed, thanks"}' "https://<your-domain>/api/admin/feedback/<id>"
+  ```
 - **Admin numbers.** Run:
   ```bash
   curl -H "x-admin-token: <ADMIN_TOKEN>" "https://<your-domain>/api/admin/metrics?days=7"

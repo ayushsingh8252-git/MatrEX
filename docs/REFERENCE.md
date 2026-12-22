@@ -38,6 +38,10 @@ npm run dev                    # http://localhost:5173 (proxies /api to :8080)
 | `CRAWL_DELAY_MS` | API | `1500`. Pause between two requests to the same host (min. 500) |
 | `CRAWLER_USER_AGENT` | API | `Mozilla/5.0 (compatible; JobDiscoveryBot/0.1)`. Add a contact URL before running in production |
 | `ADMIN_TOKEN` | API | unset. When set (16+ chars), enables `POST /api/admin/crawl` with header `x-admin-token` |
+| `SIGNUP_ALLOWED_EMAILS` | API | unset: anyone may create an account. For a closed beta: emails and `@domain` entries, comma-separated; any other sign-up (email or Google) gets 403 "closed beta". Existing accounts are unaffected. It doesn't prove the person owns the address: MATRIX doesn't verify emails |
+| `ALERT_WEBHOOK_URL` | API | unset. Operations alerts as a JSON POST `{text, content}` (Slack, Discord, ntfy and the like). `server/src/alerts.rs` checks every minute: database down, cloud browser silent 10 min, runs stuck 10 min, unknown submission outcomes, AI errors, discovery; each problem is sent once, then its resolution. No student data in alerts |
+| `ALERT_TELEGRAM_CHAT_ID` | API | unset. The same alerts to a Telegram chat, sent by `TELEGRAM_BOT_TOKEN`'s bot |
+| `ALERT_INTERVAL_SECS`, `ALERT_WORKER_OFFLINE_SECS`, `ALERT_QUEUE_STUCK_SECS`, `ALERT_REPEAT_SECS` | API | `60`, `600`, `600`, and a repeat interval for a problem that lasts. Lower only in tests |
 | `TELEGRAM_BOT_TOKEN` | API | unset. The token from @BotFather; turns Telegram alerts on. Put it in `.env` (git-ignored) |
 | `TELEGRAM_BOT_USERNAME` | API | unset. The bot's username, without `@`. Required with the token |
 | `GROQ_API_KEY` | API | unset. Text AI: application email openings and form-label matching. Without a text key the agent uses its template. Put keys in `.env` |
@@ -97,6 +101,12 @@ All routes are under `/api`. Errors are `{ "error": { "message", "fields?" } }`.
 | `GET /ext/me`, `/ext/runs?url=`, `/ext/runs/{id}/fill`, `/ext/resume`; `POST /ext/runs/{id}/map`, `/report`, `/confirm` | for the browser extension only (`Authorization: Bearer mxe_…`); acts only on runs the candidate approved |
 | `POST /me/agent/runs/{id}/send`; `POST /me/agent/runs/{id}/retry` | MATRIX sends the approved email (needs `SMTP_URL`); answer a hand-off's questions once and fill the form again |
 | `GET /me/export`, `DELETE /me` | download all my data; delete the account (password required) |
+| `POST /auth/logout-all` | ends every session of the account, this one too (Settings > Sign out of all devices) |
+| `GET/POST /me/feedback` | beta feedback: `{kind: problem\|idea\|question\|other, message ≤ 4000, page?, runId?}`, 20 a day; the list shows status and the team's reply. Included in `/me/export` |
+| `GET /admin/feedback?status=`, `PATCH /admin/feedback/{id}` `{status, reply?}` | the feedback inbox, open items first, with who sent each; mark seen or resolved and reply (need `ADMIN_TOKEN`). A new message sends an alert without its content |
+| `GET /admin/alerts`, `POST /admin/alerts/test` | open and recent operations alerts; send a test alert to every configured channel and say which delivered (need `ADMIN_TOKEN`) |
+
+Every write that carries the session cookie must come from MATRIX's own origin (`CORS_ORIGIN` or `APP_URL`): a foreign `Origin`, or no `Origin` with `Sec-Fetch-Site: same-site|cross-site`, gets 403 (`server/src/csrf.rs`). Worker, extension and admin-token calls don't use the cookie and aren't affected.
 
 ### Telegram alerts
 

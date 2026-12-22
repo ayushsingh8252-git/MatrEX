@@ -1,0 +1,29 @@
+{
+  "id": "rel-01-jobvite",
+  "vendor": "Jobvite",
+  "url": "https://jobs.jobvite.com/egnyte/job/o5rjffwO",
+  "startedAt": "2026-12-22T17:50:13.981Z",
+  "submitted": false,
+  "title": "Egnyte Careers",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": false,
+  "finalUrl": "https://jobs.jobvite.com/careers/egnyte/jobs",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "custom",
+    "by": "default",
+    "mode": "automated",
+    "matchesExpected": false
+  },
+  "fields": 0,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": null,
+  "networkCutBeforeFill": true,
+  "outcome": "no_form",
+  "ms": 13303
+}

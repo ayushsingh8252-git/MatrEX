@@ -1,5 +1,7 @@
 # ATS support matrix
 
+> Superseded for current status by `docs/release/FINAL-ATS-COMPATIBILITY.md` (23 December 2026), which adds the final pass's live probes. Kept for its level definitions and history.
+
 Levels are earned with evidence, never by recognising a URL. Source: the December 2026 audit's live dry runs (network cut, nothing sent; `docs/audit/2026-12-matrix-audit/ATS-VENDOR-MATRIX.csv`, `evidence/results/probe.jsonl`) and today's regression runs. No live pages were opened in this work.
 
 ## Levels

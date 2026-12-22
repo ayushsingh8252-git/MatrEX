@@ -1,0 +1,121 @@
+{
+  "at": "2026-12-22T18:14:28.539Z",
+  "profile": "synthetic (example.com)",
+  "submitted": 0,
+  "adapters": [
+    "custom",
+    "custom",
+    "custom"
+  ],
+  "results": [
+    {
+      "id": "jv2-01-jobvite",
+      "vendor": "Jobvite",
+      "url": "https://jobs.jobvite.com/egnyte/job/o0n4AfwL",
+      "startedAt": "2026-12-22T18:13:33.192Z",
+      "submitted": false,
+      "title": "Egnyte Careers - Sr. Invoicing Analyst - US",
+      "emails": [
+        "hr@egnyte.com"
+      ],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.jobvite.com/egnyte/job/o0n4AfwL/apply",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 1,
+      "wall": null,
+      "botBlock": null,
+      "gate": {
+        "country": true,
+        "consent": false,
+        "reason": "Before its application form, jobs.jobvite.com asks you to choose your country (“Data Consent”). That is your decision, so MATRIX stops here and nothing was submitted. Open the apply page, accept it if you agree, then fill the form with the MATRIX extension."
+      },
+      "captcha": null,
+      "requiredOnPage": [
+        "Location of Residence and Language:"
+      ],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "consent_gate (the candidate's step: not answered, not filled)",
+      "ms": 17100
+    },
+    {
+      "id": "jv2-02-jobvite",
+      "vendor": "Jobvite",
+      "url": "https://jobs.jobvite.com/egnyte/job/o274Afwx",
+      "startedAt": "2026-12-22T18:13:50.306Z",
+      "submitted": false,
+      "title": "Egnyte Careers - Partner Account Manager, MSP",
+      "emails": [
+        "hr@egnyte.com"
+      ],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.jobvite.com/egnyte/job/o274Afwx/apply",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 1,
+      "wall": null,
+      "botBlock": null,
+      "gate": {
+        "country": true,
+        "consent": false,
+        "reason": "Before its application form, jobs.jobvite.com asks you to choose your country (“Data Consent”). That is your decision, so MATRIX stops here and nothing was submitted. Open the apply page, accept it if you agree, then fill the form with the MATRIX extension."
+      },
+      "captcha": null,
+      "requiredOnPage": [
+        "Location of Residence and Language:"
+      ],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "consent_gate (the candidate's step: not answered, not filled)",
+      "ms": 20754
+    },
+    {
+      "id": "jv2-03-jobvite",
+      "vendor": "Jobvite",
+      "url": "https://jobs.jobvite.com/progress/job/o0BeBfwa",
+      "startedAt": "2026-12-22T18:14:11.069Z",
+      "submitted": false,
+      "title": "Progress Careers - Customer Application Engineer",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.jobvite.com/progress/job/o0BeBfwa/apply",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 1,
+      "wall": null,
+      "botBlock": null,
+      "gate": {
+        "country": true,
+        "consent": false,
+        "reason": "Before its application form, jobs.jobvite.com asks you to choose your country (“Data Consent”). That is your decision, so MATRIX stops here and nothing was submitted. Open the apply page, accept it if you agree, then fill the form with the MATRIX extension."
+      },
+      "captcha": null,
+      "requiredOnPage": [
+        "Location of Residence and Language:"
+      ],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "consent_gate (the candidate's step: not answered, not filled)",
+      "ms": 17458
+    }
+  ]
+}

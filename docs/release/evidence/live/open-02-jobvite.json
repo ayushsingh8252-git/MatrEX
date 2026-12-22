@@ -1,0 +1,33 @@
+{
+  "id": "open-02-jobvite",
+  "vendor": "Jobvite",
+  "url": "https://jobs.jobvite.com/egnyte/job/o274Afwx",
+  "startedAt": "2026-12-22T17:53:40.919Z",
+  "submitted": false,
+  "title": "Egnyte Careers - Partner Account Manager, MSP",
+  "emails": [
+    "hr@egnyte.com"
+  ],
+  "openedFormAddress": false,
+  "clickedApply": true,
+  "finalUrl": "https://jobs.jobvite.com/egnyte/job/o274Afwx/apply",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "custom",
+    "by": "default",
+    "mode": "automated",
+    "matchesExpected": false
+  },
+  "fields": 1,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "Location of Residence and Language:"
+  ],
+  "submitButton": null,
+  "networkCutBeforeFill": true,
+  "outcome": "no_form",
+  "ms": 15660
+}

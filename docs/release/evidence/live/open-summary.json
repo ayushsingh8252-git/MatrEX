@@ -1,0 +1,341 @@
+{
+  "at": "2026-12-22T17:55:46.654Z",
+  "profile": "synthetic (example.com)",
+  "submitted": 0,
+  "adapters": [
+    "custom",
+    "custom",
+    "custom",
+    "smartrecruiters",
+    "smartrecruiters",
+    "smartrecruiters",
+    "custom",
+    "custom"
+  ],
+  "results": [
+    {
+      "id": "open-01-jobvite",
+      "vendor": "Jobvite",
+      "url": "https://jobs.jobvite.com/egnyte/job/o0n4AfwL",
+      "startedAt": "2026-12-22T17:53:24.543Z",
+      "submitted": false,
+      "title": "Egnyte Careers - Sr. Invoicing Analyst - US",
+      "emails": [
+        "hr@egnyte.com"
+      ],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.jobvite.com/egnyte/job/o0n4AfwL/apply",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 1,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "Location of Residence and Language:"
+      ],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 16369
+    },
+    {
+      "id": "open-02-jobvite",
+      "vendor": "Jobvite",
+      "url": "https://jobs.jobvite.com/egnyte/job/o274Afwx",
+      "startedAt": "2026-12-22T17:53:40.919Z",
+      "submitted": false,
+      "title": "Egnyte Careers - Partner Account Manager, MSP",
+      "emails": [
+        "hr@egnyte.com"
+      ],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.jobvite.com/egnyte/job/o274Afwx/apply",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 1,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "Location of Residence and Language:"
+      ],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 15660
+    },
+    {
+      "id": "open-03-jobvite",
+      "vendor": "Jobvite",
+      "url": "https://jobs.jobvite.com/progress/job/o0BeBfwa",
+      "startedAt": "2026-12-22T17:53:56.582Z",
+      "submitted": false,
+      "title": "Progress Careers - Customer Application Engineer",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.jobvite.com/progress/job/o0BeBfwa/apply",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 1,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "Location of Residence and Language:"
+      ],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 17617
+    },
+    {
+      "id": "open-04-smartrecruiters",
+      "vendor": "SmartRecruiters",
+      "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000168248530",
+      "startedAt": "2026-12-22T17:54:14.202Z",
+      "submitted": false,
+      "title": "Ubisoft Testeur.euse de développement | SmartRecruiters",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.smartrecruiters.com/oneclick-ui/company/Ubisoft2/publication/d8ef5a93-f229-4e78-b599-0164c01a6592",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "smartrecruiters",
+        "by": "page",
+        "mode": "safe_fill",
+        "matchesExpected": true
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": "DataDome bot check",
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "bot_blocked (not bypassed): DataDome bot check",
+      "ms": 20907
+    },
+    {
+      "id": "open-05-smartrecruiters",
+      "vendor": "SmartRecruiters",
+      "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000167966707",
+      "startedAt": "2026-12-22T17:54:35.113Z",
+      "submitted": false,
+      "title": "Ubisoft Concepteur·trice sonore | SmartRecruiters",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.smartrecruiters.com/oneclick-ui/company/Ubisoft2/publication/563cd718-344c-4e79-8db7-5b7b081a813c",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "smartrecruiters",
+        "by": "page",
+        "mode": "safe_fill",
+        "matchesExpected": true
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": "DataDome bot check",
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "bot_blocked (not bypassed): DataDome bot check",
+      "ms": 20036
+    },
+    {
+      "id": "open-06-smartrecruiters",
+      "vendor": "SmartRecruiters",
+      "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000168187609",
+      "startedAt": "2026-12-22T17:54:55.151Z",
+      "submitted": false,
+      "title": "Ubisoft Go-to-Market Manager – The Crew Motorfest (W/M/NB) | SmartRecruiters",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.smartrecruiters.com/oneclick-ui/company/Ubisoft2/publication/9b78969f-7172-40ac-8202-498ce78f282d",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "smartrecruiters",
+        "by": "page",
+        "mode": "safe_fill",
+        "matchesExpected": true
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": "DataDome bot check",
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "bot_blocked (not bypassed): DataDome bot check",
+      "ms": 20185
+    },
+    {
+      "id": "open-07-recruitee",
+      "vendor": "Recruitee",
+      "url": "https://curotec.recruitee.com/o/software-engineer-rpacomputer-vision-7",
+      "startedAt": "2026-12-22T17:55:15.340Z",
+      "submitted": false,
+      "title": "Curotec - Software Engineer - (RPA/Computer Vision)",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://curotec.recruitee.com/o/software-engineer-rpacomputer-vision-7",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": {
+        "text": "Apply",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 17704
+    },
+    {
+      "id": "open-08-recruitee",
+      "vendor": "Recruitee",
+      "url": "https://basispathinc.recruitee.com/o/linux-system-administrator",
+      "startedAt": "2026-12-22T17:55:33.048Z",
+      "submitted": false,
+      "title": "BasisPath Inc - Linux System Administrator",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://basispathinc.recruitee.com/o/linux-system-administrator/c/new",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 17,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "Full name",
+        "Email address",
+        "Yes",
+        "None"
+      ],
+      "submitButton": {
+        "text": "Send",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "steps": 1,
+      "stepStop": null,
+      "filled": [
+        {
+          "label": "Full name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Email address",
+          "key": "email",
+          "how": "rule"
+        }
+      ],
+      "left": [
+        "Are you a US citizen?",
+        "This is not a remote position. Can you commute to the physical job location?",
+        "This job requires a security clearance. What is the highest level clearance that you currently hold?"
+      ],
+      "requiredLeft": [
+        "Are you a US citizen?",
+        "This is not a remote position. Can you commute to the physical job location?",
+        "This job requires a security clearance. What is the highest level clearance that you currently hold?"
+      ],
+      "asks": [
+        {
+          "label": "Are you a US citizen?",
+          "kind": "choice"
+        },
+        {
+          "label": "This is not a remote position. Can you commute to the physical job location?",
+          "kind": "choice"
+        },
+        {
+          "label": "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+          "kind": "choice"
+        }
+      ],
+      "resume": {
+        "field": true,
+        "given": true,
+        "problem": null,
+        "verdict": "in the form's file box"
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "required"
+        ],
+        "submit": {
+          "text": "Send",
+          "disabled": false
+        }
+      },
+      "values": [
+        {
+          "label": "Full name *",
+          "type": "text",
+          "value": "Test Candidate"
+        },
+        {
+          "label": "Email address *",
+          "type": "email",
+          "value": "matrix.qa.candidate@example.com"
+        },
+        {
+          "label": "CV or resume *",
+          "type": "file",
+          "value": "test-candidate-resume.pdf"
+        }
+      ],
+      "outcome": "not_ready: required",
+      "ms": 13602
+    }
+  ]
+}

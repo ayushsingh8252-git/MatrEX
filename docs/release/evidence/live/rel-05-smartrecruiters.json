@@ -1,0 +1,32 @@
+{
+  "id": "rel-05-smartrecruiters",
+  "vendor": "SmartRecruiters",
+  "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000157839269-stage-gameplay-programmer-6-mois-f-h-nb-",
+  "startedAt": "2026-12-22T17:51:06.378Z",
+  "submitted": false,
+  "title": "Ubisoft Stage Gameplay Programmer - 6 mois (F/H/NB) | SmartRecruiters",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": false,
+  "finalUrl": "https://jobs.smartrecruiters.com/Ubisoft2/744000157839269-stage-gameplay-programmer-6-mois-f-h-nb-",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "smartrecruiters",
+    "by": "page",
+    "mode": "safe_fill",
+    "matchesExpected": true
+  },
+  "fields": 0,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": {
+    "text": "Désolé, cette offre a expiré",
+    "disabled": true
+  },
+  "networkCutBeforeFill": true,
+  "outcome": "no_form",
+  "ms": 9144
+}
