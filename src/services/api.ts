@@ -169,6 +169,8 @@ export interface Submission {
   target: string;
   resume?: { name: string; sha256: string } | null;
   status: "submitting" | "submitted_unverified" | "submitted_verified" | "failed" | "bounced";
+  /** What is known about the result (migration 0033); null while sending. Unknown is never retried. */
+  outcome?: "confirmed" | "unconfirmed" | "unknown" | "failed" | null;
   evidence?: { kind: string; text?: string; url?: string; reference?: string } | null;
   failureReason?: string | null;
   /** Emails only: what the mail system reported. "delivered" is the employer's mail server, not the employer confirming. */

@@ -290,6 +290,19 @@ pub fn name_from_slug(slug: &str) -> String {
 
 /// Reads the job behind a link.
 pub async fn extract(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refusal>> {
+    if link.board == Board::Page {
+        return page(f, link).await;
+    }
+    match from_board_api(f, link).await {
+        // The board's API asks robots to stay out (SmartRecruiters' does),
+        // but the job's own page may not: read that, under its own robots.txt.
+        Err(e) if classify(&e).code == "robots" => page(f, link).await,
+        other => other,
+    }
+}
+
+/// A job board's own API for one posting. Never reads a page.
+async fn from_board_api(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refusal>> {
     let from_board = |p: Posting, method: &'static str, slug: &str| {
         let (company, company_from) = match p.company {
             Some(c) => (Some(c), "board"),
@@ -313,7 +326,7 @@ pub async fn extract(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracte
         },
         Board::SmartRecruiters { company, id } => from_board(sources::smartrecruiters_posting(f, company, id).await?, "smartrecruiters_api", company),
         Board::Workday { host, tenant, site, path } => from_board(sources::workday_posting(f, host, tenant, site, path).await?, "workday_api", tenant),
-        Board::Page => page(f, link).await,
+        Board::Page => Ok(Err(Refusal::new("not_a_job", "I couldn't find a job on this page. Paste the link of the job's own page, or type its details yourself."))),
     }
 }
 
@@ -388,7 +401,16 @@ fn pick(postings: Vec<Posting>, url: &Url) -> Result<Option<Posting>, Refusal> {
 }
 
 async fn page(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refusal>> {
-    let html = f.get_html(link.fetch.as_str()).await?;
+    let (html, at) = f.get_html_at(link.fetch.as_str()).await?;
+    // A short link that redirects to a job board (apply.workable.com/j/…
+    // does): read the posting the board's way. One hop, never back here.
+    if at.as_str() != link.fetch.as_str() {
+        if let Ok(moved) = parse_link(at.as_str(), f.allowed_hosts()) {
+            if moved.board != Board::Page {
+                return from_board_api(f, &moved).await;
+            }
+        }
+    }
     if let Some((board, id)) = greenhouse_embed(&html, &link.fetch) {
         if let Ok(p) = sources::greenhouse_posting(f, &board, &id).await {
             let (company, from) = match p.company {
@@ -402,7 +424,14 @@ async fn page(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refu
     }
     let doc = Html::parse_document(&html);
     let site_name = meta(&doc, "og:site_name");
-    match pick(sources::jsonld_postings(&html, link.fetch.as_str()), &link.fetch) {
+    // schema.org data: JSON-LD, else microdata (SmartRecruiters' pages)
+    let mut postings = sources::jsonld_postings(&html, link.fetch.as_str());
+    let mut method = "jsonld";
+    if postings.is_empty() {
+        postings = sources::microdata_postings(&html, link.fetch.as_str());
+        method = "microdata";
+    }
+    match pick(postings, &link.fetch) {
         Err(r) => Ok(Err(r)),
         Ok(Some(p)) => {
             let (company, from) = match (p.company, site_name) {
@@ -420,12 +449,12 @@ async fn page(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refu
                     job: None,
                     company: None,
                     company_from: "none",
-                    method: "jsonld",
+                    method,
                     confidence: "medium",
                     missing: vec!["company"],
                 }));
             }
-            Ok(board_job(job, company, from, "jsonld").map(|mut ex| {
+            Ok(board_job(job, company, from, method).map(|mut ex| {
                 ex.confidence = "medium";
                 ex
             }))

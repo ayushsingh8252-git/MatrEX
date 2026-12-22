@@ -721,6 +721,59 @@ pub fn jsonld_jobs(html: &str, page_url: &str) -> Vec<RawJob> {
 }
 
 /// The same, with the employer each posting names (`hiringOrganization`).
+/// schema.org JobPosting written as microdata (`itemscope itemtype=…`), as
+/// SmartRecruiters' job pages do, instead of JSON-LD.
+pub fn microdata_postings(html: &str, page_url: &str) -> Vec<Posting> {
+    let doc = Html::parse_document(html);
+    let Ok(scopes) = Selector::parse("[itemscope][itemtype]") else {
+        return Vec::new();
+    };
+    // A property's value: its `content`, else its text.
+    fn value(e: scraper::ElementRef) -> Option<String> {
+        let v = e.value().attr("content").map(str::to_string).unwrap_or_else(|| e.text().collect::<Vec<_>>().join(" "));
+        let v = v.split_whitespace().collect::<Vec<_>>().join(" ");
+        (!v.is_empty()).then_some(v)
+    }
+    fn prop<'a>(scope: scraper::ElementRef<'a>, name: &str) -> Vec<scraper::ElementRef<'a>> {
+        Selector::parse(&format!(r#"[itemprop~="{name}"]"#)).map(|s| scope.select(&s).collect()).unwrap_or_default()
+    }
+    let mut out = Vec::new();
+    for scope in doc.select(&scopes) {
+        let kind = scope.value().attr("itemtype").unwrap_or_default().trim_end_matches('/');
+        if !kind.ends_with("schema.org/JobPosting") {
+            continue;
+        }
+        let Some(title) = prop(scope, "title").into_iter().find_map(value) else {
+            continue;
+        };
+        let company = prop(scope, "hiringOrganization").into_iter().find_map(|o| prop(o, "name").into_iter().find_map(value).or_else(|| value(o)));
+        let places: Vec<String> = prop(scope, "jobLocation")
+            .into_iter()
+            .filter_map(|l| prop(l, "addressLocality").into_iter().find_map(value).or_else(|| prop(l, "addressRegion").into_iter().find_map(value)))
+            .collect();
+        let text: Vec<String> = ["description", "responsibilities", "qualifications"]
+            .iter()
+            .flat_map(|k| prop(scope, k))
+            .map(|e| n::fragment_text(&e.inner_html()))
+            .filter(|t| !t.trim().is_empty())
+            .collect();
+        out.push(
+            RawJob {
+                external_id: page_url.to_string(),
+                title: n::clean_title(&title),
+                places,
+                text: n::tidy_lines(&text.join("\n")),
+                source_url: page_url.to_string(),
+                posted_at: prop(scope, "datePosted").into_iter().find_map(value).as_deref().and_then(n::parse_date),
+                job_type: prop(scope, "employmentType").into_iter().find_map(value),
+                ..Default::default()
+            }
+            .into_posting(company),
+        );
+    }
+    out
+}
+
 pub fn jsonld_postings(html: &str, page_url: &str) -> Vec<Posting> {
     let doc = Html::parse_document(html);
     let Ok(sel) = Selector::parse(r#"script[type="application/ld+json"]"#) else {
@@ -1082,6 +1135,33 @@ mod tests {
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].company.as_deref(), Some("Acme Labs"));
         assert_eq!(jsonld_jobs(html, "https://careers.example.com/jobs/1")[0].title, "Tester");
+    }
+
+    #[test]
+    fn reads_microdata_job_postings() {
+        // the shape of a SmartRecruiters job page
+        let html = r#"<html><body><header>Acme</header>
+          <main itemscope itemtype="http://schema.org/JobPosting">
+            <h1 itemprop="title"><bdi>Game Security Programmer</bdi></h1>
+            <ul><li itemprop="jobLocation" itemscope itemtype="http://schema.org/Place">
+              <span itemprop="address" itemscope itemtype="http://schema.org/PostalAddress">
+                <meta itemprop="addressCountry" content="Germany"><meta itemprop="addressLocality" content="Düsseldorf"></span></li>
+              <li itemprop="employmentType">Full-time</li></ul>
+            <div itemprop="hiringOrganization" itemscope itemtype="http://schema.org/Organization"><meta itemprop="name" content="Ubisoft"></div>
+            <meta itemprop="datePosted" content="2026-12-22T08:54:49.014Z">
+            <section itemprop="description"><p>Protect our games from cheaters.</p></section>
+            <section itemprop="qualifications"><ul><li>3 years of C++</li><li>Reverse engineering</li></ul></section>
+          </main></body></html>"#;
+        let p = microdata_postings(html, "https://jobs.smartrecruiters.com/Ubisoft2/744000168472824");
+        assert_eq!(p.len(), 1);
+        let p = &p[0];
+        assert_eq!(p.job.title, "Game Security Programmer");
+        assert_eq!(p.company.as_deref(), Some("Ubisoft"));
+        assert_eq!(p.job.places, vec!["Düsseldorf".to_string()]);
+        assert_eq!(p.job.job_type.as_deref(), Some("Full-time"));
+        assert!(p.job.posted_at.is_some());
+        assert!(p.job.text.contains("Protect our games") && p.job.text.contains("3 years of C++") && !p.job.text.contains('<'), "{}", p.job.text);
+        assert!(microdata_postings("<div itemscope itemtype='https://schema.org/Organization'><span itemprop='name'>X</span></div>", "https://x.test/").is_empty());
     }
 
     #[test]

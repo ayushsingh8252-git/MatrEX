@@ -471,6 +471,7 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
 const DELIVERY = {
   submitting: { label: "Sending", tone: "sky", title: "MATRIX is sending it now." },
   submitted_unverified: { label: "Sent, not confirmed", tone: "amber", title: "It left MATRIX, but there is no proof yet that the employer received it." },
+  outcome_unknown: { label: "Not known if sent", tone: "amber", title: "MATRIX lost track right after sending, so it can't tell whether it left. It won't send it again: check your inbox or the company's site." },
   submitted_verified: { label: "Received", tone: "signal", title: "The employer's site or the candidate confirmed it was received." },
   failed: { label: "Send failed", tone: "red", title: "It was not sent. Nothing reached the employer from this attempt." },
   bounced: { label: "Bounced", tone: "red", title: "The employer's mail server returned the email: it did not arrive." },

@@ -53,19 +53,21 @@ The last step adds no new engine. From "Prepare my application" on, a pasted job
 
 ## What it can read
 
-"Reads" was tested on fixtures shaped like each board's public API. **No live board API was called in this work.**
+Two kinds of evidence: fixture unit tests, and a **live check on 22 December 2026**. In the live check one real, currently open public job per source was pasted into a local MATRIX, read only, with nothing prepared or submitted. Live results describe those pages on that day, not every employer on that board.
 
-| Source | How | Confidence | Employer from | Tested |
-|---|---|---|---|---|
-| Greenhouse (`boards.greenhouse.io`, `job-boards…`, `?gh_jid=` embeds) | Board API | high | Board name | Unit test (fixture) |
-| Lever (`jobs.lever.co`, EU) | Postings API | high | Board, else the link | Unit test (fixture) |
-| Ashby | Job board API | high | Board, else the link | Unit test (fixture) |
-| Workable | Widget API | high | Account name | Unit test (fixture) |
-| SmartRecruiters | Postings API | high | Company in the posting | Unit test (fixture) |
-| Workday | CXS job API | high | Hiring organisation | Unit test (fixture) |
-| Any page with schema.org `JobPosting` | JSON-LD | medium | `hiringOrganization`, else `og:site_name` | **End to end** (fixture site) |
-| Any other job page | Heading and text as a suggestion | candidate confirms | The candidate | **End to end** (fixture site) |
-| A page listing several jobs | Refused (`not_a_job`) | — | — | **End to end** |
+| Source | How | Confidence | Employer from | Unit test | Live check (22 Dec 2026) |
+|---|---|---|---|---|---|
+| Greenhouse (`boards.greenhouse.io`, `job-boards…`, `?gh_jid=` embeds) | Board API | high | Board name | Fixture | **Read**: GitLab, title, employer, "Remote" place and work mode |
+| Lever (`jobs.lever.co`, EU) | Postings API | high | Board, else the link | Fixture | **Read**: Allata, Buenos Aires, Remote |
+| Ashby | Job board API | high | Board, else the link | Fixture | **Read**: Sophos, Canada, Hybrid |
+| Workable (`apply.workable.com/{account}/j/…`) | Widget API | high | Account name | Fixture | **Read**: Civica (the place wasn't stated by the board) |
+| Workable short link (`apply.workable.com/j/…`) | Redirect followed to the full link, then the API | high | Account name | — | **Read** (failed before this audit) |
+| SmartRecruiters | API refused by its robots.txt (allows only LinkedIn's bot); the job's own page is read instead (schema.org microdata) | medium | `hiringOrganization` on the page | Fixture (microdata) | **Read**: Ubisoft (Düsseldorf), Bosch (Solna). Failed before this audit |
+| Workday | CXS job API | high | Hiring organisation | Fixture | **Read**: Mastercard, Almaty |
+| Page with schema.org `JobPosting` (JSON-LD or microdata) | Page data | medium | `hiringOrganization`, else `og:site_name` | Fixture, e2e | Listing page with 4 postings refused as "several jobs" (atyantik.com) |
+| Any other page (client-rendered sites such as Keka, Recruitee) | Heading as a suggestion | candidate confirms | The candidate | e2e | Keka and Recruitee job pages: asked for details, title suggested |
+
+Known reading defect, live: the shared skills extractor tags "Recruitment" on jobs whose ads mention "our recruitment process" (seen on GitLab, Sophos, Civica). It affects matching, not safety.
 
 Applying after reading uses the existing cloud browser. Its reach per ATS is in `ATS_SUPPORT_MATRIX.md` and has not changed: no ATS has a confirmed real submission. Workday, iCIMS and AIS Careers need the candidate's own account, and the page says so.
 
@@ -84,37 +86,19 @@ Applying after reading uses the existing cloud browser. Its reach per ATS is in 
 | Abuse | 30 links a day, 3 at once, audit log entries | Code |
 | Test-only allow-list | `INTAKE_ALLOW_HOSTS` (like `WORKER_ALLOW_HOSTS`); `docker-compose.prod.yml` sets it empty | Code, checklist |
 
-## Test results (22 December 2026)
+## Test results
 
-Stacks run on this machine with Docker (API, PostgreSQL 17, the Playwright worker). Fixture sites and mock servers only.
-
-| Suite | Result | Note |
-|---|---|---|
-| Rust unit tests | 194 passed, 0 failed | Baseline before this work: 177 |
-| Web build and typecheck | Pass | |
-| Form filler fixtures | 0 failed | |
-| Apply Anywhere e2e (new) | **76 passed, 0 failed** | Fresh stack; also 72/72 on a stack shared with the other suites |
-| API smoke | 101/101 | |
-| Cloud browser e2e | 90/90 | 4 of 5 runs. One run failed "private address refused": the run had reached `handoff`, but the refusal step wasn't there yet when the test read it. That code is unchanged here. Two reruns on fresh stacks passed |
-| AI email drafts e2e | 35/35 | |
-| Limits e2e | 20/20 | |
-| Feature smoke (mock Groq) | 131/131 | |
-| Egress security | 114/114 | |
-| ATS regression | 186/186 | |
-| Reliability e2e | 67/68 | **Same on `main`** (check "each row: … proof"). On a fresh stack it can also stop at "sign-in" when the readiness audit runs first; `main` does the same |
-| Extension e2e | Stops after sign-up | **Same on `main`**: Node 24 refuses the test's own resume upload (`RequestContentLengthMismatchError`) |
-| Migrations | 32 apply in order to an empty database | |
-
-What the Apply Anywhere e2e proves, on a fixture employer: a JSON-LD job page becomes the candidate's own job. Nothing is sent before two approvals. The browser opens the pasted page, clicks Apply, fills the form and attaches the resume. The company receives exactly one application carrying the candidate's details. It is marked confirmed only with the company's own words, and the link shows that. A Submit the page doesn't confirm stays "Submitted, not confirmed" and is never pressed again.
+Latest full run: the post-merge audit, 22 December 2026 (`PRODUCTION-READINESS-AUDIT.md`, section E). Every suite passed on the final code (browser-e2e once the test waited out a known status race, section D), including this one's e2e (`apply-anywhere-e2e.mjs`), which now also checks the submission outcome and the admin metrics.
 
 ## Known gaps
 
 | Priority | Gap |
 |---|---|
 | P0 | No application, from a pasted link or the catalog, has been confirmed received by a real employer. |
-| P1 | The board API readers have not been called against live boards (fixtures only). Their robots.txt rules for the API hosts are unknown. |
-| P1 | "Not confirmed" covers two cases with one status (`submitted_unverified`): the page didn't confirm, and the browser was lost after Submit. Only `failure_reason` tells them apart. |
-| P1 | CI on GitHub doesn't run worker stacks, so this e2e runs only through `scripts/test-all.sh`. |
-| P2 | Pages that need JavaScript to show the job (no JSON-LD in the HTML) fall back to the candidate's details. |
+| P1 | Live reading was checked once, on one job per board. Board APIs and page markup change without notice; nothing re-checks them on a schedule. |
+| P2 | The skills extractor's "Recruitment" false positive (above). |
+| P2 | Pages that need JavaScript to show the job fall back to the candidate's details (Keka, Recruitee). |
 | P2 | Duplicate detection compares employer name and title only. |
 | P2 | Pasted jobs get no market salary line (the endpoint is public, so it serves catalog jobs only). |
+| Fixed | "Not confirmed" and "can't tell whether it was sent" are now separate outcomes (`submissions.outcome`, migration 0033). |
+| Fixed | CI runs this e2e and the cloud browser e2e on every push (`e2e` job). |

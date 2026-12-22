@@ -30,6 +30,9 @@ const check = (name, cond, detail = "") => {
 };
 
 /* --------------------------------------------------------------- jsdom */
+// page() puts jsdom's File in globalThis for fill.js; Node's fetch needs its
+// own to upload the resume (Node 24 sends a wrong length with jsdom's).
+const NodeFile = globalThis.File;
 function page(html) {
   const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { url: "https://acme.keka.com/careers/jobdetails/42" });
   const w = dom.window;
@@ -211,7 +214,7 @@ try {
     await call("PUT", `/api/me/answers/${k}`, { answer: v });
   }
   const form = new FormData();
-  form.append("file", new Blob(["%PDF-1.4\n%%EOF"], { type: "application/pdf" }), "Asha_CV.pdf");
+  form.append("file", new NodeFile(["%PDF-1.4\n%%EOF"], "Asha_CV.pdf", { type: "application/pdf" }));
   await fetch(`${BASE}/api/me/resume`, { method: "POST", headers: { cookie }, body: form });
   // opt in to AI help, so labels can be matched with Claude when it's configured
   r = await call("GET", "/api/me/settings");

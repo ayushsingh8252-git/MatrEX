@@ -90,7 +90,7 @@ pub async fn claim(State(state): State<AppState>, _w: Worker) -> ApiResult<Respo
            WHERE status = 'browser' AND browser_task = 'submitting' AND browser_claimed_at < now() - interval '{LEASE}' \
            RETURNING id), \
          closed AS ( \
-           UPDATE submissions SET status = 'submitted_unverified', failure_reason = 'The browser went quiet after pressing Submit.', updated_at = now() \
+           UPDATE submissions SET status = 'submitted_unverified', outcome = 'unknown', failure_reason = 'The browser went quiet after pressing Submit.', updated_at = now() \
            WHERE run_id IN (SELECT id FROM lost) AND status IN ('submitting', 'submitted_unverified') \
            RETURNING run_id) \
          SELECT id FROM lost"
@@ -1042,10 +1042,17 @@ pub async fn result(
             .await?;
         }
         ("submitting", outcome) => {
-            // Submit was pressed: what the page showed decides.
+            // Submit was pressed: what the page showed decides. "unknown":
+            // the page broke after the press, so nobody can tell whether the
+            // company got it. Never pressed again either way.
             let rejected = outcome == "rejected";
+            let unknown = outcome == "unknown";
             let why = if reason.is_empty() { "The page didn't work as expected.".to_string() } else { reason };
-            submissions::finish(db, run_id, if rejected { "failed" } else { "submitted_unverified" }, None, Some(&why)).await?;
+            if unknown {
+                submissions::finish_unknown(db, run_id, &why).await?;
+            } else {
+                submissions::finish(db, run_id, if rejected { "failed" } else { "submitted_unverified" }, None, Some(&why)).await?;
+            }
             if !hand_over(db, run_id, if rejected { "rejected" } else { "unconfirmed" }).await? {
                 return Err(gone());
             }
@@ -1053,12 +1060,15 @@ pub async fn result(
                 db,
                 user_id,
                 "browser_handoff",
-                json!({ "runId": run_id, "reason": if rejected { "page rejected" } else { "no confirmation" }, "pressedSubmit": true, "detail": why }),
+                json!({ "runId": run_id, "reason": if rejected { "page rejected" } else if unknown { "outcome unknown" } else { "no confirmation" }, "pressedSubmit": true, "detail": why }),
             )
             .await?;
             if rejected {
                 add_step(db, run_id, "observe", "The company's page didn't accept the form", Some(&why), None).await?;
                 add_over_to_you(db, run_id, "It most likely wasn't received. Open the apply page, fix what it says and submit it yourself; the extension can fill the rest.").await?;
+            } else if unknown {
+                add_step(db, run_id, "observe", "I pressed Submit, then the page stopped responding: I can't tell whether it went through", Some(&why), None).await?;
+                add_over_to_you(db, run_id, CHECK_INBOX).await?;
             } else {
                 add_step(db, run_id, "observe", "I pressed Submit but couldn't confirm it went through", Some(&why), None).await?;
                 add_over_to_you(db, run_id, CHECK_INBOX).await?;

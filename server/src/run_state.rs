@@ -38,6 +38,9 @@ pub struct Facts<'a> {
     pub stop: Option<&'a str>,
     /// Status of the run's submission, if one was opened.
     pub submission: Option<&'a str>,
+    /// What is known about its result: confirmed, unconfirmed, unknown or
+    /// failed (submissions.outcome).
+    pub outcome: Option<&'a str>,
 }
 
 /// Stops the candidate can clear by answering questions.
@@ -78,11 +81,12 @@ pub fn state(f: Facts<'_>) -> &'static str {
 }
 
 /// How far the application itself is: FILLED, READY, APPROVED, SUBMITTING,
-/// SUBMITTED_UNVERIFIED, SUBMITTED_VERIFIED, FAILED or BLOCKED; None before
-/// there is anything to send.
+/// SUBMITTED_UNVERIFIED, OUTCOME_UNKNOWN, SUBMITTED_VERIFIED, FAILED or
+/// BLOCKED; None before there is anything to send.
 pub fn submission_state(f: Facts<'_>) -> Option<&'static str> {
     match f.submission {
         Some("submitting") => return Some("SUBMITTING"),
+        Some("submitted_unverified") if f.outcome == Some("unknown") => return Some("OUTCOME_UNKNOWN"),
         Some("submitted_unverified") => return Some("SUBMITTED_UNVERIFIED"),
         Some("submitted_verified") => return Some("SUBMITTED_VERIFIED"),
         Some(_) => return Some("FAILED"),
@@ -102,7 +106,8 @@ pub fn submission_state(f: Facts<'_>) -> Option<&'static str> {
 /// The application's place in the ATS state machine (worker/adapters.mjs,
 /// docs/v2/ATS-ADAPTER-ARCHITECTURE.md): MATCHED, FILLING,
 /// APPROVAL_REQUIRED, APPROVED, CAPTCHA_REQUIRED, SUBMITTING,
-/// SUBMITTED_UNCONFIRMED, SUBMITTED_CONFIRMED, or where it stopped:
+/// SUBMITTED_UNCONFIRMED, SUBMISSION_UNKNOWN (pressed or sent, and nobody
+/// can tell whether it arrived), SUBMITTED_CONFIRMED, or where it stopped:
 /// LOGIN_REQUIRED, ANSWER_REQUIRED, VALIDATION_FAILED, UPLOAD_FAILED,
 /// SUBMISSION_FAILED, FORM_NOT_FOUND, CANDIDATE_ASSISTED; CANCELLED and
 /// FAILED end a run that never submitted.
@@ -113,6 +118,7 @@ pub fn submission_state(f: Facts<'_>) -> Option<&'static str> {
 pub fn pipeline_state(f: Facts<'_>) -> &'static str {
     match f.submission {
         Some("submitted_verified") => return "SUBMITTED_CONFIRMED",
+        Some("submitted_unverified") if f.outcome == Some("unknown") => return "SUBMISSION_UNKNOWN",
         Some("submitted_unverified") => return "SUBMITTED_UNCONFIRMED",
         Some("submitting") => return "SUBMITTING",
         Some("failed" | "bounced") => return "SUBMISSION_FAILED",
@@ -177,6 +183,13 @@ mod tests {
         assert_eq!(pipeline_state(Facts { status: "done", submission: Some("submitted_verified"), ..f }), "SUBMITTED_CONFIRMED");
         assert_eq!(pipeline_state(Facts { status: "handoff", stop: Some("unconfirmed"), submission: Some("submitted_unverified"), ..f }), "SUBMITTED_UNCONFIRMED");
         assert_eq!(pipeline_state(Facts { status: "handoff", submission: Some("bounced"), ..f }), "SUBMISSION_FAILED");
+        // the four outcomes stay apart
+        let lost = Facts { status: "handoff", stop: Some("unconfirmed"), submission: Some("submitted_unverified"), outcome: Some("unknown"), ..f };
+        assert_eq!(pipeline_state(lost), "SUBMISSION_UNKNOWN");
+        assert_eq!(submission_state(lost), Some("OUTCOME_UNKNOWN"));
+        let quiet = Facts { outcome: Some("unconfirmed"), ..lost };
+        assert_eq!(pipeline_state(quiet), "SUBMITTED_UNCONFIRMED");
+        assert_eq!(submission_state(quiet), Some("SUBMITTED_UNVERIFIED"));
         // an accepted email is not a confirmation
         assert_eq!(pipeline_state(Facts { channel: "email", status: "done", submission: Some("submitted_unverified"), ..f }), "SUBMITTED_UNCONFIRMED");
     }

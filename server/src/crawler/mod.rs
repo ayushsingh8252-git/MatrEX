@@ -293,7 +293,7 @@ async fn store(
         .bind(&r.title)
         .bind(listing.category)
         .bind(n::job_type(r.job_type.as_deref(), &r.title))
-        .bind(n::work_mode(r.work_mode.as_deref(), &r.text))
+        .bind(n::work_mode_at(r.work_mode.as_deref(), &r.places, &r.text))
         .bind(n::location_label(&r.places))
         .bind(exp.map_or(0.0, |e| e.0))
         .bind(exp.map_or(0.0, |e| e.1))

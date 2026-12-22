@@ -308,7 +308,7 @@ async fn store_job(db: &sqlx::PgPool, user_id: Uuid, link: &Link, raw: &RawJob, 
     .bind(raw.title.chars().take(200).collect::<String>())
     .bind(n::category(&raw.title, raw.department.as_deref()))
     .bind(n::job_type(raw.job_type.as_deref(), &raw.title))
-    .bind(n::work_mode(raw.work_mode.as_deref(), &raw.text))
+    .bind(n::work_mode_at(raw.work_mode.as_deref(), &raw.places, &raw.text))
     .bind(location)
     .bind(exp.map_or(0.0, |e| e.0))
     .bind(exp.map_or(0.0, |e| e.1))
@@ -422,7 +422,7 @@ async fn application_for(db: &sqlx::PgPool, user_id: Uuid, job_id: &str) -> ApiR
         "SELECT a.id, a.status, \
            (SELECT r.id FROM agent_runs r WHERE r.application_id = a.id ORDER BY r.created_at DESC LIMIT 1), \
            (SELECT r.status FROM agent_runs r WHERE r.application_id = a.id ORDER BY r.created_at DESC LIMIT 1), \
-           (SELECT s.status FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
+           (SELECT CASE WHEN s.outcome = 'unknown' THEN 'outcome_unknown' ELSE s.status END FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
          FROM applications a WHERE a.user_id = $1 AND a.job_id = $2",
     )
     .bind(user_id)
@@ -442,7 +442,7 @@ async fn application_for(db: &sqlx::PgPool, user_id: Uuid, job_id: &str) -> ApiR
 async fn possible_duplicates(db: &sqlx::PgPool, user_id: Uuid, job_id: &str, title: &str, company: &str) -> ApiResult<Vec<Value>> {
     let rows: Vec<(Uuid, String, String, String, String, Option<String>)> = sqlx::query_as(
         "SELECT a.id, j.id, j.title, c.name, a.status, \
-           (SELECT s.status FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
+           (SELECT CASE WHEN s.outcome = 'unknown' THEN 'outcome_unknown' ELSE s.status END FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
          FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id \
          WHERE a.user_id = $1 AND a.job_id <> $2 AND lower(c.name) = lower($4) \
            AND lower(regexp_replace(j.title, '\\s+', ' ', 'g')) = lower(regexp_replace($3, '\\s+', ' ', 'g')) \

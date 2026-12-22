@@ -399,6 +399,13 @@ pub fn work_mode(hint: Option<&str>, text: &str) -> &'static str {
     }
 }
 
+/// [`work_mode`], when the board gives no hint but the job's place is
+/// "Remote" (Greenhouse and Ashby list remote jobs that way).
+pub fn work_mode_at(hint: Option<&str>, places: &[String], text: &str) -> &'static str {
+    let place = places.iter().find(|p| p.to_lowercase().contains("remote")).map(String::as_str);
+    work_mode(hint.filter(|h| !h.trim().is_empty()).or(place), text)
+}
+
 /// Years of experience from text such as "3 - 5 years", "2 to 4 yrs",
 /// "5+ years", "minimum 3 years" or "fresher". Open-ended ranges get a
 /// high ceiling so they never count as "over-qualified".
@@ -598,6 +605,14 @@ pub fn parse_relative_posted(s: &str, now: DateTime<Utc>) -> Option<DateTime<Utc
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_remote_place_is_remote_work() {
+        assert_eq!(work_mode_at(None, &["Remote".into()], "Sell to the public sector."), "Remote");
+        assert_eq!(work_mode_at(None, &["Remote, India".into(), "Pune".into()], ""), "Remote");
+        assert_eq!(work_mode_at(Some("hybrid"), &["Remote".into()], ""), "Hybrid", "the board's own hint wins");
+        assert_eq!(work_mode_at(None, &["Vadodara".into()], ""), "On-site");
+    }
 
     fn listing(title: &str, category: &'static str, skills: &[&str], experience: Option<(f64, f64)>) -> Listing {
         Listing { title: title.into(), category, skills: skills.iter().map(|s| s.to_string()).collect(), experience }

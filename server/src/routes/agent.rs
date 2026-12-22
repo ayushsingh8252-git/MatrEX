@@ -110,6 +110,7 @@ pub async fn load_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResul
         live: super::worker::is_live(state, id),
         stop: stop_code.as_deref(),
         submission: submission.as_ref().map(|s| s.status.as_str()),
+        outcome: submission.as_ref().and_then(|s| s.outcome.as_deref()),
     };
     Ok(Run {
         cloud_browser: channel == "page" && state.cloud_browser() && cloud_eligible(draft.as_ref()),
@@ -1381,7 +1382,11 @@ pub async fn send_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResul
             if unknown {
                 submissions::mark_email(&state.db, run_id, &message_id, "unknown").await?;
             }
-            submissions::finish(&state.db, run_id, if unknown { "submitted_unverified" } else { "failed" }, None, Some(&e.to_string())).await?;
+            if unknown {
+                submissions::finish_unknown(&state.db, run_id, &e.to_string()).await?;
+            } else {
+                submissions::finish(&state.db, run_id, "failed", None, Some(&e.to_string())).await?;
+            }
             sqlx::query("UPDATE agent_runs SET draft = draft - 'sending', stop_code = $2 WHERE id = $1")
                 .bind(run_id)
                 .bind(unknown.then_some("unconfirmed"))

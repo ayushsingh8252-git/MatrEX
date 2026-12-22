@@ -57,6 +57,7 @@ const PIPELINE: Record<string, string> = {
   CAPTCHA_REQUIRED: "Robot check needed",
   SUBMITTING: "Submitting",
   SUBMITTED_UNCONFIRMED: "Sent, not confirmed",
+  SUBMISSION_UNKNOWN: "Not known whether it was sent",
   SUBMITTED_CONFIRMED: "Confirmed by the employer's page",
   LOGIN_REQUIRED: "Sign-in needed",
   ANSWER_REQUIRED: "Answers needed",
