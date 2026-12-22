@@ -234,9 +234,26 @@ pub fn router(state: AppState) -> Router {
     Router::new().nest("/api", api).with_state(state)
 }
 
-async fn health(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    sqlx::query("SELECT 1").execute(&state.db).await?;
-    Ok(Json(
-        json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }),
-    ))
+/// 200 while the database answers, else 503 (unavailable, not a bug), so
+/// uptime checks and load balancers can tell the two apart. The cloud
+/// browser is reported but optional: it never fails the check.
+async fn health(State(state): State<AppState>) -> (axum::http::StatusCode, Json<Value>) {
+    let worker = match (state.config.worker_token.is_some(), state.cloud_browser()) {
+        (false, _) => "not configured",
+        (true, true) => "online",
+        (true, false) => "offline",
+    };
+    match sqlx::query("SELECT 1").execute(&state.db).await {
+        Ok(_) => (
+            axum::http::StatusCode::OK,
+            Json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION"), "database": "ok", "cloudBrowser": worker })),
+        ),
+        Err(e) => {
+            tracing::error!("health: database unavailable: {e}");
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "status": "unavailable", "version": env!("CARGO_PKG_VERSION"), "database": "unavailable", "cloudBrowser": worker })),
+            )
+        }
+    }
 }

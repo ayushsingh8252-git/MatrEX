@@ -276,7 +276,7 @@ pub fn prompt(sections: &[Section], weak: &[String], missing_keywords: &[String]
     format!(
         "<target>\nRole: {target_role}\nSkills their best-matching jobs ask for that the resume doesn't name: {}\n</target>\n<resume>\n{}\n</resume>",
         if missing_keywords.is_empty() { "none".to_string() } else { missing_keywords.join(", ") },
-        serde_json::to_string(&resume).unwrap_or_default()
+        crate::llm::untrusted(&serde_json::to_string(&resume).unwrap_or_default())
     )
 }
 

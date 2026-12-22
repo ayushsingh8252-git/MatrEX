@@ -166,9 +166,11 @@ async fn steps_after(db: &sqlx::PgPool, run_id: Uuid, seq: i32) -> ApiResult<Vec
         .collect())
 }
 
-/// Adds a step to a run and returns its number.
-pub(crate) async fn add_step(
-    db: &sqlx::PgPool,
+/// Adds a step to a run and returns its number. One statement, so it can
+/// share a transaction with the status change it explains (`db` is the pool
+/// or `&mut *tx`).
+pub(crate) async fn add_step<'e>(
+    db: impl sqlx::PgExecutor<'e>,
     run_id: Uuid,
     kind: &str,
     title: &str,
@@ -176,9 +178,11 @@ pub(crate) async fn add_step(
     data: Option<Value>,
 ) -> ApiResult<i32> {
     let seq: i32 = sqlx::query_scalar(
-        "INSERT INTO agent_steps (run_id, seq, kind, title, detail, data) \
-         SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4, $5 FROM agent_steps WHERE run_id = $1 \
-         RETURNING seq",
+        "WITH step AS (INSERT INTO agent_steps (run_id, seq, kind, title, detail, data) \
+           SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4, $5 FROM agent_steps WHERE run_id = $1 \
+           RETURNING seq), \
+         touched AS (UPDATE agent_runs SET updated_at = now() WHERE id = $1) \
+         SELECT seq FROM step",
     )
     .bind(run_id)
     .bind(kind)
@@ -187,10 +191,6 @@ pub(crate) async fn add_step(
     .bind(data)
     .fetch_one(db)
     .await?;
-    sqlx::query("UPDATE agent_runs SET updated_at = now() WHERE id = $1")
-        .bind(run_id)
-        .execute(db)
-        .await?;
     Ok(seq)
 }
 
@@ -201,7 +201,7 @@ pub(crate) fn cloud_eligible(draft: Option<&Value>) -> bool {
 }
 
 /// Moves a run from one status to another; false if it was not in `from`.
-pub(crate) async fn transition(db: &sqlx::PgPool, run_id: Uuid, from: &str, to: &str) -> ApiResult<bool> {
+pub(crate) async fn transition<'e>(db: impl sqlx::PgExecutor<'e>, run_id: Uuid, from: &str, to: &str) -> ApiResult<bool> {
     move_run(db, run_id, from, to, None).await
 }
 
@@ -236,14 +236,16 @@ async fn start_browser_task(
 }
 
 /// Hands a run the browser had to the candidate, with the reason (a stop code).
-pub(crate) async fn hand_over(db: &sqlx::PgPool, run_id: Uuid, code: &str) -> ApiResult<bool> {
+pub(crate) async fn hand_over<'e>(db: impl sqlx::PgExecutor<'e>, run_id: Uuid, code: &str) -> ApiResult<bool> {
     move_run(db, run_id, "browser", "handoff", Some(code)).await
 }
 
 /// The one place a run's status changes, besides the worker's lost-lease
 /// cleanup and Stop. A move the state machine doesn't know is a bug, and is
-/// refused.
-async fn move_run(db: &sqlx::PgPool, run_id: Uuid, from: &str, to: &str, stop: Option<&str>) -> ApiResult<bool> {
+/// refused. A status that needs words for the candidate (approval text,
+/// "Over to you") is written in one transaction with those steps, so a poll
+/// never sees the status without them.
+async fn move_run<'e>(db: impl sqlx::PgExecutor<'e>, run_id: Uuid, from: &str, to: &str, stop: Option<&str>) -> ApiResult<bool> {
     if !run_state::allowed(from, to) {
         tracing::error!("run {run_id}: refused to move from {from} to {to}");
         return Err(AppError::Conflict(format!("A run can't go from {from} to {to}.")));
@@ -847,7 +849,7 @@ async fn ai_email(
         job.skills.join(", "),
         job.summary.chars().take(1500).collect::<String>(),
     );
-    let user = format!("<candidate>\n{candidate_facts}\n</candidate>\n<job>\n{job_facts}\n</job>");
+    let user = format!("<candidate>\n{candidate_facts}\n</candidate>\n<job>\n{}\n</job>", crate::llm::untrusted(&job_facts));
     let identity = format!("{}\n{}", job.title, job.company);
     let grounding = crate::factcheck::Grounding { candidate: &candidate_facts, job_identity: &identity, job_text: &job_facts };
 
@@ -1271,14 +1273,6 @@ pub async fn approve_run(
         // The approval covers this exact file; `send_run` checks it's still the same.
         draft["resume"] = super::tailor::file_for(state, user_id, Some(run.application_id)).await?.map(|f| submissions::resume_version(&f)).into();
     }
-    if !transition(&state.db, run_id, "awaiting_approval", "handoff").await? {
-        return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
-    }
-    sqlx::query("UPDATE agent_runs SET draft = $2 WHERE id = $1")
-        .bind(run_id)
-        .bind(&draft)
-        .execute(&state.db)
-        .await?;
     let (title, detail) = if run.channel == "email" {
         if state.mailer.is_some() {
             (
@@ -1296,7 +1290,15 @@ pub async fn approve_run(
             "Open the company's apply page and click the MATRIX extension to fill the form, or copy these answers. Check the page, submit it yourself, then tell me it's done.",
         )
     };
-    add_step(&state.db, run_id, "act", title, Some(detail), None).await?;
+    // The approved draft, the status and the step go in together: Send reads
+    // the draft, so it must never see "handoff" with the draft before the edit.
+    let mut tx = state.db.begin().await?;
+    if !transition(&mut *tx, run_id, "awaiting_approval", "handoff").await? {
+        return Err(AppError::Conflict("The agent isn't waiting for approval.".into()));
+    }
+    sqlx::query("UPDATE agent_runs SET draft = $2 WHERE id = $1").bind(run_id).bind(&draft).execute(&mut *tx).await?;
+    add_step(&mut *tx, run_id, "act", title, Some(detail), None).await?;
+    tx.commit().await?;
     crate::audit::record(&state.db, user_id, "agent_approved", json!({ "runId": run_id, "channel": run.channel, "target": target(&run.channel, &draft) })).await?;
     load_run(state, user_id, run_id).await
 }
@@ -1741,7 +1743,7 @@ pub async fn retry_run(state: &AppState, user_id: Uuid, run_id: Uuid, answers: &
     load_run(state, user_id, run_id).await
 }
 
-pub(crate) async fn add_over_to_you(db: &sqlx::PgPool, run_id: Uuid, detail: &str) -> ApiResult<i32> {
+pub(crate) async fn add_over_to_you<'e>(db: impl sqlx::PgExecutor<'e>, run_id: Uuid, detail: &str) -> ApiResult<i32> {
     add_step(db, run_id, "act", "Over to you", Some(detail), None).await
 }
 

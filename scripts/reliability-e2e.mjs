@@ -14,7 +14,7 @@
  */
 import http from "node:http";
 import net from "node:net";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 
 const BASE = (process.argv[2] ?? "http://localhost:8080").replace(/\/$/, "");
 const SITE = "http://host.docker.internal:8097";
@@ -368,8 +368,25 @@ try {
   // This run is held by the script: to the real worker it looks claimed.
   const id = (await start("gate")).run.id;
   toBrowser(id, "fill");
-  await asWorker("POST", `/api/worker/runs/${id}/result`, { outcome: "filled", filled: [{ label: "Full name", key: "full_name" }] });
+  // A status and the steps that explain it are written together (the status
+  // race in PRODUCTION-READINESS-AUDIT.md, D): while step writes are held
+  // back by a lock, the run must not show its new status either.
+  const lock = spawn("docker", ["compose", "exec", "-T", "db", "psql", "-U", "matrix", "-tA", "-c", "BEGIN; LOCK TABLE agent_steps IN EXCLUSIVE MODE; SELECT pg_sleep(5); COMMIT;"], { stdio: "ignore" });
+  const unlocked = new Promise((ok) => lock.on("exit", ok));
+  const held = () => psql(`SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'agent_steps' AND l.mode = 'ExclusiveLock' AND l.granted`) === "1";
+  for (let i = 0; i < 40 && !held(); i++) await sleep(250);
+  const lockHeld = held();
+  const sent = asWorker("POST", `/api/worker/runs/${id}/result`, { outcome: "filled", filled: [{ label: "Full name", key: "full_name" }] });
+  await sleep(1000);
+  const during = await get(id);
+  await sent;
+  await unlocked;
   run = await get(id);
+  check(
+    "a run never shows a new status without the steps that explain it",
+    lockHeld && during.status === "browser" && run.status === "handoff" && run.steps.at(-1)?.title === "Over to you",
+    `lock held: ${lockHeld}; while steps were held back: ${during.status}; after: ${run.status} “${run.steps.at(-1)?.title}”`,
+  );
   check("“filled” without a passed readiness check never reaches approval", run.status === "handoff" && run.stopCode === "unchecked", `${run.status} ${run.stopCode}`);
   toBrowser(id, "submit");
   r = await asWorker("POST", `/api/worker/runs/${id}/submitting`);
@@ -440,6 +457,19 @@ try {
     run.stopCode === "unconfirmed" && run.submissionState === "OUTCOME_UNKNOWN" && run.submission?.outcome === "unknown" && !("sending" in run.draft) && mails.length === before + 2,
     `${run.stopCode} ${run.submissionState}`,
   );
+
+  console.log("\n— the database goes away");
+  compose("stop", "db");
+  r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(45_000) }).catch((e) => ({ status: 0, e }));
+  const down = r.status ? await r.json().catch(() => ({})) : {};
+  check("health says unavailable (503), not a server bug (500)", r.status === 503 && down.database === "unavailable", `${r.status} ${JSON.stringify(down)}`);
+  compose("start", "db");
+  let back = false;
+  for (let i = 0; i < 60 && !back; i++) {
+    back = !!(await fetch(`${BASE}/api/health`).catch(() => null))?.ok;
+    if (!back) await sleep(500);
+  }
+  check("and healthy again once it's back, without restarting the API", back);
 
   console.log("\n— SMTP checks");
   check("admin only", (await call("GET", "/api/admin/smtp")).status === 401);
