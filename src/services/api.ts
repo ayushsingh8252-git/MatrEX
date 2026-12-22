@@ -228,6 +228,62 @@ export interface TelegramStatus {
   blocked: boolean;
 }
 
+/* ---------------------------------------------------------- Apply Anywhere */
+
+/** extracting → ready, or needs_details (the candidate fills in what the page didn't say), or failed. */
+export type JobLinkStatus = "extracting" | "ready" | "needs_details" | "failed";
+
+/** A job link the candidate pasted, and what MATRIX read from it. */
+export interface JobLink {
+  id: string;
+  url: string;
+  normalizedUrl: string;
+  /** The job board the link is on: Greenhouse, Lever, …, or "Company site". */
+  ats: string;
+  status: JobLinkStatus;
+  /** How it was read: greenhouse_api, lever_api, …, jsonld, page, catalog, candidate. */
+  method: string | null;
+  /** high: the board's own data; medium: the page's job data; low: guessed from headings; candidate: typed by you. */
+  confidence: "high" | "medium" | "low" | "candidate" | null;
+  /** What the page didn't state. */
+  missing: string[];
+  /** Best guesses for the details form; companyFrom "link" means the name was taken from the address. */
+  guess: { title?: string | null; company?: string | null; companyFrom?: string | null; location?: string | null };
+  error: string | null;
+  errorCode: string | null;
+  attempts: number;
+  canRetry: boolean;
+  canEdit: boolean;
+  /** MATRIX already lists this job: that listing is used. */
+  fromCatalog: boolean;
+  job: Job | null;
+  company: Company | null;
+  match: MatchBreakdown | null;
+  application: { id: string; status: ApplicationStatus; runId: string | null; runStatus: string | null; submission: string | null } | null;
+  duplicates: { applicationId: string; jobId: string; title: string; company: string; status: ApplicationStatus; submission: string | null }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface JobLinkSummary {
+  id: string;
+  url: string;
+  ats: string;
+  status: JobLinkStatus;
+  error: string | null;
+  title: string | null;
+  company: string | null;
+  applicationStatus: ApplicationStatus | null;
+  updatedAt: string;
+}
+
+export interface JobLinkDetails {
+  title: string;
+  company: string;
+  location?: string;
+  description?: string;
+}
+
 export class ApiError extends Error {
   status: number;
   /** Field-level validation messages, keyed by the request's field names. */
@@ -295,6 +351,15 @@ export const api = {
   listCompanies: () => http<Company[]>("GET", "/companies"),
   getCompany: (id: string) => http<Company>("GET", `/companies/${encodeURIComponent(id)}`),
   listJobs: () => http<Job[]>("GET", "/jobs"),
+  /** Jobs the candidate added by link, with their employers (never in the catalog). */
+  listMyJobs: () => http<{ jobs: Job[]; companies: Company[] }>("GET", "/me/external-jobs"),
+  addJobLink: (url: string) => http<JobLink>("POST", "/me/apply-anywhere", { url }),
+  listJobLinks: () => http<JobLinkSummary[]>("GET", "/me/apply-anywhere"),
+  getJobLink: (id: string) => http<JobLink>("GET", `/me/apply-anywhere/${id}`),
+  retryJobLink: (id: string) => http<JobLink>("POST", `/me/apply-anywhere/${id}/retry`),
+  jobLinkDetails: (id: string, details: JobLinkDetails) => http<JobLink>("POST", `/me/apply-anywhere/${id}/details`, details),
+  applyFromLink: (id: string) => http<{ applicationId: string; runId: string; intake: JobLink }>("POST", `/me/apply-anywhere/${id}/apply`),
+  removeJobLink: (id: string) => http<void>("DELETE", `/me/apply-anywhere/${id}`),
   getJob: (id: string) => http<Job>("GET", `/jobs/${encodeURIComponent(id)}`),
   /** How each company's openings are discovered, and when they were last checked. */
   listSources: () => http<SourceStatus[]>("GET", "/sources"),

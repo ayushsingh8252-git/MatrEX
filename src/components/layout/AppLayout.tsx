@@ -63,6 +63,7 @@ const KICKERS: [string, string][] = [
   ["/companies", "The directory"],
   ["/reach-out", "People to contact"],
   ["/applications", "Your pipeline"],
+  ["/apply-anywhere", "Any job, any site"],
   ["/profile", "Your profile"],
   ["/assistant", "Ask MATRIX"],
   ["/settings", "Preferences"],

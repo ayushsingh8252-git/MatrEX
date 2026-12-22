@@ -89,6 +89,11 @@ export default function Jobs() {
       <PageHeader
         title="Discover jobs"
         description="Start with roles scoring above 75% for your profile. Switch to all jobs whenever you want to explore more."
+        actions={
+          <ButtonLink to="/apply-anywhere" variant="secondary" size="sm">
+            Found a job elsewhere? Paste its link
+          </ButtonLink>
+        }
       />
 
       {catalog && !catalog.hasLive && (

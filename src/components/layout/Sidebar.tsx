@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from "react-router";
-import { Bot, Building2, FileText, KanbanSquare, LayoutGrid, LogOut, Search, Settings, Users, X } from "lucide-react";
+import { Bot, Building2, FileText, KanbanSquare, LayoutGrid, Link2, LogOut, Search, Settings, Users, X } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { ProgressBar } from "@/components/ui/Feedback";
 import { useAppState } from "@/store/AppState";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 export const APP_NAV = [
   { label: "Overview", to: "/dashboard", icon: LayoutGrid },
   { label: "Discover Jobs", to: "/jobs", icon: Search },
+  { label: "Apply Anywhere", to: "/apply-anywhere", icon: Link2 },
   { label: "Companies", to: "/companies", icon: Building2 },
   { label: "Reach Out", to: "/reach-out", icon: Users },
   { label: "My Applications", to: "/applications", icon: KanbanSquare },

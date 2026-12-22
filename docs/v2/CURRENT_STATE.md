@@ -7,7 +7,7 @@ Baseline: the 16–17 December 2026 audit (`docs/audit/2026-12-matrix-audit/`), 
 | Part | Where | Role |
 |---|---|---|
 | API | `server/` (Rust, axum, sqlx) | Accounts, profile, discovery, matching, agent runs, approval, submission record, email |
-| Database | PostgreSQL, `server/migrations/` (30 files) | All state, including `agent_runs`, `agent_steps`, `submissions` |
+| Database | PostgreSQL, `server/migrations/` (32 files) | All state, including `agent_runs`, `agent_steps`, `submissions` |
 | Cloud browser | `worker/` (Node, Playwright Chromium) | Opens apply pages, fills, checks readiness, submits after approval |
 | Form filler | `extension/fill.js` | One filler shared by the browser extension and the cloud browser |
 | Web app | `src/` (React, Vite) | Candidate UI |
@@ -36,6 +36,7 @@ Approval is mandatory: `submissions::begin` refuses without a stored approval st
 | Status model | Stored statuses (`run_state::allowed`) plus a derived public state; not yet the 19 explicit V2 states |
 | Failure codes | Stop codes (`agent_runs.stop_code`) and readiness codes exist; not the V2 taxonomy (FAILURE_TAXONOMY.md) |
 | Email delivery | Message-ID, delivery status and a bounce webhook now exist (below); no provider adapter is connected yet |
+| Apply Anywhere (22 December 2026) | A pasted job link becomes the candidate's own job and goes through the same agent and approvals. Proven end to end on a fixture employer site (`apply-anywhere-e2e.mjs` 76/76). Board readers tested on fixtures only; no live board or real employer. See APPLY-ANYWHERE.md |
 
 ## Only shown with mocks
 

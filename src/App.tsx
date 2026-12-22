@@ -12,6 +12,7 @@ const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const Jobs = lazy(() => import("@/pages/Jobs"));
 const JobDetail = lazy(() => import("@/pages/JobDetail"));
 const AgentRun = lazy(() => import("@/pages/AgentRun"));
+const ApplyAnywhere = lazy(() => import("@/pages/ApplyAnywhere"));
 const Companies = lazy(() => import("@/pages/Companies"));
 const CompanyDetail = lazy(() => import("@/pages/CompanyDetail"));
 const Applications = lazy(() => import("@/pages/Applications"));
@@ -48,6 +49,7 @@ export default function App() {
             <Route path="companies/:id" element={<CompanyDetail />} />
             <Route path="reach-out" element={<ReachOut />} />
             <Route path="applications" element={<Applications />} />
+            <Route path="apply-anywhere" element={<ApplyAnywhere />} />
             <Route path="agent/:runId" element={<AgentRun />} />
             <Route path="profile" element={<Profile />} />
             <Route path="assistant" element={<Assistant />} />

@@ -83,7 +83,8 @@ export type JobCategory =
 
 export type JobStatus = "open" | "closed";
 /** `demo` = simulated listing; `live` = verified from an official source. */
-export type VerificationStatus = "demo" | "live";
+/** demo: labelled sample; live: read from an official career source; external: a job the candidate added by pasting its link (Apply Anywhere). */
+export type VerificationStatus = "demo" | "live" | "external";
 
 export interface SalaryRange {
   /** Lakhs per annum (INR). */
