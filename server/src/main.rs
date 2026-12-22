@@ -5,6 +5,7 @@
 //! sources (Phase 2b) and server-side matching with resume skill extraction
 //! and in-app job alerts (Phase 2c), and job alerts on Telegram (Phase 2d).
 
+mod alerts;
 mod answer_drafts;
 mod apply_anywhere;
 mod apply_email;
@@ -15,6 +16,7 @@ mod auth;
 mod config;
 mod cover_letter;
 mod crawler;
+mod csrf;
 mod docx;
 mod error;
 mod factcheck;
@@ -191,6 +193,8 @@ async fn main() -> anyhow::Result<()> {
     contacts::spawn(state.clone());
     // runs left "Preparing" by a crash or restart are resumed or ended (MX-12)
     routes::agent::spawn_sweeper(state.clone());
+    // the operator hears about outages, a silent worker, stuck runs and unknown outcomes
+    alerts::spawn(state.clone());
     let app = routes::router(state)
         .layer(cors)
         .layer(TraceLayer::new_for_http());

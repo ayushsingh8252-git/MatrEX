@@ -20,6 +20,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=build /usr/local/bin/matrix-api /usr/local/bin/matrix-api
 USER matrix
 ENV BIND_ADDR=0.0.0.0:8080 UPLOAD_DIR=/data/uploads RUST_LOG=matrix_api=info,tower_http=info,opentelemetry=warn
+# Large blocks (Argon2's 19 MiB per password check) always come from mmap and
+# go back to the system when freed. Without a fixed threshold glibc raises it
+# after the first free and keeps each block in a per-thread arena: about
+# 19 MiB kept per sign-in, until the container hits its memory limit (FX-18).
+ENV MALLOC_MMAP_THRESHOLD_=131072 MALLOC_ARENA_MAX=2
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD curl -fsS http://localhost:8080/api/health || exit 1
 CMD ["matrix-api"]

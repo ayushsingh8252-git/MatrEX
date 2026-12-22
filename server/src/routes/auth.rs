@@ -187,6 +187,18 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiRes
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 
+/// Signs the candidate out on every device (a lost phone, a shared
+/// computer): all their web sessions end, this one included, and the browser
+/// extension is disconnected. Telegram stays linked; it is unlinked in Settings.
+pub async fn logout_all(State(state): State<AppState>, user: auth::AuthUser) -> ApiResult<Response> {
+    let mut tx = state.db.begin().await?;
+    let sessions = sqlx::query("DELETE FROM sessions WHERE user_id = $1").bind(user.id).execute(&mut *tx).await?.rows_affected();
+    let extension = sqlx::query("DELETE FROM extension_tokens WHERE user_id = $1").bind(user.id).execute(&mut *tx).await?.rows_affected();
+    tx.commit().await?;
+    crate::audit::record(&state.db, user.id, "logout_all", json!({ "sessions": sessions, "extension": extension })).await?;
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, auth::clear_cookie(&state)?)]).into_response())
+}
+
 /// The current session's user, or `{ "user": null }` when signed out
 /// (a normal state, so not an error status).
 pub async fn me(

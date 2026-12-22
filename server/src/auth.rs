@@ -28,7 +28,14 @@ pub const COOKIE_NAME: &str = "matrix_session";
 
 /* ------------------------------------------------------------- passwords */
 
+/// Argon2 runs at most this many at once. Each takes about 19 MiB and a CPU
+/// core for a tenth of a second: a burst of sign-ins waits its turn rather
+/// than pushing the API past its memory limit (FX-18).
+const HASHING_AT_ONCE: usize = 4;
+static HASHING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(HASHING_AT_ONCE);
+
 pub async fn hash_password(password: String) -> ApiResult<String> {
+    let _turn = HASHING.acquire().await.map_err(|e| anyhow::anyhow!(e))?;
     tokio::task::spawn_blocking(move || {
         let salt = SaltString::generate(&mut OsRng);
         Argon2::default()
@@ -45,6 +52,7 @@ pub async fn hash_password(password: String) -> ApiResult<String> {
 /// unknown emails take the same time as wrong passwords.
 pub async fn verify_password(password: String, hash: Option<String>) -> ApiResult<bool> {
     let real = hash.is_some();
+    let _turn = HASHING.acquire().await.map_err(|e| anyhow::anyhow!(e))?;
     let ok = tokio::task::spawn_blocking(move || {
         let hash = hash.unwrap_or_else(|| dummy_hash().to_string());
         PasswordHash::new(&hash)

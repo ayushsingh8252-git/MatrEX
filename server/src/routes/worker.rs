@@ -877,6 +877,7 @@ fn next_step(code: &str) -> &'static str {
         "consent_refused" => "Nothing was submitted: this form can't be sent without that consent, and you said No. If you change your mind, submit it yourself on the apply page.",
         "captcha_timeout" => "Nothing was submitted. Open the apply page, fill it with the extension, do the robot check there and submit it yourself.",
         "bot_blocked" => "Nothing was submitted. The site turned MATRIX's browser away as automated. Open the apply page in your own browser and apply there; the MATRIX extension can fill the form.",
+        "consent_gate" => "Nothing was submitted. Before its form, the company asks you to choose your country and agree to its data-privacy notice, which only you can decide. Open the apply page, accept it if you agree, then click the MATRIX extension to fill the form. Check it, submit it, and tell me it's done.",
         "assisted_ats" | "step_saves_data" => "Nothing was submitted. Open the apply page and apply yourself; on each step, click the MATRIX extension to fill it, check it, and press Next and Submit yourself.",
         _ => "Nothing was submitted. Open the apply page and fill it yourself; the extension can help.",
     }

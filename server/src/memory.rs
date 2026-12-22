@@ -141,7 +141,3 @@ pub async fn forget_kind(db: &sqlx::PgPool, user_id: Uuid, kind: &str) -> ApiRes
         .rows_affected())
 }
 
-/// The current value of one fact, if any.
-pub fn get<'a>(facts: &'a [Fact], kind: &str, key: &str) -> Option<&'a Value> {
-    facts.iter().find(|f| f.kind == kind && f.key == key && f.valid_to.is_none()).map(|f| &f.value)
-}

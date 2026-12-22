@@ -29,6 +29,9 @@ pub struct Fetcher {
     last_hit: Mutex<HashMap<String, Instant>>,
 }
 
+/// The pause before robots.txt is asked for a second time.
+const ROBOTS_RETRY_AFTER: Duration = Duration::from_secs(2);
+
 impl Fetcher {
     pub fn new(user_agent: &str, delay: Duration) -> anyhow::Result<Self> {
         Self::allowing(user_agent, delay, &[])
@@ -151,26 +154,31 @@ impl Fetcher {
         ok
     }
 
+    /// The site's robots.txt rules. A server error or a network error is tried
+    /// once more after a pause: one dropped connection used to skip the whole
+    /// source for the crawl (audit MX-23). Still failing → stay away this run.
     async fn load_robots(&self, origin: &str) -> Option<Robots> {
         let url = format!("{origin}/robots.txt");
-        self.throttle(origin).await;
-        match self.client.get(&url).send().await {
-            Ok(r) if r.status().is_success() => {
-                let text = r.text().await.ok()?;
-                Some(Robots::parse(&text, &self.agent_token))
+        for attempt in 1..=2 {
+            self.throttle(origin).await;
+            let why = match self.client.get(&url).send().await {
+                Ok(r) if r.status().is_success() => {
+                    let text = r.text().await.ok()?;
+                    return Some(Robots::parse(&text, &self.agent_token));
+                }
+                // no robots.txt → everything is allowed
+                Ok(r) if r.status().is_client_error() => return Some(Robots::default()),
+                Ok(r) => format!("returned {}", r.status()),
+                Err(e) => format!("unreachable: {e}"),
+            };
+            if attempt == 2 {
+                tracing::warn!("robots.txt at {origin} {why}; skipping the site this run");
+                return None;
             }
-            // no robots.txt → everything is allowed
-            Ok(r) if r.status().is_client_error() => Some(Robots::default()),
-            // server error or unreachable → stay away this run
-            Ok(r) => {
-                tracing::warn!("robots.txt at {origin} returned {}", r.status());
-                None
-            }
-            Err(e) => {
-                tracing::warn!("robots.txt at {origin} unreachable: {e}");
-                None
-            }
+            tracing::info!("robots.txt at {origin} {why}; trying once more");
+            tokio::time::sleep(ROBOTS_RETRY_AFTER).await;
         }
+        None
     }
 
     async fn throttle(&self, origin: &str) {
@@ -466,6 +474,36 @@ mod tests {
         use reqwest::dns::Resolve;
         let r = PublicOnly { allow: Arc::from(Vec::<String>::new()) }.resolve("localhost".parse().unwrap()).await;
         assert!(r.is_err());
+    }
+
+    /// MX-23: a robots.txt request whose connection drops once is tried
+    /// again, instead of skipping the site for the whole crawl.
+    #[tokio::test]
+    async fn one_dropped_connection_to_robots_txt_does_not_skip_the_site() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = asked.clone();
+        tokio::spawn(async move {
+            loop {
+                let (mut s, _) = listener.accept().await.unwrap();
+                if seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                    drop(s); // the first connection is cut without an answer
+                    continue;
+                }
+                let mut buf = [0u8; 2048];
+                let _ = s.read(&mut buf).await;
+                let body = "User-agent: *\nDisallow: /admin\n";
+                let head = format!("HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
+                let _ = s.write_all(format!("{head}{body}").as_bytes()).await;
+            }
+        });
+        let f = Fetcher::allowing("matrix-test-bot", Duration::ZERO, &["127.0.0.1".to_string()]).unwrap();
+        let at = |p: &str| Url::parse(&format!("http://127.0.0.1:{port}{p}")).unwrap();
+        assert!(f.allowed(&at("/careers")).await, "read on the second try");
+        assert!(!f.allowed(&at("/admin")).await, "and its rules are kept");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "asked twice, then remembered");
     }
 
     #[test]

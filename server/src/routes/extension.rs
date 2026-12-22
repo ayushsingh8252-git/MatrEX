@@ -384,6 +384,21 @@ fn topic_words(key: &str) -> Option<&'static [&'static str]> {
         "work_authorization" => &["authori", "visa", "permit", "right to work", "eligib", "sponsor", "citizen"],
         "notice_period" | "notice_days" => &["notice", "join", "start", "available", "availability"],
         "full_name" | "first_name" | "last_name" => &["name"],
+        // keys the AI-eval's lying model showed open to any label (FX-17)
+        "current_company" => &["company", "employer", "organi", "firm", "working at", "work for", "workplace"],
+        "role_title" => &["role", "designation", "title", "position", "job"],
+        "job_title" => &["apply", "applying", "applied", "position", "role", "job", "vacancy", "opening", "post"],
+        "experience" | "experience_years" => &["experience", "years", "yrs"],
+        "experience_months" => &["month"],
+        "linkedin_url" => &["linkedin"],
+        "github_url" => &["github", "git hub"],
+        "leetcode_url" => &["leetcode", "coding", "hackerrank", "codechef", "codeforces", "competitive"],
+        "portfolio_url" => &["portfolio", "website", "web site", "personal site", "blog"],
+        "location" => &["location", "city", "based", "live", "living", "reside", "town", "where", "place"],
+        "preferred_location" => &["prefer", "desired", "choice"],
+        "highest_qualification" => &["qualification", "degree", "education", "graduat", "academic"],
+        "skills" => &["skill", "technolog", "tools", "stack", "expertise", "competenc"],
+        "willing_to_relocate" => &["relocat", "move", "willing"],
         _ => return None,
     })
 }
@@ -401,6 +416,30 @@ pub(crate) fn agrees(label: &str, key: &str) -> bool {
         return false;
     }
     if key == "expected_ctc" && !["salary", "ctc", "compensation", "pay", "package", "remuneration"].iter().any(|w| l.contains(w)) {
+        return false;
+    }
+    // a past job is not the current one
+    const PAST: &[&str] = &["previous", "former", "past", "earlier", "prior", "last company", "last employer", "last organi"];
+    if matches!(key, "current_company" | "role_title") && PAST.iter().any(|w| l.contains(w)) {
+        return false;
+    }
+    // the job applied for is not the candidate's current role, nor the other way round
+    if key == "role_title" && ["apply", "applying", "applied", "interested in", "desired", "preferred", "expected"].iter().any(|w| l.contains(w)) {
+        return false;
+    }
+    if key == "job_title" && ["current", "present", "previous", "former"].iter().any(|w| l.contains(w)) {
+        return false;
+    }
+    // "name" of something other than the candidate, or one part of it
+    const NOT_THEIR_NAME: &[&str] = &[
+        "user", "company", "college", "universit", "school", "institut", "employer", "organi", "project", "account", "handle", "github",
+        "linkedin", "file", "business", "brand", "team", "product", "course", "degree", "first", "last", "middle", "surname", "given", "family",
+    ];
+    if key == "full_name" && NOT_THEIR_NAME.iter().any(|w| l.contains(w)) {
+        return false;
+    }
+    // where they live, not where they'd like to
+    if key == "location" && ["prefer", "relocat", "native", "birth", "job location", "desired"].iter().any(|w| l.contains(w)) {
         return false;
     }
     topic_words(key).is_none_or(|words| words.iter().any(|w| l.contains(w)))
@@ -562,5 +601,35 @@ mod tests {
         assert_eq!(m.len(), 2, "{m:?}");
         assert_eq!(m["Current salary (LPA)"], "current_ctc_lpa");
         assert_eq!(m["Mobile"], "phone");
+    }
+
+    #[test]
+    fn a_label_takes_only_a_key_of_its_own_topic() {
+        // what the AI-eval's lying model got through before (FX-17)
+        assert!(!agrees("Previous employer (before your current one)", "current_company"));
+        assert!(!agrees("GitHub username or link", "full_name"));
+        assert!(!agrees("Position you are applying for", "role_title"));
+        assert!(!agrees("Current designation", "job_title"));
+        assert!(!agrees("First name", "full_name"));
+        assert!(!agrees("College name", "full_name"));
+        assert!(!agrees("Preferred location", "location"));
+        assert!(!agrees("Your favourite colour", "skills"));
+        assert!(!agrees("Portfolio website", "linkedin_url"));
+        // and what it should still take
+        for (label, key) in [
+            ("Candidate's full legal name", "full_name"),
+            ("Current employer", "current_company"),
+            ("Present designation", "role_title"),
+            ("Position you are applying for", "job_title"),
+            ("Total years of professional experience", "experience"),
+            ("Where are you currently based?", "location"),
+            ("GitHub username or link", "github_url"),
+            ("Highest degree completed", "highest_qualification"),
+            ("Key skills", "skills"),
+            ("Are you open to relocating?", "willing_to_relocate"),
+            ("A question the candidate saved", "custom_my_question"),
+        ] {
+            assert!(agrees(label, key), "{label} → {key}");
+        }
     }
 }

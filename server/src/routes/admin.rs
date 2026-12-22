@@ -43,6 +43,26 @@ pub struct MetricsQuery {
     days: Option<i32>,
 }
 
+/// Operations alerts: open and recent problems, and the channels they go to.
+pub async fn alerts(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    admin(&state, &headers)?;
+    Ok(Json(crate::alerts::overview(&state).await?))
+}
+
+/// Sends a test alert to every configured channel and says which got it,
+/// so delivery is checked, not assumed.
+pub async fn alerts_test(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    admin(&state, &headers)?;
+    if crate::alerts::channels(&state).is_empty() {
+        return Err(AppError::Conflict(
+            "No alert channel is configured: set ALERT_WEBHOOK_URL and/or ALERT_TELEGRAM_CHAT_ID (with the Telegram bot).".into(),
+        ));
+    }
+    let delivered = crate::alerts::send(&state, "test", "Test alert. If you can read this, MATRIX's operations alerts reach you.").await;
+    let ok = delivered.iter().all(|d| d.ok);
+    Ok(Json(json!({ "ok": ok, "delivered": delivered })))
+}
+
 /// How the application agent is doing: funnel, channels, AI, browser,
 /// extension and limits, over the last `days` (default 30).
 pub async fn metrics(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<MetricsQuery>) -> ApiResult<Json<Value>> {

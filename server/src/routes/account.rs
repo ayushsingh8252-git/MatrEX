@@ -563,6 +563,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
             .bind(user.id)
             .fetch_all(&state.db)
             .await?,
+        "feedback": super::feedback::load(&state.db, user.id).await?,
         "auditLog": crate::audit::load(&state.db, user.id, 5000).await?,
     });
     let json = serde_json::to_vec_pretty(&body).map_err(|e| AppError::Internal(e.into()))?;

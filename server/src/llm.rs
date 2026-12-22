@@ -104,6 +104,7 @@ impl Llm {
         if let Err(e) = &reply {
             gen.fail(&e.to_string());
         }
+        crate::alerts::record_ai(reply.is_ok());
         reply
     }
 
@@ -314,6 +315,12 @@ impl Vision {
     /// answers with. `schema` is an OpenAPI-style response schema. The trace
     /// never holds the screenshot, nor the page text in the prompt.
     pub async fn look(&self, trace: &Trace, prompt: &str, jpeg: &[u8], schema: Value) -> anyhow::Result<Value> {
+        let answer = self.look_once(trace, prompt, jpeg, schema).await;
+        crate::alerts::record_ai(answer.is_ok());
+        answer
+    }
+
+    async fn look_once(&self, trace: &Trace, prompt: &str, jpeg: &[u8], schema: Value) -> anyhow::Result<Value> {
         let image = base64::engine::general_purpose::STANDARD.encode(jpeg);
         let mut last = anyhow::anyhow!("no Gemini model configured");
         // The worker is waiting with a live page: give up rather than stall it.

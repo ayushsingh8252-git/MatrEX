@@ -144,7 +144,7 @@ pub fn pipeline_state(f: Facts<'_>) -> &'static str {
             // pressed, and nothing known about what happened
             Some("unconfirmed" | "not_received") => "SUBMITTED_UNCONFIRMED",
             Some("no_form") => "FORM_NOT_FOUND",
-            Some("assisted_ats" | "step_saves_data" | "browser_failed" | "bot_blocked") => "CANDIDATE_ASSISTED",
+            Some("assisted_ats" | "step_saves_data" | "browser_failed" | "bot_blocked" | "consent_gate") => "CANDIDATE_ASSISTED",
             Some(_) => "VALIDATION_FAILED",
             None if f.channel == "email" => "APPROVED",
             None => "CANDIDATE_ASSISTED",
@@ -178,6 +178,8 @@ mod tests {
         assert_eq!(at("handoff", None, false, Some("step_saves_data")), "CANDIDATE_ASSISTED");
         assert_eq!(at("handoff", None, false, Some("no_form")), "FORM_NOT_FOUND");
         assert_eq!(at("handoff", None, false, Some("bot_blocked")), "CANDIDATE_ASSISTED");
+        // a consent step before the form is the candidate's, not "no form"
+        assert_eq!(at("handoff", None, false, Some("consent_gate")), "CANDIDATE_ASSISTED");
         // confirmation needs the employer's evidence
         assert_eq!(at("done", None, false, None), "SUBMITTED_UNCONFIRMED");
         assert_eq!(pipeline_state(Facts { status: "done", submission: Some("submitted_verified"), ..f }), "SUBMITTED_CONFIRMED");

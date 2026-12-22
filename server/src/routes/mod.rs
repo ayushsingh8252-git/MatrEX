@@ -24,6 +24,7 @@ mod insights;
 pub(crate) mod chats;
 mod contacts;
 mod email_events;
+mod feedback;
 
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -32,7 +33,7 @@ use axum::{
 };
 use serde_json::{json, Value};
 
-use crate::{error::ApiResult, AppState};
+use crate::AppState;
 
 /// Max request body for JSON endpoints; resume upload has its own larger limit.
 const JSON_LIMIT: usize = 256 * 1024;
@@ -48,6 +49,7 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/signup", post(auth::signup))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
+        .route("/auth/logout-all", post(auth::logout_all))
         .route("/auth/me", get(auth::me))
         .route("/auth/providers", get(auth::providers))
         .route("/auth/google", get(google::start))
@@ -62,6 +64,10 @@ pub fn router(state: AppState) -> Router {
         .route("/sources", get(discovery::sources))
         .route("/admin/crawl", post(discovery::run_crawl))
         .route("/admin/metrics", get(admin::metrics))
+        .route("/admin/alerts", get(admin::alerts))
+        .route("/admin/alerts/test", post(admin::alerts_test))
+        .route("/admin/feedback", get(feedback::admin_list))
+        .route("/admin/feedback/{id}", patch(feedback::admin_update))
         .route("/admin/ats-analytics", get(admin::ats_analytics))
         .route("/admin/retention", post(admin::retention))
         .route("/admin/readiness", get(canary::readiness))
@@ -71,6 +77,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/contacts", post(contacts::run_now))
         .route("/contacts/removal", post(contacts::removal))
         .route("/me/audit", get(admin::my_audit))
+        .route("/me/feedback", get(feedback::mine).post(feedback::create))
         // the signed-in candidate
         .route(
             "/me/profile",
@@ -229,7 +236,9 @@ pub fn router(state: AppState) -> Router {
         .route("/me/followups/{id}/skip", post(followups::skip))
         .route("/me/next-step", get(followups::next_step))
         .route("/me/applications/{id}/tailor/file", get(tailor::download))
-        .layer(DefaultBodyLimit::max(JSON_LIMIT));
+        .layer(DefaultBodyLimit::max(JSON_LIMIT))
+        // a write carrying the session cookie must come from the app itself
+        .layer(axum::middleware::from_fn_with_state(state.clone(), crate::csrf::guard));
 
     Router::new().nest("/api", api).with_state(state)
 }

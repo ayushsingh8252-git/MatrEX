@@ -196,6 +196,16 @@ pub async fn edit(State(state): State<AppState>, user: AuthUser, Path(id): Path<
 }
 
 pub async fn remove(State(state): State<AppState>, user: AuthUser, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
+    // someone else's application is "not found", as everywhere else; one's
+    // own without a letter is already in the state asked for
+    let mine: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM applications WHERE id = $1 AND user_id = $2)")
+        .bind(id)
+        .bind(user.id)
+        .fetch_one(&state.db)
+        .await?;
+    if !mine {
+        return Err(AppError::NotFound("Application not found".into()));
+    }
     sqlx::query("DELETE FROM cover_letters WHERE application_id = $1 AND user_id = $2").bind(id).bind(user.id).execute(&state.db).await?;
     Ok(Json(json!({ "removed": true })))
 }

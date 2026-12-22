@@ -113,6 +113,10 @@ pub struct Config {
     /// Telegram chat that hears when a checked form changed
     /// (CANARY_ALERT_CHAT_ID). Unset: alerts go to the logs and metrics only.
     pub canary_alert_chat: Option<i64>,
+    /// Operations alerts (alerts.rs): a webhook that takes a JSON POST
+    /// (Slack, Discord, ntfy or similar; ALERT_WEBHOOK_URL) and/or a Telegram
+    /// chat through the bot (ALERT_TELEGRAM_CHAT_ID, else CANARY_ALERT_CHAT_ID).
+    pub alerts: Alerts,
     /// Sign in with Google: on when GOOGLE_CLIENT_ID and
     /// GOOGLE_CLIENT_SECRET are both set (a "Web application" OAuth client
     /// whose redirect URI is `{APP_URL}/api/auth/google/callback`).
@@ -185,6 +189,21 @@ pub fn smtp_settings(get: impl Fn(&str) -> Option<String>) -> anyhow::Result<(Op
     }
     anyhow::ensure!(from.is_some(), "SMTP_HOST is set: set SMTP_FROM, the address application emails come from");
     Ok((Some(Secret(u.to_string())), from))
+}
+
+/// Where operations alerts go, and when they fire.
+#[derive(Debug, Clone)]
+pub struct Alerts {
+    pub webhook_url: Option<Secret>,
+    pub telegram_chat: Option<i64>,
+    /// How often the checks run.
+    pub interval_secs: u64,
+    /// The cloud browser counts as offline after this long without a poll.
+    pub worker_offline_secs: i64,
+    /// A run waiting this long for the cloud browser counts as stuck.
+    pub queue_stuck_secs: i64,
+    /// A problem that lasts is reported again after this long.
+    pub repeat_secs: i64,
 }
 
 impl Config {
@@ -329,6 +348,16 @@ impl Config {
             email_webhook_secret: secret("EMAIL_WEBHOOK_SECRET").filter(|s| s.expose().len() >= 32),
             canary_hours: var("CANARY_HOURS", "24").parse().unwrap_or(24),
             canary_alert_chat: text("CANARY_ALERT_CHAT_ID").and_then(|v| v.parse().ok()),
+            alerts: Alerts {
+                webhook_url: secret("ALERT_WEBHOOK_URL"),
+                telegram_chat: text("ALERT_TELEGRAM_CHAT_ID")
+                    .or_else(|| text("CANARY_ALERT_CHAT_ID"))
+                    .and_then(|v| v.parse().ok()),
+                interval_secs: var("ALERT_INTERVAL_SECS", "60").parse().unwrap_or(60).max(5),
+                worker_offline_secs: var("ALERT_WORKER_OFFLINE_SECS", "600").parse().unwrap_or(600).max(30),
+                queue_stuck_secs: var("ALERT_QUEUE_STUCK_SECS", "600").parse().unwrap_or(600).max(30),
+                repeat_secs: var("ALERT_REPEAT_SECS", "21600").parse().unwrap_or(21_600).max(60),
+            },
             telegram_api_base: std::env::var("TELEGRAM_API_BASE")
                 .ok()
                 .map(|v| v.trim().trim_end_matches('/').to_string())

@@ -22,7 +22,10 @@ pub struct Company {
     pub industry: String,
     pub tags: Vec<String>,
     pub presence: String,
-    pub state: String,
+    /// The Indian state of the office below; None for companies outside the
+    /// directory (an Apply Anywhere employer), where it isn't known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
     pub city: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gujarat_address: Option<String>,

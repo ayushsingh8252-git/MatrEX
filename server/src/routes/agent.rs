@@ -1593,10 +1593,14 @@ pub async fn browser_submit_run(state: &AppState, user_id: Uuid, run_id: Uuid) -
 /// "I'll do it myself" instead of letting the browser submit.
 pub async fn browser_self_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
     let run = load_run(state, user_id, run_id).await?;
-    if run.status != "awaiting_submit" || !transition(&state.db, run_id, "awaiting_submit", "handoff").await? {
+    // "handoff" and the "Over to you" that explains it go in together, so a
+    // poll never sees the status with nothing to act on.
+    let mut tx = state.db.begin().await?;
+    if run.status != "awaiting_submit" || !transition(&mut *tx, run_id, "awaiting_submit", "handoff").await? {
         return Err(AppError::Conflict("There's no filled form waiting for you.".into()));
     }
-    add_over_to_you(&state.db, run_id, "Nothing was submitted. Open the apply page, fill it (the extension can do it) and submit it yourself.").await?;
+    add_over_to_you(&mut *tx, run_id, "Nothing was submitted. Open the apply page, fill it (the extension can do it) and submit it yourself.").await?;
+    tx.commit().await?;
     load_run(state, user_id, run_id).await
 }
 
