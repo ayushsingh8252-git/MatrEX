@@ -83,7 +83,8 @@ pub async fn claim(State(state): State<AppState>, _w: Worker) -> ApiResult<Respo
     // The worker went quiet after pressing Submit: the candidate checks. The
     // run and its submission change in one statement, so no reader (and no
     // crash in between) ever sees the run handed over with the submission
-    // still "submitting".
+    // still "submitting". Its steps are written in the same transaction.
+    let mut tx = db.begin().await?;
     let lost: Vec<Uuid> = sqlx::query_scalar(&format!(
         "WITH lost AS ( \
            UPDATE agent_runs SET status = 'handoff', stop_code = 'unconfirmed', browser_task = NULL, updated_at = now() \
@@ -95,25 +96,28 @@ pub async fn claim(State(state): State<AppState>, _w: Worker) -> ApiResult<Respo
            RETURNING run_id) \
          SELECT id FROM lost"
     ))
-    .fetch_all(db)
+    .fetch_all(&mut *tx)
     .await?;
     for id in lost {
-        add_step(db, id, "observe", "I couldn't confirm the application went through", None, None).await?;
-        add_over_to_you(db, id, CHECK_INBOX).await?;
+        add_step(&mut *tx, id, "observe", "I couldn't confirm the application went through", None, None).await?;
+        add_over_to_you(&mut *tx, id, CHECK_INBOX).await?;
     }
+    tx.commit().await?;
     // Tried too often: back to the candidate, nothing submitted.
+    let mut tx = db.begin().await?;
     let failed: Vec<Uuid> = sqlx::query_scalar(&format!(
         "UPDATE agent_runs SET status = 'handoff', stop_code = 'browser_failed', browser_task = NULL, updated_at = now() \
          WHERE status = 'browser' AND browser_task IN ('fill', 'submit') AND browser_attempts >= {MAX_ATTEMPTS} \
            AND browser_claimed_at < now() - interval '{LEASE}' \
          RETURNING id"
     ))
-    .fetch_all(db)
+    .fetch_all(&mut *tx)
     .await?;
     for id in failed {
-        add_step(db, id, "observe", "MATRIX's browser couldn't finish the form", None, None).await?;
-        add_over_to_you(db, id, "Nothing was submitted. Open the apply page and fill it yourself; the extension can help.").await?;
+        add_step(&mut *tx, id, "observe", "MATRIX's browser couldn't finish the form", None, None).await?;
+        add_over_to_you(&mut *tx, id, "Nothing was submitted. Open the apply page and fill it yourself; the extension can help.").await?;
     }
+    tx.commit().await?;
 
     let row: Option<(Uuid, Uuid, Uuid, String, Option<Value>)> = sqlx::query_as(&format!(
         "UPDATE agent_runs SET browser_claimed_at = now(), browser_attempts = browser_attempts + 1, \
@@ -961,15 +965,6 @@ pub async fn result(
                 "resumeAlt": body.resume_alt,
                 "resume": if attached { resume_on_form(&state, user_id, application_id, body.resume_alt).await? } else { None },
             });
-            // Stored before the candidate can approve it.
-            sqlx::query("UPDATE agent_runs SET draft = $2 WHERE id = $1")
-                .bind(run_id)
-                .bind(&draft)
-                .execute(db)
-                .await?;
-            if !transition(db, run_id, "browser", "awaiting_submit").await? {
-                return Err(gone());
-            }
             // Empty optional fields are listed already; the AI repeating them is noise.
             let flagged: Vec<String> = draft["browserCheck"]["problems"]
                 .as_array()
@@ -1021,17 +1016,27 @@ pub async fn result(
                 let flagged: Vec<&str> = flagged.iter().map(|p| p.trim_end_matches('.')).collect();
                 detail.push_str(&format!(" The AI flagged: {}. Fix these on the page yourself if they're real.", flagged.join("; ")));
             }
-            add_step(db, run_id, "approval", "Check the filled form", Some(&detail), Some(json!({ "gate": "submit", "flagged": flagged })))
+            // The draft (what the candidate approves), the status and the
+            // approval text go in together, so no poll sees one without the others.
+            let mut tx = db.begin().await?;
+            sqlx::query("UPDATE agent_runs SET draft = $2 WHERE id = $1").bind(run_id).bind(&draft).execute(&mut *tx).await?;
+            if !transition(&mut *tx, run_id, "browser", "awaiting_submit").await? {
+                return Err(gone());
+            }
+            add_step(&mut *tx, run_id, "approval", "Check the filled form", Some(&detail), Some(json!({ "gate": "submit", "flagged": flagged })))
                 .await?;
+            tx.commit().await?;
         }
         ("submitting", "submitted") => {
             submissions::finish(db, run_id, "submitted_verified", proof, None).await?;
-            if !transition(db, run_id, "browser", "done").await? {
-                return Err(gone());
-            }
             let note = "MATRIX's browser submitted the form on the company's page after you approved the filled form.";
             let detail = if reason.is_empty() { note.to_string() } else { format!("{note} The page said: “{reason}”") };
-            add_step(db, run_id, "done", "Application sent", Some(&detail), None).await?;
+            let mut tx = db.begin().await?;
+            if !transition(&mut *tx, run_id, "browser", "done").await? {
+                return Err(gone());
+            }
+            add_step(&mut *tx, run_id, "done", "Application sent", Some(&detail), None).await?;
+            tx.commit().await?;
             record_status(db, application_id, "Submitted", note).await?;
             crate::audit::record(
                 db,
@@ -1053,9 +1058,21 @@ pub async fn result(
             } else {
                 submissions::finish(db, run_id, if rejected { "failed" } else { "submitted_unverified" }, None, Some(&why)).await?;
             }
-            if !hand_over(db, run_id, if rejected { "rejected" } else { "unconfirmed" }).await? {
+            let mut tx = db.begin().await?;
+            if !hand_over(&mut *tx, run_id, if rejected { "rejected" } else { "unconfirmed" }).await? {
                 return Err(gone());
             }
+            if rejected {
+                add_step(&mut *tx, run_id, "observe", "The company's page didn't accept the form", Some(&why), None).await?;
+                add_over_to_you(&mut *tx, run_id, "It most likely wasn't received. Open the apply page, fix what it says and submit it yourself; the extension can fill the rest.").await?;
+            } else if unknown {
+                add_step(&mut *tx, run_id, "observe", "I pressed Submit, then the page stopped responding: I can't tell whether it went through", Some(&why), None).await?;
+                add_over_to_you(&mut *tx, run_id, CHECK_INBOX).await?;
+            } else {
+                add_step(&mut *tx, run_id, "observe", "I pressed Submit but couldn't confirm it went through", Some(&why), None).await?;
+                add_over_to_you(&mut *tx, run_id, CHECK_INBOX).await?;
+            }
+            tx.commit().await?;
             crate::audit::record(
                 db,
                 user_id,
@@ -1063,16 +1080,6 @@ pub async fn result(
                 json!({ "runId": run_id, "reason": if rejected { "page rejected" } else if unknown { "outcome unknown" } else { "no confirmation" }, "pressedSubmit": true, "detail": why }),
             )
             .await?;
-            if rejected {
-                add_step(db, run_id, "observe", "The company's page didn't accept the form", Some(&why), None).await?;
-                add_over_to_you(db, run_id, "It most likely wasn't received. Open the apply page, fix what it says and submit it yourself; the extension can fill the rest.").await?;
-            } else if unknown {
-                add_step(db, run_id, "observe", "I pressed Submit, then the page stopped responding: I can't tell whether it went through", Some(&why), None).await?;
-                add_over_to_you(db, run_id, CHECK_INBOX).await?;
-            } else {
-                add_step(db, run_id, "observe", "I pressed Submit but couldn't confirm it went through", Some(&why), None).await?;
-                add_over_to_you(db, run_id, CHECK_INBOX).await?;
-            }
         }
         (_, outcome) => {
             // Stopped before Submit: nothing was sent.
@@ -1096,12 +1103,13 @@ pub async fn result(
             if let Some(found) = email {
                 // The company takes applications by email too, at an address on
                 // its own pages: write that email instead, for a new approval.
-                if !transition(db, run_id, "browser", "running").await? {
+                let mut tx = db.begin().await?;
+                if !transition(&mut *tx, run_id, "browser", "running").await? {
                     return Err(gone());
                 }
-                sqlx::query("UPDATE agent_runs SET channel = 'email', draft = NULL WHERE id = $1").bind(run_id).execute(db).await?;
+                sqlx::query("UPDATE agent_runs SET channel = 'email', draft = NULL WHERE id = $1").bind(run_id).execute(&mut *tx).await?;
                 add_step(
-                    db,
+                    &mut *tx,
                     run_id,
                     "think",
                     "Applying by email instead",
@@ -1112,6 +1120,7 @@ pub async fn result(
                     Some(json!({ "email": found.email, "page": found.page })),
                 )
                 .await?;
+                tx.commit().await?;
                 super::agent::spawn_advance(state.clone(), run_id);
                 return Ok(Json(json!({ "ok": true })));
             }
@@ -1133,23 +1142,24 @@ pub async fn result(
             if !again.is_empty() {
                 questions.clear();
             }
-            if !hand_over(db, run_id, if again.is_empty() { &code } else { "answer_refused" }).await? {
+            let mut tx = db.begin().await?;
+            if !hand_over(&mut *tx, run_id, if again.is_empty() { &code } else { "answer_refused" }).await? {
                 return Err(gone());
             }
-            add_step(db, run_id, "observe", "MATRIX's browser stopped", Some(&why), None).await?;
+            add_step(&mut *tx, run_id, "observe", "MATRIX's browser stopped", Some(&why), None).await?;
             if !again.is_empty() {
                 add_over_to_you(
-                    db,
+                    &mut *tx,
                     run_id,
                     &format!("Nothing was submitted. The form didn't take your saved answer to: {}. Open the apply page and fill it yourself; the extension can help.", again.join("; ")),
                 )
                 .await?;
             } else if questions.is_empty() {
-                add_over_to_you(db, run_id, next_step(&code)).await?;
+                add_over_to_you(&mut *tx, run_id, next_step(&code)).await?;
             } else {
                 // Answer once, and every form asking the same question gets it.
                 add_step(
-                    db,
+                    &mut *tx,
                     run_id,
                     "act",
                     "Over to you",
@@ -1158,6 +1168,7 @@ pub async fn result(
                 )
                 .await?;
             }
+            tx.commit().await?;
         }
     }
     Ok(Json(json!({ "ok": true })))

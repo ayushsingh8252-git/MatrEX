@@ -136,14 +136,9 @@ async function waitRun(id, statuses, ms = 90_000) {
   let run;
   while (Date.now() < end) {
     run = (await call("GET", `/api/me/agent/runs/${id}`)).data;
-    if (statuses.includes(run.status)) {
-      // The API sets the status, then writes that status's steps (the
-      // approval, "Over to you") in separate statements: read once more so
-      // the checks see them. Known race, PRODUCTION-READINESS-AUDIT.md D.
-      await sleep(400);
-      const settled = (await call("GET", `/api/me/agent/runs/${id}`)).data;
-      return settled.status === run.status ? settled : run;
-    }
+    // A status and its steps are written together (reliability-e2e checks
+    // it), so the first read with the status has the steps too.
+    if (statuses.includes(run.status)) return run;
     await sleep(500);
   }
   return run;
