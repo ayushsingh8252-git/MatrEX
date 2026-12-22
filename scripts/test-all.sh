@@ -78,7 +78,7 @@ TELEGRAM_API_BASE=http://host.docker.internal:8099"
 printf '%s\nCANARY_FIRST_SECONDS=9999999\nANTHROPIC_API_KEY=test-key-not-real\nANTHROPIC_BASE_URL=http://host.docker.internal:8098\n' "$COMMON" >"$TMP/claude.env"
 printf '%s\nCANARY_FIRST_SECONDS=5\n' "$COMMON" >"$TMP/reliability.env"
 printf '%s\nCANARY_FIRST_SECONDS=9999999\nGROQ_API_KEY=test-key-not-real\nGROQ_BASE_URL=http://host.docker.internal:18090\n' "$COMMON" >"$TMP/groq.env"
-printf '%s\nCANARY_FIRST_SECONDS=9999999\nALERT_WEBHOOK_URL=http://host.docker.internal:18095/hook\nALERT_INTERVAL_SECS=5\nALERT_WORKER_OFFLINE_SECS=30\nALERT_QUEUE_STUCK_SECS=30\n' "$COMMON" >"$TMP/ops.env"
+printf '%s\nCANARY_FIRST_SECONDS=9999999\nALERT_WEBHOOK_URL=http://host.docker.internal:18095/hook\nALERT_INTERVAL_SECS=5\nALERT_WORKER_OFFLINE_SECS=30\nALERT_QUEUE_STUCK_SECS=30\nSIGNUP_ALLOWED_EMAILS=@example.com\n' "$COMMON" >"$TMP/ops.env"
 
 # 1. code without services
 run "Rust unit tests" docker run --rm -v "$HOSTROOT/server:/src" -v matrix-cargo-registry:/usr/local/cargo/registry \

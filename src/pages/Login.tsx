@@ -256,6 +256,7 @@ export default function Login() {
 
 const GOOGLE_ERRORS: Record<string, string> = {
   google_off: "Google sign-in isn't set up on this server yet. Use your email instead.",
+  not_invited: "MATRIX is in a closed beta for invited students. Ask the MATRIX team to add your email, then sign in with Google again.",
   google_cancelled: "Google sign-in was cancelled.",
   google_expired: "That sign-in took too long or was started in another browser. Try again.",
   google_failed: "Google sign-in didn't work just now. Try again in a moment.",

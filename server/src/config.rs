@@ -58,6 +58,9 @@ pub struct Config {
     /// Host names a pasted job link may point at despite a private address.
     /// Only for end-to-end tests (INTAKE_ALLOW_HOSTS); empty in real use.
     pub intake_allow_hosts: Vec<String>,
+    /// Who may create an account (SIGNUP_ALLOWED_EMAILS): emails and
+    /// "@domain" entries, lowercase. Empty: anyone may sign up.
+    pub signup_allowed: Vec<String>,
     /// Enables `POST /api/admin/crawl` when set (send it as `x-admin-token`).
     pub admin_token: Option<String>,
     /// Public address of the frontend, used in links sent to candidates.
@@ -206,7 +209,23 @@ pub struct Alerts {
     pub repeat_secs: i64,
 }
 
+/// SIGNUP_ALLOWED_EMAILS: comma- or space-separated emails and "@domain"
+/// entries, lowercased; anything else is dropped.
+fn allowed_list(v: &str) -> Vec<String> {
+    v.split(|c: char| c == ',' || c.is_whitespace())
+        .map(|e| e.trim().to_lowercase())
+        .filter(|e| e.contains('@') && !e.ends_with('@'))
+        .collect()
+}
+
 impl Config {
+    /// Whether `email` (already trimmed and lowercased) may create an
+    /// account: always when no list is set, else when it is listed or its
+    /// domain is ("@college.edu"). For a beta with known students.
+    pub fn may_sign_up(&self, email: &str) -> bool {
+        signup_allowed(&self.signup_allowed, email)
+    }
+
     pub fn from_env() -> anyhow::Result<Self> {
         let var = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
         let flag = |k: &str, d: bool| {
@@ -306,6 +325,7 @@ impl Config {
                 .map(|h| h.trim().to_ascii_lowercase())
                 .filter(|h| !h.is_empty())
                 .collect(),
+            signup_allowed: allowed_list(&std::env::var("SIGNUP_ALLOWED_EMAILS").unwrap_or_default()),
             admin_token: std::env::var("ADMIN_TOKEN").ok().filter(|t| t.len() >= 16),
             telegram_bot_token: telegram_bot_token.map(Secret),
             telegram_bot_username,
@@ -364,6 +384,40 @@ impl Config {
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| "https://api.telegram.org".to_string()),
         })
+    }
+}
+
+fn signup_allowed(list: &[String], email: &str) -> bool {
+    list.is_empty()
+        || list.iter().any(|e| {
+            if e.starts_with('@') {
+                email.ends_with(e.as_str()) && email.len() > e.len()
+            } else {
+                e == email
+            }
+        })
+}
+
+#[cfg(test)]
+mod signup_tests {
+    use super::{allowed_list, signup_allowed};
+
+    #[test]
+    fn no_list_lets_anyone_sign_up() {
+        assert!(signup_allowed(&allowed_list(""), "anyone@example.com"));
+    }
+
+    #[test]
+    fn a_list_lets_in_only_its_emails_and_domains() {
+        let list = allowed_list(" Asha@Example.com, @college.edu.in\nnot-an-email, @ ");
+        assert_eq!(list, vec!["asha@example.com", "@college.edu.in"]);
+        assert!(signup_allowed(&list, "asha@example.com"));
+        assert!(signup_allowed(&list, "ravi@college.edu.in"));
+        assert!(!signup_allowed(&list, "ravi@example.com"));
+        // a look-alike domain is not the listed one
+        assert!(!signup_allowed(&list, "x@evilcollege.edu.in"));
+        assert!(!signup_allowed(&list, "x@college.edu.in.evil.com"));
+        assert!(!signup_allowed(&list, "@college.edu.in"));
     }
 }
 

@@ -37,6 +37,9 @@ services:
       CRAWL_INTERVAL_HOURS: ${CRAWL_INTERVAL_HOURS:-6}
       # optional: enables POST /api/admin/crawl (min. 16 characters)
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      # A closed beta: only these emails and "@domain" entries may create an
+      # account (password or Google), comma-separated. Empty: anyone may.
+      SIGNUP_ALLOWED_EMAILS: ${SIGNUP_ALLOWED_EMAILS:-}
       # Telegram job alerts (Phase 2d). Put the BotFather token in .env next to
       # this file; leave it empty to turn Telegram off.
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}

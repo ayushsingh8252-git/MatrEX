@@ -68,6 +68,9 @@ async fn audit(state: &AppState, user_id: Option<Uuid>, action: &str) -> ApiResu
     Ok(())
 }
 
+/// What someone not on SIGNUP_ALLOWED_EMAILS is told.
+pub const NOT_INVITED: &str = "MATRIX is in a closed beta for invited students. Ask the MATRIX team to add your email, then sign up with that email.";
+
 pub async fn signup(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -91,6 +94,9 @@ pub async fn signup(
             "Password is too long.",
         )
         .finish()?;
+    if !state.config.may_sign_up(&email) {
+        return Err(AppError::Forbidden(NOT_INVITED.into()));
+    }
 
     let hash = auth::hash_password(body.password).await?;
     let id = Uuid::new_v4();

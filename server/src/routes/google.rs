@@ -205,6 +205,7 @@ pub async fn callback(State(state): State<AppState>, headers: HeaderMap, Query(q
     let ua = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok());
     match sign_in(&state, &info, &email, ua).await {
         Ok(SignedIn::Conflict) => to_login(&state, "google_conflict"),
+        Ok(SignedIn::NotInvited) => to_login(&state, "not_invited"),
         Ok(SignedIn::Session { cookie, new, linked }) => {
             let to = match (&next, new) {
                 (Some(n), _) => n.clone(),
@@ -257,6 +258,8 @@ enum SignedIn {
     Session { cookie: HeaderValue, new: bool, linked: bool },
     /// The email belongs to an account linked to a different Google account.
     Conflict,
+    /// No account yet, and SIGNUP_ALLOWED_EMAILS doesn't list this email.
+    NotInvited,
 }
 
 /// Signs in the account with this Google id; or links the account with
@@ -297,6 +300,7 @@ async fn sign_in(state: &AppState, info: &UserInfo, email: &str, ua: Option<&str
                     .await?;
                 (id, false, true)
             }
+            None if !state.config.may_sign_up(email) => return Ok(SignedIn::NotInvited),
             None => {
                 let id = Uuid::new_v4();
                 let name = info

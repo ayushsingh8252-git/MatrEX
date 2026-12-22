@@ -94,11 +94,19 @@ try {
   let m = await waitFor(/Test alert/, t0, 5000);
   check("…and it arrived at the webhook", m && /^\[MATRIX [^\]]+\] TEST: /.test(m.text) && m.content === m.text, JSON.stringify(m));
 
-  /* 2. feedback */
+  /* 2. a closed beta: this stack lets only @example.com sign up */
+  const outsider = `ops-${Date.now()}@not-invited.test`;
+  r = await call("POST", "/api/auth/signup", { json: { fullName: "Not Invited", email: outsider, password: "ops test password 1" } });
+  check("a sign-up not on SIGNUP_ALLOWED_EMAILS is refused, and told why", r.status === 403 && /closed beta/.test(r.data?.error?.message ?? ""), `${r.status} ${JSON.stringify(r.data)}`);
+  r = await call("POST", "/api/auth/signup", { json: { fullName: "Look Alike", email: `ops-${Date.now()}@evilexample.com`, password: "ops test password 1" } });
+  check("…and so is a look-alike of a listed domain", r.status === 403, String(r.status));
+  check("…and no account was made", psql(`SELECT count(*) FROM users WHERE email IN ('${outsider}') OR email LIKE '%@evilexample.com'`) === "0");
+
+  /* 3. feedback */
   const email = `ops-${Date.now()}@example.com`;
   r = await call("POST", "/api/auth/signup", { json: { fullName: "Ops Student", email, password: "ops test password 1" } });
   const cookie = r.setCookie?.split(";")[0];
-  check("a student signs up", r.status === 201 && cookie, String(r.status));
+  check("a student on the list signs up", r.status === 201 && cookie, String(r.status));
   const secret = "my phone is 98765 43210 and the form ate my answers";
   t0 = Date.now();
   r = await call("POST", "/api/me/feedback", { json: { kind: "problem", message: secret, page: "/applications" }, cookie });
@@ -119,7 +127,7 @@ try {
   r = await call("GET", "/api/me/feedback", { cookie });
   check("the student sees the reply", r.data[0]?.status === "resolved" && r.data[0]?.reply === "Fixed, thanks!");
 
-  /* 3. worker stops polling */
+  /* 4. worker stops polling */
   r = await call("GET", "/api/admin/alerts", { admin: true });
   check("alerts overview lists the webhook channel", r.status === 200 && r.data.channels.includes("webhook") && r.data.intervalSecs === 5, JSON.stringify(r.data).slice(0, 200));
   t0 = Date.now();
@@ -137,7 +145,7 @@ try {
   m = await waitFor(/RESOLVED: No longer seen: The cloud browser/, t0, 60_000);
   check("worker back → resolved", m);
 
-  /* 4. a submission nobody can confirm */
+  /* 5. a submission nobody can confirm */
   r = await call("GET", "/api/jobs");
   const job = r.data.find((j) => j.status === "open");
   r = await call("POST", "/api/me/applications", { json: { jobId: job.id }, cookie });
@@ -155,7 +163,7 @@ try {
   await new Promise((res) => setTimeout(res, 12_000));
   check("…sent once only", received.filter((x) => x.at >= t0 && /outcome is unknown/.test(x.text)).length === 1);
 
-  /* 5. database stops */
+  /* 6. database stops */
   t0 = Date.now();
   docker("stop", `${PROJECT}-db-1`);
   m = await waitFor(/CRITICAL: The database isn't answering/, t0, 90_000);
