@@ -498,7 +498,7 @@ pub async fn activity(
     let fresh: Vec<FreshJobRow> = sqlx::query_as(
         "SELECT j.id, j.title, c.id, c.name, j.first_discovered_at, j.verification FROM jobs j \
          JOIN companies c ON c.id = j.company_id \
-         WHERE j.status = 'open' AND j.first_discovered_at > now() - interval '7 days' \
+         WHERE j.status = 'open' AND j.owner_id IS NULL AND j.first_discovered_at > now() - interval '7 days' \
          ORDER BY j.first_discovered_at DESC LIMIT 6",
     )
     .fetch_all(&state.db)
@@ -542,6 +542,7 @@ pub async fn export(State(state): State<AppState>, user: AuthUser) -> ApiResult<
         "answers": super::answers::load(&state, user.id).await?,
         "agentRuns": super::agent::load_all(&state, user.id).await?,
         "submissions": crate::submissions::export(&state.db, user.id).await?,
+        "jobLinks": super::apply_anywhere::export(&state.db, user.id).await?,
         "savedJobIds": saved_ids(&state, user.id).await?,
         "hiddenJobIds": hidden_ids(&state, user.id).await?,
         "notifications": super::discovery::load_notifications(&state, user.id, 1000).await?,

@@ -123,7 +123,7 @@ pub async fn listings(db: &sqlx::PgPool) -> ApiResult<Vec<Listing>> {
     let live: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE verification = 'live')").fetch_one(db).await?;
     Ok(sqlx::query_as(
         "SELECT title, location, skills, salary_min_lpa, salary_max_lpa, first_discovered_at FROM jobs \
-         WHERE (status = 'open' OR closed_at > now() - interval '30 days') AND (NOT $1 OR verification = 'live')",
+         WHERE (status = 'open' OR closed_at > now() - interval '30 days') AND owner_id IS NULL AND (NOT $1 OR verification = 'live')",
     )
     .bind(live)
     .fetch_all(db)

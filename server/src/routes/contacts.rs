@@ -129,7 +129,7 @@ pub async fn today(State(state): State<AppState>, user: AuthUser, Query(q): Quer
         "SELECT j.id, j.title, j.company_id, co.name AS company, j.location, j.work_mode, j.skills, j.experience_min, j.experience_max, \
                 j.experience_stated, j.salary_min_lpa, j.salary_max_lpa \
          FROM jobs j JOIN companies co ON co.id = j.company_id \
-         WHERE j.status = 'open' AND j.id NOT IN (SELECT job_id FROM hidden_jobs WHERE user_id = $1) \
+         WHERE j.status = 'open' AND j.owner_id IS NULL AND j.id NOT IN (SELECT job_id FROM hidden_jobs WHERE user_id = $1) \
            AND EXISTS (SELECT 1 FROM company_contacts c WHERE c.company_id = j.company_id AND {})",
         visible("c")
     ))
@@ -187,7 +187,7 @@ pub async fn today(State(state): State<AppState>, user: AuthUser, Query(q): Quer
     let used = outreach_today(&state, user.id).await?;
     let ids: Vec<String> = companies.iter().map(|c| c.0.clone()).collect();
     let info: Vec<(String, String, String, String, i64)> = sqlx::query_as(
-        "SELECT co.id, co.city, co.industry, co.website, (SELECT count(*) FROM jobs j WHERE j.company_id = co.id AND j.status = 'open') \
+        "SELECT co.id, co.city, co.industry, co.website, (SELECT count(*) FROM jobs j WHERE j.company_id = co.id AND j.status = 'open' AND j.owner_id IS NULL) \
          FROM companies co WHERE co.id = ANY($1)",
     )
     .bind(&ids)
@@ -218,7 +218,7 @@ pub async fn hiring_activity(State(state): State<AppState>, _user: AuthUser) -> 
     let live: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE verification = 'live')").fetch_one(&state.db).await?;
     let busiest: Vec<(String, String, i64, Vec<String>)> = sqlx::query_as(
         "SELECT co.id, co.name, count(*), (array_agg(j.title ORDER BY j.first_discovered_at DESC))[1:3] FROM jobs j JOIN companies co ON co.id = j.company_id \
-         WHERE j.first_discovered_at > now() - interval '7 days' AND j.status = 'open' AND (NOT $1 OR j.verification = 'live') \
+         WHERE j.first_discovered_at > now() - interval '7 days' AND j.status = 'open' AND j.owner_id IS NULL AND (NOT $1 OR j.verification = 'live') \
          GROUP BY co.id, co.name ORDER BY count(*) DESC, co.name LIMIT 6",
     )
     .bind(live)
@@ -226,7 +226,7 @@ pub async fn hiring_activity(State(state): State<AppState>, _user: AuthUser) -> 
     .await?;
     let newest: Vec<(String, String, String, String, DateTime<Utc>)> = sqlx::query_as(
         "SELECT j.id, j.title, co.id, co.name, j.first_discovered_at FROM jobs j JOIN companies co ON co.id = j.company_id \
-         WHERE j.status = 'open' AND (NOT $1 OR j.verification = 'live') ORDER BY j.first_discovered_at DESC LIMIT 8",
+         WHERE j.status = 'open' AND j.owner_id IS NULL AND (NOT $1 OR j.verification = 'live') ORDER BY j.first_discovered_at DESC LIMIT 8",
     )
     .bind(live)
     .fetch_all(&state.db)
@@ -235,7 +235,7 @@ pub async fn hiring_activity(State(state): State<AppState>, _user: AuthUser) -> 
         "SELECT count(*) FILTER (WHERE first_discovered_at > now() - interval '7 days' AND status = 'open'), \
                 count(*) FILTER (WHERE closed_at > now() - interval '7 days'), \
                 count(*) FILTER (WHERE status = 'open'), count(DISTINCT company_id) FILTER (WHERE status = 'open') \
-         FROM jobs WHERE NOT $1 OR verification = 'live'",
+         FROM jobs WHERE owner_id IS NULL AND (NOT $1 OR verification = 'live')",
     )
     .bind(live)
     .fetch_one(&state.db)

@@ -149,7 +149,7 @@ pub async fn metrics(State(state): State<AppState>, headers: HeaderMap, Query(q)
             )).await?,
             "findingNothing": names(
                 "SELECT s.company_id FROM job_sources s WHERE s.kind <> 'manual' AND COALESCE(s.last_found, 0) = 0 \
-                   AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.company_id = s.company_id AND j.status = 'open') ORDER BY 1"
+                   AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.company_id = s.company_id AND j.status = 'open' AND j.owner_id IS NULL) ORDER BY 1"
                     .into(),
             )
             .await?,

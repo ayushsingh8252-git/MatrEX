@@ -55,6 +55,9 @@ pub struct Config {
     /// Sent with every crawl request; robots.txt groups are matched against
     /// the "...Bot" token in it.
     pub crawler_user_agent: String,
+    /// Host names a pasted job link may point at despite a private address.
+    /// Only for end-to-end tests (INTAKE_ALLOW_HOSTS); empty in real use.
+    pub intake_allow_hosts: Vec<String>,
     /// Enables `POST /api/admin/crawl` when set (send it as `x-admin-token`).
     pub admin_token: Option<String>,
     /// Public address of the frontend, used in links sent to candidates.
@@ -278,6 +281,12 @@ impl Config {
                 "CRAWLER_USER_AGENT",
                 "Mozilla/5.0 (compatible; JobDiscoveryBot/0.1)",
             ),
+            intake_allow_hosts: std::env::var("INTAKE_ALLOW_HOSTS")
+                .unwrap_or_default()
+                .split(',')
+                .map(|h| h.trim().to_ascii_lowercase())
+                .filter(|h| !h.is_empty())
+                .collect(),
             admin_token: std::env::var("ADMIN_TOKEN").ok().filter(|t| t.len() >= 16),
             telegram_bot_token: telegram_bot_token.map(Secret),
             telegram_bot_username,

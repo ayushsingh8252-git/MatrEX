@@ -1,4 +1,5 @@
 mod account;
+mod apply_anywhere;
 mod admin;
 pub(crate) mod agent;
 pub(crate) mod answers;
@@ -107,6 +108,13 @@ pub fn router(state: AppState) -> Router {
         .route("/me/features/seen/{feature}", put(memory::mark_seen))
         .route("/me/assistant", get(assistant::status).post(assistant::chat))
         .route("/me/matches", get(discovery::matches))
+        // Apply Anywhere: a pasted job link becomes the candidate's own job
+        .route("/me/apply-anywhere", get(apply_anywhere::list).post(apply_anywhere::create))
+        .route("/me/apply-anywhere/{id}", get(apply_anywhere::get).delete(apply_anywhere::remove))
+        .route("/me/apply-anywhere/{id}/retry", post(apply_anywhere::retry))
+        .route("/me/apply-anywhere/{id}/details", post(apply_anywhere::details))
+        .route("/me/apply-anywhere/{id}/apply", post(apply_anywhere::apply))
+        .route("/me/external-jobs", get(apply_anywhere::external_jobs))
         .route("/me/notifications", get(discovery::notifications))
         .route("/me/notifications/read", post(discovery::mark_read))
         .route(

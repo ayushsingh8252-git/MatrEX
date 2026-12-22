@@ -625,7 +625,7 @@ async fn prompt_experience(
 /// Cities from current openings first, then common ones, then any the
 /// person already picked or typed.
 async fn location_options(db: &sqlx::PgPool, selected: &[String]) -> anyhow::Result<Vec<String>> {
-    let rows: Vec<String> = sqlx::query_scalar("SELECT location FROM jobs WHERE status = 'open'")
+    let rows: Vec<String> = sqlx::query_scalar("SELECT location FROM jobs WHERE status = 'open' AND owner_id IS NULL")
         .fetch_all(db)
         .await?;
     let mut counts: HashMap<String, (String, usize)> = HashMap::new();

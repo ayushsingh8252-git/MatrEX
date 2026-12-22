@@ -236,7 +236,7 @@ pub async fn run(state: &AppState, only: Option<&str>) -> anyhow::Result<RunSumm
         Some(id) => vec![id.to_string()],
         None => {
             sqlx::query_scalar(
-                "SELECT id FROM companies WHERE website <> '' AND (contacts_checked_at IS NULL OR contacts_checked_at < now() - $1 * interval '1 day') \
+                "SELECT id FROM companies WHERE website <> '' AND owner_id IS NULL AND (contacts_checked_at IS NULL OR contacts_checked_at < now() - $1 * interval '1 day') \
                  ORDER BY contacts_checked_at NULLS FIRST, id LIMIT $2",
             )
             .bind(RECHECK_DAYS as f64)

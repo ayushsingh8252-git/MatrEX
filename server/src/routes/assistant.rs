@@ -339,7 +339,7 @@ async fn snapshot(db: &sqlx::PgPool, user_id: Uuid, question: &str) -> ApiResult
         "SELECT j.id, j.title, c.name AS company, j.company_id, j.location, j.work_mode, j.category, j.skills, \
            j.experience_min, j.experience_max, j.experience_stated, j.salary_min_lpa, j.salary_max_lpa, j.summary, \
            j.first_discovered_at, j.verification \
-         FROM jobs j JOIN companies c ON c.id = j.company_id WHERE j.status = 'open'",
+         FROM jobs j JOIN companies c ON c.id = j.company_id WHERE j.status = 'open' AND j.owner_id IS NULL",
     )
     .fetch_all(db)
     .await?;
