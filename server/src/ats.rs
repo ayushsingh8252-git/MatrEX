@@ -48,6 +48,9 @@ pub fn detect(url: &str, source_kind: Option<&str>) -> Ats {
     if on("myworkdayjobs.com") || on("myworkdaysite.com") {
         return Ats { name: "Workday", tier: "account" };
     }
+    if on("recruitee.com") {
+        return Ats { name: "Recruitee", tier: "form" };
+    }
     if on("icims.com") {
         return Ats { name: "iCIMS", tier: "account" };
     }
@@ -101,6 +104,7 @@ mod tests {
         assert_eq!(detect("https://jobs.lever.co/acme/abc", None).tier, "api");
         assert_eq!(detect("https://acme.wd3.myworkdayjobs.com/en/x", None).name, "Workday");
         assert_eq!(detect("https://apply.workable.com/acme/j/1", None).tier, "form");
+        assert_eq!(detect("https://bunq.recruitee.com/o/x", None).name, "Recruitee");
     }
 
     #[test]

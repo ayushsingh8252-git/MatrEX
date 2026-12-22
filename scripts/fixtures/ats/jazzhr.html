@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Software Developer - Example - Career Page</title></head>
+<body>
+<!-- Trimmed from JazzHR's live markup (applytojob.com, 22 Dec 2026): the
+     Submit control is a link that the page's script turns into a submit. -->
+<header><a href="/apply" class="btn">Apply</a></header>
+<div id="resumator-application-form">
+  <form id="resumator-form" action="/submit" method="post" enctype="multipart/form-data">
+    <div class="resumator-label">First Name<i class="asterisk">*</i></div>
+    <div class="resumator-input"><input type="text" name="resumator-firstname-value" id="resumator-firstname-value" aria-label="First Name" required></div>
+    <div class="resumator-label">Last Name<i class="asterisk">*</i></div>
+    <div class="resumator-input"><input type="text" name="resumator-lastname-value" id="resumator-lastname-value" aria-label="Last Name" required></div>
+    <div class="resumator-label">Email Address<i class="asterisk">*</i></div>
+    <div class="resumator-input"><input type="email" name="resumator-email-value" id="resumator-email-value" aria-label="Email Address" required></div>
+    <div class="resumator-label">Phone<i class="asterisk">*</i></div>
+    <div class="resumator-input"><input type="tel" name="resumator-phone-value" id="resumator-phone-value" aria-label="Phone" required></div>
+    <div class="resumator-label">Resume<i class="asterisk">*</i></div>
+    <div class="resumator-input"><input type="file" name="resumator-resume-value" id="resumator-resume-value" aria-label="Resume" required></div>
+    <div id="resumator-submit" class="form-group">
+      <a href="#" id="resumator-submit-resume" class="btn">Submit Application</a>
+    </div>
+  </form>
+</div>
+<script>
+document.getElementById("resumator-submit-resume").addEventListener("click", (e) => {
+  e.preventDefault();
+  const f = document.getElementById("resumator-form");
+  fetch("/submit", { method: "POST", body: new FormData(f) }).then(() => { location.href = "/thanks"; });
+});
+</script>
+</body>
+</html>

@@ -316,17 +316,25 @@ const PLAIN_ENGLISH: &[(&str, &[&str])] = &[
     ("spark", &["creativity", "innovation", "ideas", "curiosity", "conversations", "interest", "joy", "change", "growth"]),
 ];
 
-/// True when every occurrence of `needle` in `hay` is followed by a word
-/// that shows its plain-English meaning.
+/// Spellings that are also French, and the word before that shows it:
+/// "points de vue", "en vue de" (job ads in French, SmartRecruiters' Ubisoft).
+const PLAIN_AFTER: &[(&str, &[&str])] = &[("vue", &["de", "en", "une", "la", "bonne"])];
+
+/// True when every occurrence of `needle` in `hay` is followed (or, for
+/// [`PLAIN_AFTER`], preceded) by a word that shows its plain meaning.
 fn only_plain_english(hay: &str, needle: &str) -> bool {
-    let Some((_, next_words)) = PLAIN_ENGLISH.iter().find(|(s, _)| *s == needle) else {
+    let next_words = PLAIN_ENGLISH.iter().find(|(s, _)| *s == needle).map(|(_, w)| *w).unwrap_or(&[]);
+    let prev_words = PLAIN_AFTER.iter().find(|(s, _)| *s == needle).map(|(_, w)| *w).unwrap_or(&[]);
+    if next_words.is_empty() && prev_words.is_empty() {
         return false;
-    };
+    }
     hay.match_indices(needle).all(|(i, _)| {
         let rest = &hay[i + needle.len()..];
         let next = rest.split(|c: char| !c.is_alphanumeric()).find(|w| !w.is_empty()).unwrap_or("");
         let attached = rest.chars().next().is_some_and(is_word);
-        attached || next_words.contains(&next)
+        let prev = hay[..i].split(|c: char| !c.is_alphanumeric()).rev().find(|w| !w.is_empty()).unwrap_or("");
+        let glued = hay[..i].chars().next_back().is_some_and(is_word);
+        attached || glued || next_words.contains(&next) || (prev_words.contains(&prev) && !rest.starts_with(".js") && !rest.starts_with("js"))
     })
 }
 
@@ -494,6 +502,16 @@ mod tests {
         assert!(s.contains(&"React".to_string()) && s.contains(&"Spark".to_string()) && s.contains(&"Networking".to_string()), "{s:?}");
         // One plain use doesn't hide a real one.
         assert!(extract("We react to change. Stack: react, node.js").contains(&"React".to_string()));
+    }
+
+    #[test]
+    fn french_vue_is_not_vue_js() {
+        // live, 22 Dec 2026: a Ubisoft ad in French ("points de vue") was tagged Vue.js
+        let fr = "Nous croyons que la diversité des points de vue fait progresser les joueurs. En vue de votre stage…";
+        assert!(!extract(fr).contains(&"Vue.js".to_string()), "{:?}", extract(fr));
+        assert!(extract("Front end in Vue and TypeScript").contains(&"Vue.js".to_string()));
+        assert!(extract("Stack : Vue.js, Nuxt").contains(&"Vue.js".to_string()));
+        assert!(extract("La diversité des points de vue. Stack : vue, vite").contains(&"Vue.js".to_string()), "one real use counts");
     }
 
     #[test]

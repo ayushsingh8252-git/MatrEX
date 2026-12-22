@@ -72,10 +72,11 @@ export async function matrixFill(input) {
   const norm = (s) =>
     String(s || "")
       .toLowerCase()
-      .replace(/\*|✱|\(required\)|\(optional\)/g, " ")
+      // "First name*Required" (Teamtailor), "…?*(required)" (Recruitee)
+      .replace(/[*✱]\s*\(?required\)?|\*|✱|\(required\)|\(optional\)/g, " ")
       .replace(/[^a-z0-9+#]+/g, " ")
       .trim();
-  const clean = (s) => String(s || "").replace(/\s+/g, " ").replace(/\s*[*✱]\s*$/, "").trim();
+  const clean = (s) => String(s || "").replace(/\s+/g, " ").replace(/\s*[*✱]\s*\(?required\)?\s*$/i, "").replace(/\s*[*✱]\s*$/, "").trim();
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const text = (el) => {
     if (!el) return "";
@@ -161,7 +162,8 @@ export async function matrixFill(input) {
   const RULES = [
     ["first_name", /^(legal )?(first|given)( ?names?)?( s)?$|^fname$/],
     ["last_name", /^(legal )?(last|family|sur)( ?name)?$|^surname$|^lname$/],
-    ["full_name", /^(full |your |candidate |applicant )?name$|^name of (the )?(candidate|applicant)$/],
+    // "What is your full name?" (live, bunq's Recruitee form); never "legal name"
+    ["full_name", /^(full |your |candidate |applicant )?name$|^name of (the )?(candidate|applicant)$|^(what is|what s|please (enter|give|provide|state)|enter) your (full )?name$/],
     ["email", /e ?mail/],
     ["phone", /phone(?! (device|type|extension|ext|code))|mobile(?! (device|type))|contact (no|number)|whatsapp|cell/],
     ["expected_ctc", /(expected|desired)( monthly| annual| yearly)? (ctc|salary|compensation|package)|salary expectation/],
@@ -671,7 +673,11 @@ export async function matrixFill(input) {
       const c = box.cloneNode(true);
       c.querySelectorAll("input, label").forEach((n) => n.remove());
       const own = text(c);
-      if (own && own.length <= 160 && !options.has(norm(own))) return [own, raw(c)];
+      // Breezy writes each option's text in a span beside its box: the
+      // leftover text is then just the options run together ("YesNo")
+      const squash = (s) => norm(s).replace(/\s+/g, "");
+      const onlyOptions = squash(own) === inputs.map((i) => squash(boxLabel(i) || i.value)).join("");
+      if (own && own.length <= 160 && !options.has(norm(own)) && !onlyOptions) return [own, raw(c)];
       const t = labelOf(box);
       if (t && !options.has(norm(t))) {
         let prev = box;
@@ -681,6 +687,15 @@ export async function matrixFill(input) {
           if (sib && text(sib) === t) rawText = raw(sib);
         }
         return [t, rawText];
+      }
+      // A long question is still the question, and better than the field's
+      // name: Lever's consent paragraphs run past 300 characters (live,
+      // Palantir, 22 Dec 2026). Only the text just before the group.
+      for (let p = box, i = 0; i < 4 && p && p !== doc.body; i++, p = p.parentElement) {
+        const sib = p.previousElementSibling;
+        const q = text(sib);
+        if (q && q.length <= 600 && !options.has(norm(q)) && !sib.querySelector("input:not([type=hidden]), select, textarea, [role=combobox]")) return [q, raw(sib)];
+        if (sib) break;
       }
     }
     return [clean(name), ""];

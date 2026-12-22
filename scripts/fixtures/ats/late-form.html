@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Apply: Frontend Developer</title></head>
+<body>
+<!-- A single-page app's application form, as React boards draw it: nothing
+     on the page at first, the form 1.5 s later. Answering "Yes" to
+     relocation adds a required question; skills are a multi-select. -->
+<div id="root"><p>Loading…</p></div>
+<script>
+setTimeout(() => {
+  document.getElementById("root").innerHTML = `
+  <form id="app" action="/submit" method="post">
+    <h1>Apply for Frontend Developer</h1>
+    <div><label for="fn">First name *</label><input id="fn" name="first_name" required></div>
+    <div><label for="ln">Last name *</label><input id="ln" name="last_name" required></div>
+    <div><label for="em">Email *</label><input id="em" type="email" name="email" required></div>
+    <div><label for="ph">Phone *</label><input id="ph" type="tel" name="phone" required></div>
+    <div><label for="reloc">Are you willing to relocate? *</label>
+      <select id="reloc" name="relocate" required><option value="">Select…</option><option>Yes</option><option>No</option></select></div>
+    <div id="more"></div>
+    <div><label for="sk">Skills *</label>
+      <select id="sk" name="skills" multiple required size="5">
+        <option>JavaScript</option><option>React</option><option>Node.js</option><option>Python</option><option>Go</option>
+      </select></div>
+    <div><label for="cv">Resume *</label><input id="cv" type="file" name="resume" required accept=".pdf,.doc,.docx"></div>
+    <button type="submit">Submit application</button>
+  </form>`;
+  document.getElementById("reloc").addEventListener("change", (e) => {
+    document.getElementById("more").innerHTML = e.target.value === "Yes"
+      ? `<label for="city">Which city would you move to? *</label><input id="city" name="relocate_city" required>`
+      : "";
+  });
+}, 1500);
+</script>
+</body>
+</html>

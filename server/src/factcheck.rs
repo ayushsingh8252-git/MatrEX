@@ -249,7 +249,9 @@ pub fn unsupported_claim(text: &str, g: &Grounding<'_>) -> Option<String> {
         }
     }
     let known = format!("{candidate}\n{}\n{}", g.job_identity.to_lowercase(), g.job_text.to_lowercase());
-    if let Some(name) = proper_nouns(t).into_iter().find(|n| !known.contains(&n.to_lowercase())) {
+    // "Kestrel's team" names Kestrel: a possessive isn't a new name
+    let base = |n: &str| n.strip_suffix("'s").or_else(|| n.strip_suffix("’s")).unwrap_or(n).to_lowercase();
+    if let Some(name) = proper_nouns(t).into_iter().find(|n| !known.contains(&base(n))) {
         return Some(format!("it named something that is in neither your profile nor the job ({name})"));
     }
     None

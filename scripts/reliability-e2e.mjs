@@ -374,6 +374,11 @@ try {
   toBrowser(id, "submit");
   r = await asWorker("POST", `/api/worker/runs/${id}/submitting`);
   check("no approval on record: not submitted", r.status === 409 && records(id).length === 0 && (await get(id)).status === "handoff", `${r.status} ${JSON.stringify(r.data)}`);
+  // The browser was lost before it pressed Submit, on every attempt (ATS
+  // audit, 22 Dec 2026): the run goes back to the candidate, nothing sent.
+  psql(`UPDATE agent_runs SET status = 'browser', browser_task = 'submit', browser_claimed_at = now() - interval '10 minutes', browser_attempts = 3 WHERE id = '${id}'`);
+  run = await waitRun(id, (x) => x.status === "handoff", 20_000);
+  check("a browser lost before Submit, every attempt: handed back, nothing sent", run.stopCode === "browser_failed" && records(id).length === 0, `${run.status} ${run.stopCode} ${records(id)}`);
   psql(`INSERT INTO agent_steps (run_id, seq, kind, title) SELECT '${id}', max(seq) + 1, 'act', 'You approved the filled form' FROM agent_steps WHERE run_id = '${id}'`);
   toBrowser(id, "submit");
   const both = await Promise.all([1, 2, 3].map(() => asWorker("POST", `/api/worker/runs/${id}/submitting`)));

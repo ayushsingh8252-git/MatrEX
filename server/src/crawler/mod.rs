@@ -242,6 +242,11 @@ async fn store(
         );
     }
 
+    let company_name: String = sqlx::query_scalar("SELECT name FROM companies WHERE id = $1")
+        .bind(company_id)
+        .fetch_optional(db)
+        .await?
+        .unwrap_or_default();
     // Read every listing first, so text all of the company's pages share can
     // be told apart from what one role asks for.
     let mut found: Vec<(String, RawJob)> = Vec::new();
@@ -262,7 +267,7 @@ async fn store(
         listings.push(n::Listing {
             title: r.title.clone(),
             category: n::category(&r.title, r.department.as_deref()),
-            skills: n::skills_for(&r.title, &r.text, &r.skills),
+            skills: n::skills_for(&r.title, &r.text, &r.skills, &company_name),
             experience,
         });
         found.push((id, r));
