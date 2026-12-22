@@ -92,6 +92,17 @@ services:
       # and the Telegram chat told when a form changed (optional).
       CANARY_HOURS: ${CANARY_HOURS:-24}
       CANARY_ALERT_CHAT_ID: ${CANARY_ALERT_CHAT_ID:-}
+      # Operations alerts (server/src/alerts.rs): database down, cloud browser
+      # silent, runs stuck, unknown submission outcomes, AI errors, discovery.
+      # A webhook that takes a JSON POST (Slack, Discord, ntfy…) and/or a
+      # Telegram chat id (the bot above sends it). Test with
+      # POST /api/admin/alerts/test. Host-level checks: deploy/healthcheck.sh.
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      ALERT_TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-}
+      # Only for tests: faster checks and thresholds (seconds).
+      ALERT_INTERVAL_SECS: ${ALERT_INTERVAL_SECS:-60}
+      ALERT_WORKER_OFFLINE_SECS: ${ALERT_WORKER_OFFLINE_SECS:-600}
+      ALERT_QUEUE_STUCK_SECS: ${ALERT_QUEUE_STUCK_SECS:-600}
       # Sign in with Google: an OAuth "Web application" client whose
       # authorised redirect URI is ${APP_URL}/api/auth/google/callback.
       # Leave both empty to offer email and password only.
@@ -127,6 +138,14 @@ services:
       # Only for tests: when an idle worker first asks about the form check.
       CANARY_FIRST_SECONDS: ${CANARY_FIRST_SECONDS:-120}
     shm_size: 1gb
+    # The worker writes a heartbeat every 30 s; stale for 2 minutes = a hung
+    # process. deploy/healthcheck.sh alerts on an unhealthy container.
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/matrix-worker-heartbeat && test $$(( $$(date +%s) - $$(stat -c %Y /tmp/matrix-worker-heartbeat) )) -lt 120"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     networks: [browser]
 
 networks:

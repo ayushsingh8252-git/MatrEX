@@ -7,7 +7,12 @@
 		X-Content-Type-Options "nosniff"
 		# Only the app itself and the portfolio at ayushships.in may embed it in an iframe.
 		-X-Frame-Options
-		Content-Security-Policy "frame-ancestors 'self' https://ayushships.in https://www.ayushships.in"
+		# Scripts only from this site, so an XSS bug, if one appears, can't load or
+		# run outside code. What the built app needs: its own scripts and styles,
+		# Google Fonts, its own images (screenshots come from /api) and inline SVG
+		# backgrounds (data:), and the API on the same origin (fetch, live view).
+		# Styles allow 'unsafe-inline' for React and chart style attributes.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; frame-ancestors 'self' https://ayushships.in https://www.ayushships.in"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server

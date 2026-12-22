@@ -3,13 +3,17 @@
 # Needs .env with DOMAIN, POSTGRES_PASSWORD and the rest (see deploy/.env.production.example).
 # Step by step: deploy/EC2.md
 services:
+  # Memory caps: one runaway container (Chromium, say) can't starve the
+  # database or the API. Sized for a 4 GB server; raise together with it.
   db:
     restart: unless-stopped
+    mem_limit: 1g
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
 
   api:
     restart: unless-stopped
+    mem_limit: 768m
     environment:
       DATABASE_URL: postgres://matrix:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/matrix
       CORS_ORIGIN: https://${DOMAIN:?set DOMAIN in .env}
@@ -25,6 +29,8 @@ services:
       options: { max-size: "20m", max-file: "10" }
 
   worker:
+    mem_limit: 1536m
+    pids_limit: 1024
     environment:
       # Never let the browser open private addresses in production.
       WORKER_ALLOW_HOSTS: ""
@@ -36,6 +42,7 @@ services:
       context: .
       dockerfile: deploy/web.Dockerfile
     restart: unless-stopped
+    mem_limit: 256m
     depends_on: [api]
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
