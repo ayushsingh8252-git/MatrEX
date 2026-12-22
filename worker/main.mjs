@@ -415,7 +415,9 @@ async function work(browser, job) {
   } catch (e) {
     log(`run ${runId}: ${e.message}`);
     const reason = `The page didn't load or respond as expected (${String(e.message).split("\n")[0].slice(0, 160)}).`;
-    await result({ outcome: pressed ? "unconfirmed" : "blocked", reason });
+    // After the press nobody knows whether the company got it: "unknown",
+    // never retried. Before it, nothing was sent.
+    await result({ outcome: pressed ? "unknown" : "blocked", reason });
   } finally {
     await ctx.close().catch(() => {});
   }

@@ -86,7 +86,14 @@ impl Fetcher {
     /// type and it looks like markup), so an image, PDF or API answer is
     /// never read as a job.
     pub async fn get_html(&self, url: &str) -> anyhow::Result<String> {
+        Ok(self.get_html_at(url).await?.0)
+    }
+
+    /// [`Self::get_html`], with the address the page came from after any
+    /// redirects (each hop checked like the first).
+    pub async fn get_html_at(&self, url: &str) -> anyhow::Result<(String, reqwest::Url)> {
         let res = self.send(reqwest::Method::GET, url, None, "text/html,application/xhtml+xml;q=0.9").await?;
+        let at = res.url().clone();
         let kind = res
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
@@ -102,7 +109,12 @@ impl Fetcher {
         if kind.is_none() && !text.trim_start().starts_with('<') {
             bail!("not a web page: {url} sent no type and no markup");
         }
-        Ok(text)
+        Ok((text, at))
+    }
+
+    /// Hosts allowed despite private addresses (tests only).
+    pub fn allowed_hosts(&self) -> &[String] {
+        &self.allow
     }
 
     pub async fn get_json<T: DeserializeOwned>(&self, url: &str) -> anyhow::Result<T> {

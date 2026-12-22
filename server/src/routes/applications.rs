@@ -32,7 +32,7 @@ type AppRow = (
 
 const APP_SELECT: &str =
     "SELECT a.id, a.job_id, j.company_id, a.status, a.created_at, a.updated_at, a.applied_at, a.interview_at, a.interview_note, \
-       (SELECT s.status FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
+       (SELECT CASE WHEN s.outcome = 'unknown' THEN 'outcome_unknown' ELSE s.status END FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
      FROM applications a JOIN jobs j ON j.id = a.job_id";
 
 async fn attach_events(state: &AppState, rows: Vec<AppRow>) -> ApiResult<Vec<Application>> {

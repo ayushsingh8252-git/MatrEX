@@ -62,6 +62,10 @@ pub enum Board {
     SmartRecruiters { company: String, id: String },
     /// `path` is the job's part of the link, from `/job/` on.
     Workday { host: String, tenant: String, site: String, path: String },
+    /// `{tenant}.keka.com/careers/jobdetails/{id}`
+    Keka { tenant: String, id: String },
+    /// `{company}.recruitee.com/o/{slug}`
+    Recruitee { company: String, slug: String },
     /// Any other page: the company's own careers site, usually.
     Page,
 }
@@ -75,6 +79,7 @@ impl Board {
             Board::Ashby { .. } => Some("ashby"),
             Board::Workable { .. } => Some("workable"),
             Board::Workday { .. } => Some("workday"),
+            Board::Keka { .. } => Some("keka"),
             _ => None,
         }
     }
@@ -169,6 +174,8 @@ pub fn parse_link(raw: &str, allow: &[String]) -> Result<Link, Refusal> {
         Board::Workable { account, shortcode } => format!("https://apply.workable.com/{}/j/{}", account.to_ascii_lowercase(), shortcode.to_ascii_uppercase()),
         Board::SmartRecruiters { company, id } => format!("https://jobs.smartrecruiters.com/{}/{id}", company.to_ascii_lowercase()),
         Board::Workday { host, site, path, .. } => format!("https://{host}/{site}{path}"),
+        Board::Keka { tenant, id } => format!("https://{}.keka.com/careers/jobdetails/{id}", tenant.to_ascii_lowercase()),
+        Board::Recruitee { company, slug } => format!("https://{}.recruitee.com/o/{}", company.to_ascii_lowercase(), slug.to_ascii_lowercase()),
         Board::Page => {
             let mut k = url.clone();
             let _ = k.set_scheme("https");
@@ -229,8 +236,64 @@ fn board_of(url: &Url, host: &str) -> Board {
                 Board::Page
             }
         }
+        h if h.ends_with(".keka.com") && segs.len() >= 3 && segs[0] == "careers" && segs[1] == "jobdetails" && digits(segs[2]) => {
+            let tenant = h.trim_end_matches(".keka.com");
+            if segment_ok(tenant) && !tenant.contains('.') {
+                Board::Keka { tenant: tenant.to_string(), id: segs[2].to_string() }
+            } else {
+                Board::Page
+            }
+        }
+        h if h.ends_with(".recruitee.com") && segs.len() >= 2 && segs[0] == "o" && segment_ok(segs[1]) => {
+            let company = h.trim_end_matches(".recruitee.com");
+            if segment_ok(company) && !company.contains('.') {
+                Board::Recruitee { company: company.to_string(), slug: segs[1].to_string() }
+            } else {
+                Board::Page
+            }
+        }
         _ => Board::Page,
     }
+}
+
+/// A site's name as an employer's: "SAP Careers" → "SAP", "Careers at
+/// Acme" → "Acme" (live, 22 Dec 2026: jobs.sap.com).
+fn employer_of_site(site: &str) -> String {
+    let mut s = site.trim().trim_matches(|c: char| c == '|' || c == '-' || c.is_whitespace()).to_string();
+    for prefix in ["careers at ", "jobs at ", "work at ", "join "] {
+        if s.get(..prefix.len()).is_some_and(|h| h.eq_ignore_ascii_case(prefix)) {
+            s = s[prefix.len()..].to_string();
+        }
+    }
+    for suffix in [" careers", " career site", " career", " jobs", " job board", " karriere"] {
+        let cut = s.len().saturating_sub(suffix.len());
+        if cut > 0 && s.get(cut..).is_some_and(|t| t.eq_ignore_ascii_case(suffix)) {
+            s.truncate(cut);
+        }
+    }
+    s.trim().to_string()
+}
+
+/// The employer a page's posting names, else the site's name. A posting can
+/// name its careers site as the employer ("SAP Careers" in jobs.sap.com's
+/// JSON-LD, live, 22 Dec 2026), so both are cut to the employer's name.
+fn page_employer(named: Option<String>, site: Option<String>) -> Option<String> {
+    named.map(|c| employer_of_site(&c)).filter(|c| !c.is_empty()).or(site)
+}
+
+/// An employer's own careers site that loads its jobs from Recruitee's
+/// public API (`careers.bunq.com/o/…` does): the Recruitee company named in
+/// the page, and the job's slug, the last part of the page's address.
+fn recruitee_on_page(html: &str, at: &Url) -> Option<(String, String)> {
+    static API: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let api = API.get_or_init(|| regex::Regex::new(r"https://([a-z0-9-]{1,63})\.recruitee\.com/api/offers/").expect("valid regex"));
+    let mut companies = api.captures_iter(html).map(|c| c[1].to_string());
+    let company = companies.next()?;
+    if companies.any(|c| c != company) {
+        return None; // several companies: not one job's page
+    }
+    let slug = at.path_segments()?.filter(|s| !s.is_empty()).last()?.to_string();
+    (segment_ok(&slug) && slug.contains('-')).then_some((company, slug))
 }
 
 /// Looks the link's name up in DNS: a name with no address can't be read,
@@ -290,7 +353,23 @@ pub fn name_from_slug(slug: &str) -> String {
 
 /// Reads the job behind a link.
 pub async fn extract(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refusal>> {
-    let from_board = |p: Posting, method: &'static str, slug: &str| {
+    if link.board == Board::Page {
+        return page(f, link).await;
+    }
+    match from_board_api(f, link).await {
+        // The board's API asks robots to stay out (SmartRecruiters' does),
+        // but the job's own page may not: read that, under its own robots.txt.
+        Err(e) if classify(&e).code == "robots" => page(f, link).await,
+        other => other,
+    }
+}
+
+/// A job board's own API for one posting. Never reads a page.
+async fn from_board_api(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refusal>> {
+    let from_board = |mut p: Posting, method: &'static str, slug: &str| {
+        if p.job.places.is_empty() {
+            p.job.places.extend(p.region.take());
+        }
         let (company, company_from) = match p.company {
             Some(c) => (Some(c), "board"),
             None => (Some(name_from_slug(slug)), "link"),
@@ -313,7 +392,12 @@ pub async fn extract(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracte
         },
         Board::SmartRecruiters { company, id } => from_board(sources::smartrecruiters_posting(f, company, id).await?, "smartrecruiters_api", company),
         Board::Workday { host, tenant, site, path } => from_board(sources::workday_posting(f, host, tenant, site, path).await?, "workday_api", tenant),
-        Board::Page => page(f, link).await,
+        Board::Keka { tenant, id } => match sources::keka_posting(f, tenant, id).await? {
+            Some(p) => from_board(p, "keka_api", tenant),
+            None => Ok(Err(Refusal::new("not_found", "This job isn't on the company's Keka page any more. It may have closed."))),
+        },
+        Board::Recruitee { company, slug } => from_board(sources::recruitee_posting(f, company, slug).await?, "recruitee_api", company),
+        Board::Page => Ok(Err(Refusal::new("not_a_job", "I couldn't find a job on this page. Paste the link of the job's own page, or type its details yourself."))),
     }
 }
 
@@ -388,7 +472,16 @@ fn pick(postings: Vec<Posting>, url: &Url) -> Result<Option<Posting>, Refusal> {
 }
 
 async fn page(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refusal>> {
-    let html = f.get_html(link.fetch.as_str()).await?;
+    let (html, at) = f.get_html_at(link.fetch.as_str()).await?;
+    // A short link that redirects to a job board (apply.workable.com/j/…
+    // does): read the posting the board's way. One hop, never back here.
+    if at.as_str() != link.fetch.as_str() {
+        if let Ok(moved) = parse_link(at.as_str(), f.allowed_hosts()) {
+            if moved.board != Board::Page {
+                return from_board_api(f, &moved).await;
+            }
+        }
+    }
     if let Some((board, id)) = greenhouse_embed(&html, &link.fetch) {
         if let Ok(p) = sources::greenhouse_posting(f, &board, &id).await {
             let (company, from) = match p.company {
@@ -400,17 +493,38 @@ async fn page(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refu
             return Ok(board_job(job, company, from, "greenhouse_api"));
         }
     }
-    let doc = Html::parse_document(&html);
-    let site_name = meta(&doc, "og:site_name");
-    match pick(sources::jsonld_postings(&html, link.fetch.as_str()), &link.fetch) {
-        Err(r) => Ok(Err(r)),
-        Ok(Some(p)) => {
-            let (company, from) = match (p.company, site_name) {
-                (Some(c), _) => (Some(c), "page"),
-                (None, Some(s)) => (Some(s), "page"),
-                (None, None) => (None, "none"),
+    if let Some((company, slug)) = recruitee_on_page(&html, &at) {
+        if let Ok(p) = sources::recruitee_posting(f, &company, &slug).await {
+            let (name, from) = match p.company.clone() {
+                Some(c) => (Some(c), "board"),
+                None => (Some(name_from_slug(&company)), "link"),
             };
             let mut job = p.job;
+            if job.places.is_empty() {
+                job.places.extend(p.region);
+            }
+            job.source_url = link.fetch.to_string(); // the form is on the company's page
+            return Ok(board_job(job, name, from, "recruitee_api"));
+        }
+    }
+    let doc = Html::parse_document(&html);
+    let site_name = meta(&doc, "og:site_name").map(|s| employer_of_site(&s)).filter(|s| !s.is_empty());
+    // schema.org data: JSON-LD, else microdata (SmartRecruiters' pages)
+    let mut postings = sources::jsonld_postings(&html, link.fetch.as_str());
+    let mut method = "jsonld";
+    if postings.is_empty() {
+        postings = sources::microdata_postings(&html, link.fetch.as_str());
+        method = "microdata";
+    }
+    match pick(postings, &link.fetch) {
+        Err(r) => Ok(Err(r)),
+        Ok(Some(p)) => {
+            let company = page_employer(p.company, site_name);
+            let from = if company.is_some() { "page" } else { "none" };
+            let mut job = p.job;
+            if job.places.is_empty() {
+                job.places.extend(p.region);
+            }
             // The apply page is the one the candidate pasted; a posting's own
             // `url` may name a listing page or another site.
             job.source_url = link.fetch.to_string();
@@ -420,12 +534,12 @@ async fn page(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refu
                     job: None,
                     company: None,
                     company_from: "none",
-                    method: "jsonld",
+                    method,
                     confidence: "medium",
                     missing: vec!["company"],
                 }));
             }
-            Ok(board_job(job, company, from, "jsonld").map(|mut ex| {
+            Ok(board_job(job, company, from, method).map(|mut ex| {
                 ex.confidence = "medium";
                 ex
             }))
@@ -669,6 +783,42 @@ mod tests {
         assert_eq!(pick(sources::jsonld_postings(&html(&many), url.as_str()), &url).unwrap_err().code, "not_a_job");
         let here = Url::parse("https://careers.example.com/jobs/3").unwrap();
         assert_eq!(pick(sources::jsonld_postings(&html(&many), here.as_str()), &here).unwrap().unwrap().job.title, "B");
+    }
+
+    #[test]
+    fn keka_and_recruitee_links_are_boards() {
+        let l = parse_link("https://Aubergine.keka.com/careers/jobdetails/145382?source=x", &[]).unwrap();
+        assert_eq!(l.board, Board::Keka { tenant: "aubergine".into(), id: "145382".into() });
+        assert_eq!(l.key, "https://aubergine.keka.com/careers/jobdetails/145382");
+        assert_eq!(parse_link("https://aubergine.keka.com/careers/", &[]).unwrap().board, Board::Page);
+        assert_eq!(parse_link("https://a.b.keka.com/careers/jobdetails/1", &[]).unwrap().board, Board::Page);
+        let l = parse_link("https://bunq.recruitee.com/o/branch-manager-france", &[]).unwrap();
+        assert_eq!(l.board, Board::Recruitee { company: "bunq".into(), slug: "branch-manager-france".into() });
+        assert_eq!(l.board.source_kind(), None);
+    }
+
+    #[test]
+    fn a_site_name_becomes_the_employer() {
+        assert_eq!(employer_of_site("SAP Careers"), "SAP");
+        assert_eq!(employer_of_site("Careers at Acme"), "Acme");
+        assert_eq!(employer_of_site("Hollis"), "Hollis");
+        assert_eq!(page_employer(Some("SAP Careers".into()), None).as_deref(), Some("SAP"), "the posting's own name, cut");
+        assert_eq!(page_employer(Some("Acme Labs".into()), Some("Acme".into())).as_deref(), Some("Acme Labs"));
+        assert_eq!(page_employer(Some("  ".into()), Some("Acme".into())).as_deref(), Some("Acme"));
+        assert_eq!(page_employer(None, None), None);
+        assert_eq!(employer_of_site("Careers"), "Careers", "nothing left: kept");
+    }
+
+    #[test]
+    fn a_careers_site_on_recruitee_is_read_through_its_api() {
+        // live, 22 Dec 2026: careers.bunq.com is a Framer site that loads the job from Recruitee
+        let html = r#"<script>fetch("https://bunq.recruitee.com/api/offers/" + encodeURIComponent(slug))</script>"#;
+        let at = Url::parse("https://careers.bunq.com/positions/branch-manager-france").unwrap();
+        assert_eq!(recruitee_on_page(html, &at), Some(("bunq".into(), "branch-manager-france".into())));
+        assert_eq!(recruitee_on_page(html, &Url::parse("https://careers.bunq.com/").unwrap()), None, "no job in the address");
+        let two = format!("{html} https://other.recruitee.com/api/offers/");
+        assert_eq!(recruitee_on_page(&two, &at), None, "two companies: not one job");
+        assert_eq!(recruitee_on_page("<p>no api</p>", &at), None);
     }
 
     #[test]

@@ -48,7 +48,20 @@ if ! diff "$work/live.txt" "$work/restored.txt" >/dev/null; then
   exit 1
 fi
 [ "$live_m" = "$restored_m" ] || { echo "FAIL: migration history differs"; exit 1; }
-echo "    $tables tables, every row count equal; migrations ${restored_m##*,} of ${live_m##*,}"
+# Contents, not just counts: an md5 of every row of every table, in order.
+sums=$(cat <<'SQL'
+SELECT string_agg(format('%s=%s', t, (xpath('/row/h/text()', query_to_xml(format('SELECT md5(COALESCE(string_agg(x::text, chr(10) ORDER BY x::text), '''')) AS h FROM %I x', t), false, true, '')))[1]::text), E'\n' ORDER BY t)
+FROM (SELECT tablename AS t FROM pg_tables WHERE schemaname = 'public') s
+SQL
+)
+$compose exec -T db psql -U matrix -d matrix -At -c "$sums" > "$work/live.sum"
+docker exec "$scratch" psql -U matrix -d matrix -At -c "$sums" > "$work/restored.sum"
+if ! diff "$work/live.sum" "$work/restored.sum" >/dev/null; then
+  echo "FAIL: table contents differ (rows written during the dump show here too):"
+  diff "$work/live.sum" "$work/restored.sum" | head -20 || true
+  exit 1
+fi
+echo "    $tables tables, every row count and every table's contents equal; migrations ${restored_m##*,} of ${live_m##*,}"
 
 echo "5/5 uploads archive"
 mkdir "$work/uploads" && tar -xzf "$work/uploads.tgz" -C "$work/uploads"

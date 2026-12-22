@@ -93,17 +93,41 @@ pub async fn live<'e>(db: impl sqlx::PgExecutor<'e>, application_id: Uuid) -> Ap
         .await?)
 }
 
+/// What a final status says about the result (migration 0033): sent but
+/// not confirmed is "unconfirmed"; use [`finish_unknown`] when MATRIX can't
+/// tell whether it was sent at all.
+pub fn outcome_of(status: &str) -> Option<&'static str> {
+    match status {
+        "submitted_verified" => Some("confirmed"),
+        "submitted_unverified" => Some("unconfirmed"),
+        "failed" | "bounced" => Some("failed"),
+        _ => None,
+    }
+}
+
 /// Closes the run's open submission. Returns false when there was none.
 pub async fn finish(db: &sqlx::PgPool, run_id: Uuid, status: &str, evidence: Option<Value>, failure: Option<&str>) -> ApiResult<bool> {
     debug_assert!(status != "submitted_verified" || evidence.is_some(), "verified needs evidence");
+    close(db, run_id, status, outcome_of(status), evidence, failure).await
+}
+
+/// Closes the run's open submission when nobody can tell whether it was
+/// sent: the page broke after Submit, or the mail server never answered.
+/// Never retried; the candidate settles it.
+pub async fn finish_unknown(db: &sqlx::PgPool, run_id: Uuid, failure: &str) -> ApiResult<bool> {
+    close(db, run_id, "submitted_unverified", Some("unknown"), None, Some(failure)).await
+}
+
+async fn close(db: &sqlx::PgPool, run_id: Uuid, status: &str, outcome: Option<&str>, evidence: Option<Value>, failure: Option<&str>) -> ApiResult<bool> {
     let done = sqlx::query(
-        "UPDATE submissions SET status = $2, evidence = COALESCE($3, evidence), failure_reason = $4, updated_at = now() \
+        "UPDATE submissions SET status = $2, outcome = $5, evidence = COALESCE($3, evidence), failure_reason = $4, updated_at = now() \
          WHERE run_id = $1 AND status IN ('submitting', 'submitted_unverified')",
     )
     .bind(run_id)
     .bind(status)
     .bind(evidence)
     .bind(failure.map(|f| f.chars().take(500).collect::<String>()))
+    .bind(outcome)
     .execute(db)
     .await?;
     Ok(done.rows_affected() > 0)
@@ -171,6 +195,7 @@ pub async fn delivery_event(db: &sqlx::PgPool, message_id: &str, event: Delivery
         DeliveryEvent::Bounced => sqlx::query_as(
             "UPDATE submissions SET delivery_status = 'bounced', delivery_detail = $2, delivery_at = now(), updated_at = now(), \
                status = CASE WHEN status IN ('submitting', 'submitted_unverified') THEN 'bounced' ELSE status END, \
+               outcome = CASE WHEN status IN ('submitting', 'submitted_unverified') THEN 'failed' ELSE outcome END, \
                failure_reason = CASE WHEN status IN ('submitting', 'submitted_unverified') THEN left('The email bounced: ' || COALESCE($2->>'reason', 'no reason given'), 500) ELSE failure_reason END \
              WHERE message_id = $1 RETURNING run_id, user_id, status",
         )
@@ -194,7 +219,7 @@ pub async fn delivery_event(db: &sqlx::PgPool, message_id: &str, event: Delivery
 /// email can still be on its way out of this process.
 pub async fn recover_interrupted(db: &sqlx::PgPool) -> ApiResult<u64> {
     let runs: Vec<Uuid> = sqlx::query_scalar(
-        "UPDATE submissions SET status = 'submitted_unverified', failure_reason = 'MATRIX restarted while sending', updated_at = now() \
+        "UPDATE submissions SET status = 'submitted_unverified', outcome = 'unknown', failure_reason = 'MATRIX restarted while sending', updated_at = now() \
          WHERE status = 'submitting' AND method = 'matrix_email' RETURNING run_id",
     )
     .fetch_all(db)
@@ -230,6 +255,8 @@ pub struct Submission {
     pub resume: Option<Value>,
     pub approval: Value,
     pub status: String,
+    /// confirmed, unconfirmed, unknown or failed; None while submitting (0033).
+    pub outcome: Option<String>,
     pub evidence: Option<Value>,
     pub failure_reason: Option<String>,
     /// smtp_accepted, delivered, bounced or unknown (emails only).
@@ -239,7 +266,7 @@ pub struct Submission {
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }
 
-const COLUMNS: &str = "job_id, employer, application_url, ats, method, target, resume, approval, status, evidence, failure_reason, delivery_status, delivery_at, created_at, updated_at";
+const COLUMNS: &str = "job_id, employer, application_url, ats, method, target, resume, approval, status, outcome, evidence, failure_reason, delivery_status, delivery_at, created_at, updated_at";
 
 /// The run's latest submission.
 pub async fn of_run(db: &sqlx::PgPool, run_id: Uuid) -> ApiResult<Option<Submission>> {
@@ -284,6 +311,10 @@ mod tests {
     #[test]
     fn refusals_say_what_to_do() {
         assert!(already_sent(Some("submitted_verified")).contains("confirmed"));
+        assert_eq!(outcome_of("submitted_verified"), Some("confirmed"));
+        assert_eq!(outcome_of("submitted_unverified"), Some("unconfirmed"), "unknown is never derived: it needs finish_unknown");
+        assert_eq!(outcome_of("bounced"), Some("failed"));
+        assert_eq!(outcome_of("submitting"), None);
         assert!(already_sent(Some("submitted_unverified")).contains("isn't sent twice"));
     }
 }

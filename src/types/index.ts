@@ -183,7 +183,7 @@ export interface Application {
   /** Sample data shipped with the demo, never a real application. */
   isDemo: boolean;
   /** What MATRIX can prove about the last time it sent this application; absent if it never did. */
-  delivery?: "submitting" | "submitted_unverified" | "submitted_verified" | "failed" | "bounced";
+  delivery?: "submitting" | "submitted_unverified" | "outcome_unknown" | "submitted_verified" | "failed" | "bounced";
 }
 
 /* --------------------------------- Activity ---------------------------------- */

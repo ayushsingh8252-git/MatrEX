@@ -169,7 +169,7 @@ async fn read(state: &AppState, id: Uuid) -> Result<(), Refusal> {
         Some(listed) => (listed, "catalog"),
         None => {
             let company = company_for(db, user_id, &link, ex.company.as_deref().unwrap_or_default(), raw.places.first()).await.map_err(internal)?;
-            (store_job(db, user_id, &link, &raw, &company).await.map_err(internal)?, ex.method)
+            (store_job(db, user_id, &link, &raw, &company, ex.company.as_deref().unwrap_or_default()).await.map_err(internal)?, ex.method)
         }
     };
     sqlx::query(
@@ -214,6 +214,7 @@ async fn company_for(db: &sqlx::PgPool, user_id: Uuid, link: &Link, name: &str, 
         Board::Ashby { board, .. } => source_company(db, "ashby", "board", board).await?,
         Board::Workable { account, .. } => source_company(db, "workable", "account", account).await?,
         Board::Workday { host, .. } => source_company(db, "workday", "host", host).await?,
+        Board::Keka { tenant, .. } => source_company(db, "keka", "subdomain", tenant).await?,
         // A known company's own site, unless the page names another
         // employer: one site can carry several companies' jobs.
         Board::Page => {
@@ -284,7 +285,7 @@ async fn owned_company(db: &sqlx::PgPool, user_id: Uuid, link: &Link, name: &str
 /// Saves the candidate's copy of the job. A job that already has an
 /// application keeps what it had, so the agent never works from text that
 /// changed under it.
-async fn store_job(db: &sqlx::PgPool, user_id: Uuid, link: &Link, raw: &RawJob, company_id: &str) -> sqlx::Result<String> {
+async fn store_job(db: &sqlx::PgPool, user_id: Uuid, link: &Link, raw: &RawJob, company_id: &str, company: &str) -> sqlx::Result<String> {
     let id = aa::job_id(user_id, &link.key);
     let now = Utc::now();
     let exp = raw.experience_text.as_deref().and_then(n::experience).or_else(|| n::experience(&raw.text));
@@ -308,12 +309,12 @@ async fn store_job(db: &sqlx::PgPool, user_id: Uuid, link: &Link, raw: &RawJob, 
     .bind(raw.title.chars().take(200).collect::<String>())
     .bind(n::category(&raw.title, raw.department.as_deref()))
     .bind(n::job_type(raw.job_type.as_deref(), &raw.title))
-    .bind(n::work_mode(raw.work_mode.as_deref(), &raw.text))
+    .bind(n::work_mode_at(raw.work_mode.as_deref(), &raw.places, &raw.text))
     .bind(location)
     .bind(exp.map_or(0.0, |e| e.0))
     .bind(exp.map_or(0.0, |e| e.1))
     .bind(exp.is_some())
-    .bind(n::skills_for(&raw.title, &raw.text, &raw.skills))
+    .bind(n::skills_for(&raw.title, &raw.text, &raw.skills, company))
     .bind(n::summary(&raw.text))
     .bind(n::bullets(&raw.text))
     .bind(aa::apply_page(&raw.source_url, link))
@@ -422,7 +423,7 @@ async fn application_for(db: &sqlx::PgPool, user_id: Uuid, job_id: &str) -> ApiR
         "SELECT a.id, a.status, \
            (SELECT r.id FROM agent_runs r WHERE r.application_id = a.id ORDER BY r.created_at DESC LIMIT 1), \
            (SELECT r.status FROM agent_runs r WHERE r.application_id = a.id ORDER BY r.created_at DESC LIMIT 1), \
-           (SELECT s.status FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
+           (SELECT CASE WHEN s.outcome = 'unknown' THEN 'outcome_unknown' ELSE s.status END FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
          FROM applications a WHERE a.user_id = $1 AND a.job_id = $2",
     )
     .bind(user_id)
@@ -442,7 +443,7 @@ async fn application_for(db: &sqlx::PgPool, user_id: Uuid, job_id: &str) -> ApiR
 async fn possible_duplicates(db: &sqlx::PgPool, user_id: Uuid, job_id: &str, title: &str, company: &str) -> ApiResult<Vec<Value>> {
     let rows: Vec<(Uuid, String, String, String, String, Option<String>)> = sqlx::query_as(
         "SELECT a.id, j.id, j.title, c.name, a.status, \
-           (SELECT s.status FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
+           (SELECT CASE WHEN s.outcome = 'unknown' THEN 'outcome_unknown' ELSE s.status END FROM submissions s WHERE s.application_id = a.id ORDER BY s.created_at DESC LIMIT 1) \
          FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id \
          WHERE a.user_id = $1 AND a.job_id <> $2 AND lower(c.name) = lower($4) \
            AND lower(regexp_replace(j.title, '\\s+', ' ', 'g')) = lower(regexp_replace($3, '\\s+', ' ', 'g')) \
@@ -568,7 +569,7 @@ pub async fn details(State(state): State<AppState>, user: AuthUser, Path(id): Pa
         ..Default::default()
     };
     let company_id = owned_company(db, user.id, &link, &company, raw.places.first()).await?;
-    let job_id = store_job(db, user.id, &link, &raw, &company_id).await?;
+    let job_id = store_job(db, user.id, &link, &raw, &company_id, &company).await?;
     sqlx::query(
         "UPDATE job_intakes SET status = 'ready', job_id = $3, method = COALESCE(method, 'candidate'), confidence = 'candidate', missing = '{}', \
            error = NULL, error_code = NULL, guess = guess - 'text' || $4, updated_at = now() WHERE id = $1 AND user_id = $2",

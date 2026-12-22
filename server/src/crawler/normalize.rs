@@ -188,6 +188,11 @@ pub fn city_name(raw: &str) -> String {
     first
         .split_whitespace()
         .map(|w| {
+            // region codes stay as written ("US", not "Us")
+            const CODES: [&str; 14] = ["US", "USA", "UK", "UAE", "NYC", "EU", "EMEA", "APAC", "LATAM", "SF", "DC", "NCR", "KSA", "ANZ"];
+            if CODES.iter().any(|k| k.eq_ignore_ascii_case(w)) {
+                return w.to_uppercase();
+            }
             let mut c = w.chars();
             match c.next() {
                 Some(f) => f.to_uppercase().collect::<String>() + &c.as_str().to_lowercase(),
@@ -399,6 +404,19 @@ pub fn work_mode(hint: Option<&str>, text: &str) -> &'static str {
     }
 }
 
+/// [`work_mode`], when the board gives no hint but the job's place is
+/// "Remote" or "Hybrid" (Greenhouse and Ashby list jobs that way).
+pub fn work_mode_at(hint: Option<&str>, places: &[String], text: &str) -> &'static str {
+    let place = places
+        .iter()
+        .find(|p| {
+            let p = p.to_lowercase();
+            p.contains("remote") || p.contains("hybrid")
+        })
+        .map(String::as_str);
+    work_mode(hint.filter(|h| !h.trim().is_empty()).or(place), text)
+}
+
 /// Years of experience from text such as "3 - 5 years", "2 to 4 yrs",
 /// "5+ years", "minimum 3 years" or "fresher". Open-ended ranges get a
 /// high ceiling so they never count as "over-qualified".
@@ -440,12 +458,25 @@ pub fn experience(text: &str) -> Option<(f64, f64)> {
     None
 }
 
-pub fn skills_for(title: &str, text: &str, hints: &[String]) -> Vec<String> {
+/// The skills a job asks for: the board's own tags, then those its text
+/// names. The employer's own name isn't a skill (Figma's sales jobs say
+/// "Figma", GitLab's say "GitLab"), and "Recruitment" only counts for a
+/// recruiting job: other ads mention "our recruitment process".
+pub fn skills_for(title: &str, text: &str, hints: &[String], company: &str) -> Vec<String> {
+    let mut body = format!("{title}\n{text}");
+    let name = company.trim();
+    if name.chars().filter(|c| c.is_alphanumeric()).count() >= 2 {
+        if let Ok(re) = Regex::new(&format!(r"(?i)\b{}\b", regex::escape(name))) {
+            body = re.replace_all(&body, " ").into_owned();
+        }
+    }
+    let t = title.to_lowercase();
+    let recruiting = ["recruit", "talent acquisition", "talent partner", "sourcer", "human resources", "hr "].iter().any(|w| t.contains(w));
     let mut out: Vec<String> = Vec::new();
     for s in hints
         .iter()
         .map(|h| skills::canonical(h))
-        .chain(skills::extract(&format!("{title}\n{text}")))
+        .chain(skills::extract(&body).into_iter().filter(|s| recruiting || s != "Recruitment"))
     {
         if !s.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(&s)) {
             out.push(s);
@@ -598,6 +629,41 @@ pub fn parse_relative_posted(s: &str, now: DateTime<Utc>) -> Option<DateTime<Utc
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_remote_place_is_remote_work() {
+        assert_eq!(work_mode_at(None, &["Remote".into()], "Sell to the public sector."), "Remote");
+        assert_eq!(work_mode_at(None, &["Remote, India".into(), "Pune".into()], ""), "Remote");
+        assert_eq!(work_mode_at(Some("hybrid"), &["Remote".into()], ""), "Hybrid", "the board's own hint wins");
+        assert_eq!(work_mode_at(None, &["Vadodara".into()], ""), "On-site");
+        // live, 22 Dec 2026: Cloudflare's Greenhouse jobs say "Hybrid" as the place
+        assert_eq!(work_mode_at(None, &["Hybrid".into()], ""), "Hybrid");
+    }
+
+    #[test]
+    fn region_codes_keep_their_capitals() {
+        // live, 22 Dec 2026: JazzHR's "US" was shown as "Us", Breezy's "NYC" as "Nyc"
+        assert_eq!(location_label(&["US".into()]), "US");
+        assert_eq!(location_label(&["nyc".into()]), "NYC");
+        assert_eq!(city_name("VADODARA"), "Vadodara");
+        assert_eq!(city_name("GOA"), "Goa");
+    }
+
+    #[test]
+    fn job_skills_leave_out_the_employer_and_boilerplate() {
+        // live, 22 Dec 2026: Figma's and GitLab's sales jobs got their own
+        // product as a skill; most ads got "Recruitment" from "our recruitment process"
+        let s = skills_for("Account Executive, Enterprise", "Sell Figma to enterprises. Our recruitment process has 4 steps.", &[], "Figma");
+        assert!(!s.contains(&"Figma".to_string()) && !s.contains(&"Recruitment".to_string()), "{s:?}");
+        let s = skills_for("Associate Backend Engineer", "Join GitLab. Ruby, PostgreSQL and Git daily.", &[], "GitLab");
+        assert!(s.contains(&"Git".to_string()) && s.contains(&"PostgreSQL".to_string()), "a real mention still counts: {s:?}");
+        let s = skills_for("Account Executive", "Join GitLab to sell GitLab.", &[], "GitLab");
+        assert!(!s.contains(&"Git".to_string()), "{s:?}");
+        let s = skills_for("Talent Acquisition Partner", "Run recruitment for engineering.", &[], "Acme");
+        assert!(s.contains(&"Recruitment".to_string()), "a recruiting job keeps it: {s:?}");
+        let s = skills_for("Product Designer", "Design in Figma.", &[], "");
+        assert!(s.contains(&"Figma".to_string()), "no company given: nothing removed {s:?}");
+    }
 
     fn listing(title: &str, category: &'static str, skills: &[&str], experience: Option<(f64, f64)>) -> Listing {
         Listing { title: title.into(), category, skills: skills.iter().map(|s| s.to_string()).collect(), experience }

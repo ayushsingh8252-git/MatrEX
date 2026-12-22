@@ -60,6 +60,8 @@ const EXTRA = {
   "wordpress-cf7.html": [CONSENT],
   "workable-style.html": [CONSENT],
   "salary-monthly.html": [CONSENT],
+  // live (Palantir, 22 Dec 2026): a standing consent must not cover an AI-notetaker opt-in
+  "lever-style.html": [CONSENT],
   "other-person.html": [{ key: "c_emergency_name", label: "Emergency contact name", value: "Ravi Patel" }],
   "cover-letter.html": [{ key: "cover_letter", label: "Cover letter", value: "Dear Hiring Team at Acme,\n\nI'm applying for the Frontend Developer role.\n\nRegards,\nAsha Patel" }],
 };
@@ -146,6 +148,16 @@ const FIXTURES = {
     ["never a near spelling or a skill not in the profile", (r, d) => !d.querySelector("input[value=Java]").checked && !d.querySelector("input[value=Selenium]").checked],
     ["reports a question by its text, not its options or field names", (r) => r.requiredLeft.includes("Which shifts can you work?") && !r.requiredLeft.some((l) => /cards\[|^(Day|Night|Yes|No)$/.test(l))],
     ["leaves the per-skill years question for the candidate", (r) => r.requiredLeft.some((l) => /Automation Testing/.test(l))],
+    // live (Palantir, 22 Dec 2026): was reported as "cards[…][field0]"
+    ["a long question is reported by its text", (r) => r.requiredLeft.some((l) => /^As part of our interview process, we may use AI notetakers/.test(l))],
+    ["and its consent isn't given for the candidate", (r, d) => ![...d.querySelectorAll("input[name='cards[73796cde][field0]']")].some((i) => i.checked)],
+  ],
+  "question-wording.html": [
+    ["“What is your full name?” is the name", (r, d) => value(d, "#q-name") === "Asha Patel"],
+    ["a Yes/No drawn as boxes is asked by its question, not “YesNo”", (r) => r.requiredLeft.some((l) => /^Are you legally authorized to work in the United States/.test(l)) && !r.requiredLeft.some((l) => /^yes ?no$/i.test(l)), (r) => r.requiredLeft],
+    ["first and last name behind “*Required” (Teamtailor)", (r, d) => value(d, "#tt-fn") === "Asha" && value(d, "#tt-ln") === "Patel"],
+    ["a question is shown without its “*Required”", (r) => r.requiredLeft.includes("Do you have experience working at a startup?"), (r) => r.requiredLeft],
+    ["work authorisation is never ticked for the candidate", (r, d) => ![...d.querySelectorAll("[name=section_1_question_1]")].some((i) => i.checked)],
   ],
   "experience-months.html": [
     ["experience as whole years and months", (r, d) => value(d, "[name=expYears]") === "3" && value(d, "[name=expMonths]") === "0"],

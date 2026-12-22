@@ -157,6 +157,15 @@ pub async fn metrics(State(state): State<AppState>, headers: HeaderMap, Query(q)
         // nightly dry-run checks of real apply forms, latest per target
         "canary": super::canary::latest(&state).await?,
         "limitsHit": by(format!("SELECT detail->>'limit', count(*) FROM audit_log WHERE at > {since} AND action = 'limit_hit' GROUP BY 1")).await?,
+        // What became of submissions: unknown ones need a person (0033).
+        "submissionOutcomes": by(format!("SELECT COALESCE(outcome, 'in_progress'), count(*) FROM submissions WHERE created_at > {since} GROUP BY 1")).await?,
+        // Pasted job links (Apply Anywhere): what was read, what failed and why.
+        "jobLinks": {
+            "byStatus": by(format!("SELECT status, count(*) FROM job_intakes WHERE created_at > {since} GROUP BY 1")).await?,
+            "failedBy": by(format!("SELECT error_code, count(*) FROM job_intakes WHERE created_at > {since} AND status = 'failed' GROUP BY 1 ORDER BY 2 DESC")).await?,
+            "byAts": by(format!("SELECT ats, count(*) FROM job_intakes WHERE created_at > {since} GROUP BY 1 ORDER BY 2 DESC")).await?,
+            "byMethod": by(format!("SELECT method, count(*) FROM job_intakes WHERE created_at > {since} AND status = 'ready' GROUP BY 1")).await?,
+        },
     })))
 }
 

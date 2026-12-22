@@ -55,6 +55,10 @@ export function formState(resumeName) {
       submits.find((b) => /submit|apply|send/i.test(words(b))) ||
       all.find((b) => EXACT.test(words(b))) ||
       submits.find((b) => !b.closest("[role=combobox], [class*='select' i], [class*='dropdown' i]") && words(b)) ||
+      // JazzHR's Submit is a link the page's script submits with (live,
+      // applytojob.com, 22 Dec 2026). Only inside a form, so a page's own
+      // "Apply" link is never taken for it.
+      deep(root, "a").find((a) => shown(a) && a.closest("form") && EXACT.test(words(a))) ||
       null
     );
   };

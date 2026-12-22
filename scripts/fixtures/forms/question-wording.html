@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Questions worded live (ATS audit, 22 Dec 2026)</title></head>
+<body>
+<form>
+  <!-- Recruitee (bunq): the name asked as a question -->
+  <div><label for="q-name">What is your full name?</label><input id="q-name" name="open_question_answers[1]" required></div>
+  <div><label for="q-email">Email address *</label><input id="q-email" type="email" name="email" required></div>
+  <!-- Teamtailor: the label ends "*Required" -->
+  <div><label for="tt-fn">First name<span>*</span><span class="sr">Required</span></label><input id="tt-fn" name="candidate[first_name]" required></div>
+  <div><label for="tt-ln">Last name<span>*</span><span class="sr">Required</span></label><input id="tt-ln" name="candidate[last_name]" required></div>
+  <div><label for="tt-q">Do you have experience working at a startup?<span>*</span><span class="sr">Required</span></label><input id="tt-q" name="candidate[answers][1]" required></div>
+  <!-- Breezy (Lava): Yes/No drawn as checkboxes, each text in a span -->
+  <ul>
+    <li class="question"><div class="multiplechoice"><h3>Are you legally authorized to work in the United States for any employer?<span class="required">*</span></h3>
+      <ul class="options">
+        <li class="option"><input required type="checkbox" name="section_1_question_1"><span>Yes</span></li>
+        <li class="option"><input required type="checkbox" name="section_1_question_1"><span>No</span></li>
+      </ul></div></li>
+  </ul>
+  <button type="submit">Submit application</button>
+</form>
+</body>
+</html>

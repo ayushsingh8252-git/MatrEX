@@ -322,6 +322,28 @@ await test("Dates, lists of boxes, facts and follow-up questions", async (ok, us
   ok("nor words as a date, nor a list with an unknown choice", (await bad.val("#left")) === "" && !(await bad.on("[name=shift][value='1']")));
 });
 
+await test("A form drawn late, a question that appears, a multi-select (ATS audit)", async (ok, use) => {
+  // The candidate is willing to relocate but never said where to.
+  const s = use(await apply(at("late", "/late-form"), [RELOCATE("Yes")]));
+  ok("the form drawn 1.5 s late is found and filled", (await s.val("#em")) === "asha@example.com" && (await s.val("#fn")) === "Asha" && (await s.val("#ln")) === "Patel", [await s.val("#fn"), await s.val("#em")]);
+  ok("relocation answered from the profile", (await s.val("#reloc")) === "Yes");
+  ok("the city it asks next isn't made up", (await s.frame.locator("#city").count()) === 1 && (await s.val("#city")) === "");
+  const picked = await s.frame.locator("#sk").evaluate((el) => [...el.selectedOptions].map((o) => o.value));
+  ok("the multi-select holds only the candidate's own skills", picked.every((v) => ["JavaScript", "React", "Node.js"].includes(v)), picked);
+  ok("not ready: a required answer is missing, and it says which", !s.v.ready && codes(s.v).includes("required") && JSON.stringify(s.v.blockers).includes("Which city"), s.v.blockers);
+  const all = use(await apply(at("late", "/late-form"), [RELOCATE("Yes"), own("Which city would you move to?", "Pune")]));
+  ok("given the answer, it's typed", (await all.val("#city")) === "Pune");
+  const left = await all.frame.locator("#sk").evaluate((el) => el.selectedOptions.length);
+  ok(left ? "ready once every required answer is in" : "the empty multi-select is reported, not skipped", left ? all.v.ready : !all.v.ready && codes(all.v).includes("required"), [left, all.v.blockers]);
+});
+
+await test("JazzHR (live markup): Submit is a link inside the form", async (ok, use) => {
+  const s = use(await apply(at("jazz", "/jazzhr")));
+  ok("the contact details are filled", (await s.val("#resumator-email-value")) === "asha@example.com" && (await s.val("#resumator-firstname-value")) === "Asha");
+  ok("its Submit link is the form's Submit, not the page's Apply link", s.v.submit?.text === "Submit Application", s.v.submit);
+  ok("ready, and nothing was sent", s.v.ready && !sent.some((x) => x.host.startsWith("jazz")), s.v.blockers);
+});
+
 await test("Two forms on a page (Albiorix)", async (ok, use) => {
   const s = use(await apply(at("albiorix", "/two-forms")));
   ok("the application is filled, resume included", (await s.val("#submit-resume [name=your-email]")) === "asha@example.com" && s.v.resume === "in the form's file box", s.v.resume);

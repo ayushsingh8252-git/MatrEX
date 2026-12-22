@@ -31,6 +31,7 @@ const METHOD: Record<string, string> = {
   smartrecruiters_api: "SmartRecruiters' job board",
   workday_api: "Workday's job board",
   jsonld: "the job data on the page",
+  microdata: "the job data on the page",
   page: "the page's headings",
   catalog: "MATRIX's own listings",
   candidate: "what you typed",
@@ -52,6 +53,8 @@ function submissionLabel(s: string | null | undefined): [string, BadgeTone] | nu
       return ["Sent, and the company confirmed it", "signal"];
     case "submitted_unverified":
       return ["Sent, not confirmed by the company", "amber"];
+    case "outcome_unknown":
+      return ["Not known whether it was sent: check before trying again", "amber"];
     case "submitting":
       return ["Being sent", "sky"];
     case "failed":

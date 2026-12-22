@@ -30,6 +30,7 @@ import http from "node:http";
 const BASE = (process.argv[2] ?? "http://localhost:8080").replace(/\/$/, "");
 const PORT = Number(process.env.E2E_ANYWHERE_PORT ?? 8094);
 const SITE = `http://host.docker.internal:${PORT}`;
+const ADMIN = process.env.ADMIN_TOKEN ?? "e2e-admin-token-0123456789";
 let passed = 0;
 const failures = [];
 const check = (name, cond, detail = "") => {
@@ -135,7 +136,14 @@ async function waitRun(id, statuses, ms = 90_000) {
   let run;
   while (Date.now() < end) {
     run = (await call("GET", `/api/me/agent/runs/${id}`)).data;
-    if (statuses.includes(run.status)) return run;
+    if (statuses.includes(run.status)) {
+      // The API sets the status, then writes that status's steps (the
+      // approval, "Over to you") in separate statements: read once more so
+      // the checks see them. Known race, PRODUCTION-READINESS-AUDIT.md D.
+      await sleep(400);
+      const settled = (await call("GET", `/api/me/agent/runs/${id}`)).data;
+      return settled.status === run.status ? settled : run;
+    }
     await sleep(500);
   }
   return run;
@@ -258,7 +266,7 @@ try {
   check("submitted and done", run.status === "done", `${run.status} ${run.steps?.at(-1)?.detail}`);
   check("company received exactly one application", (posts.aa1 ?? []).length === 1, String((posts.aa1 ?? []).length));
   check("with the candidate's own details and resume", posts.aa1?.[0]?.name === "Asha Patel" && posts.aa1?.[0]?.email === email && posts.aa1?.[0]?.cv === "file:Asha_CV.pdf", JSON.stringify(posts.aa1?.[0]));
-  check("confirmed only by the company's own words", run.submission?.status === "submitted_verified" && /received your application/.test(run.submission?.evidence?.text ?? ""), JSON.stringify(run.submission));
+  check("confirmed only by the company's own words", run.submission?.status === "submitted_verified" && run.submission?.outcome === "confirmed" && /received your application/.test(run.submission?.evidence?.text ?? ""), JSON.stringify(run.submission));
   check("evidence names the page it came from", /host\.docker\.internal/.test(run.submission?.evidence?.url ?? ""), run.submission?.evidence?.url);
   r = await call("GET", `/api/me/apply-anywhere/${link.id}`);
   check("the link shows the confirmed submission", r.data.application?.submission === "submitted_verified" && r.data.application?.status === "Submitted", JSON.stringify(r.data.application));
@@ -280,13 +288,22 @@ try {
   run = await waitRun(run.id, ["done", "handoff", "cancelled"]);
   check("pressed once", (posts.aa2 ?? []).length === 1, String((posts.aa2 ?? []).length));
   check("without the company's confirmation it stays unconfirmed", run.submission?.status === "submitted_unverified" && run.status === "handoff" && run.stopCode === "unconfirmed", `${run.status} ${run.stopCode} ${run.submission?.status}`);
-  check("reported as not confirmed, not as sent", run.pipelineState === "SUBMITTED_UNCONFIRMED", run.pipelineState);
+  check("reported as not confirmed, not as sent", run.pipelineState === "SUBMITTED_UNCONFIRMED" && run.submission?.outcome === "unconfirmed", `${run.pipelineState} ${run.submission?.outcome}`);
   r = await call("POST", `/api/me/agent/runs/${run.id}/submit`);
   check("an unconfirmed submission can't be pressed again", r.status === 409, String(r.status));
   await sleep(3000);
   check("still pressed only once", (posts.aa2 ?? []).length === 1);
 
-  /* 7. forgetting a link keeps the application */
+  /* 7. an operator can see what happened, without the database */
+  const m = await fetch(`${BASE}/api/admin/metrics?days=1`, { headers: { "x-admin-token": ADMIN } });
+  if (m.status === 404) console.log("SKIP  admin metrics (no ADMIN_TOKEN on this stack)");
+  else {
+    const metrics = await m.json();
+    check("admin metrics count links read and refused", metrics.jobLinks?.byStatus?.ready >= 3 && metrics.jobLinks?.failedBy?.unsafe_url >= 2, JSON.stringify(metrics.jobLinks));
+    check("and submissions by outcome", metrics.submissionOutcomes?.confirmed >= 1 && metrics.submissionOutcomes?.unconfirmed >= 1, JSON.stringify(metrics.submissionOutcomes));
+  }
+
+  /* 8. forgetting a link keeps the application */
   r = await call("DELETE", `/api/me/apply-anywhere/${link.id}`);
   check("link forgotten", r.status === 204);
   r = await call("GET", "/api/me/applications");

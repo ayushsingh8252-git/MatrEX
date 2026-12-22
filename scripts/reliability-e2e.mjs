@@ -146,9 +146,12 @@ const T = Date.now();
 const co = (n) => `e2e-rel-${T}-${n}`;
 const jobs = {};
 function add(n, path) {
+  // Checked "just now" in the same statement: the readiness audit (due 5 s
+  // after the worker starts) must never visit a half-built fixture.
   psql(
-    `INSERT INTO companies (id, name, initials, tint, website, career_page_status, industry, presence, headquarters, description, verified_on, city) ` +
-      `VALUES ('${co(n)}', 'E2E ${n}', 'EE', '#64748b', '${SITE}', 'not_verified', 'Software', 'Office', 'Vadodara', 'Test company.', current_date, 'Vadodara')`,
+    `WITH c AS (INSERT INTO companies (id, name, initials, tint, website, career_page_status, industry, presence, headquarters, description, verified_on, city) ` +
+      `VALUES ('${co(n)}', 'E2E ${n}', 'EE', '#64748b', '${SITE}', 'not_verified', 'Software', 'Office', 'Vadodara', 'Test company.', current_date, 'Vadodara') RETURNING id) ` +
+      `INSERT INTO form_canaries (target, ats, url, opened) SELECT id, 'Company site', '${SITE}', true FROM c`,
   );
   jobs[n] = psql(
     `INSERT INTO jobs (id, company_id, title, category, job_type, work_mode, location, experience_min, experience_max, summary, source_url, posted_at, first_discovered_at, last_checked_at, status, verification) ` +
@@ -176,7 +179,7 @@ try {
   for (const [n, path] of Object.entries({ ok: "/apply/ok", mail: "/wall/mail", none: "/wall/none", quiet: "/apply/quiet", quiet2: "/apply/quiet2", off: "/apply/off", ask: "/apply/ask", pos1: "/apply/pos1", pos2: "/apply/pos2", gate: "/apply/gate", email: "/apply/email" })) add(n, path);
   psql(`UPDATE companies SET apply_email = 'jobs@email-e2e.example' WHERE id = '${co("email")}'`);
   // The audit has its own part at the end: until then nothing is due.
-  psql(`INSERT INTO form_canaries (target, ats, url, opened) SELECT id, 'Company site', '${SITE}', true FROM companies WHERE id LIKE 'e2e-%'`);
+  // (each fixture company was marked checked as it was added, in add())
   const email = `reliability-${T}@example.com`;
   await call("POST", "/api/auth/signup", { fullName: "Asha Patel", email, password: "correct horse battery" });
   const p = (await call("GET", "/api/me/profile")).data;
@@ -315,6 +318,7 @@ try {
     run.status === "handoff" && run.submissionState === "SUBMITTED_UNVERIFIED" && run.state === "NEEDS_USER" && submissions.quiet === 1,
     `${run.status} ${run.submissionState} ${JSON.stringify(run.submission)}`,
   );
+  check("the page answered: unconfirmed, not unknown", run.submission?.outcome === "unconfirmed" && run.pipelineState === "SUBMITTED_UNCONFIRMED", `${run.submission?.outcome} ${run.pipelineState}`);
   const apps = (await call("GET", "/api/me/applications")).data;
   check("the tracker doesn't say Submitted", apps.find((a) => a.id === app.id)?.status !== "Submitted");
   r = await call("POST", `/api/me/agent/runs/${run.id}/cancel`);
@@ -328,7 +332,7 @@ try {
     JSON.stringify(r.data?.submission ?? r.data),
   );
   check("both attempts are on record", records(run.id).join() === "failed,submitted_unverified", records(run.id).join());
-  ({ run } = await start("quiet2"));
+  ({ app, run } = await start("quiet2"));
   run = await fill(run.id);
   await call("POST", `/api/me/agent/runs/${run.id}/submit`);
   run = await waitRun(run.id, ["done", "handoff"]);
@@ -348,7 +352,13 @@ try {
   check(
     "each row: application, previous state, time, execution and proof",
     log.length > 0 && log.every((t) => t.applicationId === app.id && t.at && t.executionId && t.newState) && log.filter((t) => t.subject === "run").slice(1).every((t, i) => t.prevState === log.filter((x) => x.subject === "run")[i].newState),
-    JSON.stringify(log.slice(0, 3)),
+    (() => {
+      const runs = log.filter((x) => x.subject === "run");
+      const i = runs.findIndex((t, k) => k > 0 && t.prevState !== runs[k - 1].newState);
+      if (i > 0) return `row ${i}: ${runs[i - 1].newState} then ${runs[i].prevState} → ${runs[i].newState}`;
+      const bad = log.find((t) => !(t.applicationId === app.id && t.at && t.executionId && t.newState));
+      return bad ? `incomplete row: ${JSON.stringify(bad)}` : JSON.stringify(log.slice(0, 3));
+    })(),
   );
   check("evidence references point at the steps and the submission", log.some((t) => /^agent_steps\//.test(t.evidenceRef ?? "")) && log.some((t) => /^submissions\//.test(t.evidenceRef ?? "")));
   check("the reason a run stopped is kept", log.some((t) => t.subject === "run" && /handoff/.test(t.newState) && t.reason), JSON.stringify(log.filter((t) => /handoff/.test(t.newState))));
@@ -364,6 +374,11 @@ try {
   toBrowser(id, "submit");
   r = await asWorker("POST", `/api/worker/runs/${id}/submitting`);
   check("no approval on record: not submitted", r.status === 409 && records(id).length === 0 && (await get(id)).status === "handoff", `${r.status} ${JSON.stringify(r.data)}`);
+  // The browser was lost before it pressed Submit, on every attempt (ATS
+  // audit, 22 Dec 2026): the run goes back to the candidate, nothing sent.
+  psql(`UPDATE agent_runs SET status = 'browser', browser_task = 'submit', browser_claimed_at = now() - interval '10 minutes', browser_attempts = 3 WHERE id = '${id}'`);
+  run = await waitRun(id, (x) => x.status === "handoff", 20_000);
+  check("a browser lost before Submit, every attempt: handed back, nothing sent", run.stopCode === "browser_failed" && records(id).length === 0, `${run.status} ${run.stopCode} ${records(id)}`);
   psql(`INSERT INTO agent_steps (run_id, seq, kind, title) SELECT '${id}', max(seq) + 1, 'act', 'You approved the filled form' FROM agent_steps WHERE run_id = '${id}'`);
   toBrowser(id, "submit");
   const both = await Promise.all([1, 2, 3].map(() => asWorker("POST", `/api/worker/runs/${id}/submitting`)));
@@ -375,10 +390,23 @@ try {
   toBrowser(id, "submit");
   r = await asWorker("POST", `/api/worker/runs/${id}/submitting`);
   check("and it isn't submitted a second time", r.status === 409 && records(id).length === 1, `${r.status} ${records(id)}`);
-  psql(`UPDATE submissions SET status = 'submitting' WHERE run_id = '${id}'`);
+  psql(`UPDATE submissions SET status = 'submitting', outcome = NULL WHERE run_id = '${id}'`);
   toBrowser(id, "submitting", "now() - interval '10 minutes'");
   run = await waitRun(id, (x) => x.status === "handoff", 20_000);
-  check("a browser lost after Submit leaves it unverified", run.submissionState === "SUBMITTED_UNVERIFIED" && run.stopCode === "unconfirmed", `${run.status} ${run.submissionState}`);
+  check(
+    "a browser lost after Submit: outcome unknown, not unconfirmed",
+    run.submissionState === "OUTCOME_UNKNOWN" && run.pipelineState === "SUBMISSION_UNKNOWN" && run.submission?.outcome === "unknown" && run.stopCode === "unconfirmed",
+    `${run.status} ${run.submissionState} ${run.pipelineState} ${run.submission?.outcome}`,
+  );
+  // the page broke after the press: the worker says it can't tell
+  psql(`UPDATE submissions SET status = 'submitting', outcome = NULL WHERE run_id = '${id}'`);
+  toBrowser(id, "submitting");
+  await asWorker("POST", `/api/worker/runs/${id}/result`, { outcome: "unknown", reason: "The page didn't load or respond as expected (net::ERR_CONNECTION_RESET)." });
+  run = await get(id);
+  check("a page that broke after Submit: outcome unknown", run.status === "handoff" && run.submission?.outcome === "unknown" && run.pipelineState === "SUBMISSION_UNKNOWN", `${run.status} ${run.submission?.outcome} ${run.pipelineState}`);
+  toBrowser(id, "submit");
+  r = await asWorker("POST", `/api/worker/runs/${id}/submitting`);
+  check("an unknown outcome is never pressed again", r.status === 409 && records(id).length === 1, `${r.status} ${records(id)}`);
 
   console.log("\n— email cut off while sending");
   ({ run } = await start("email"));
@@ -389,7 +417,7 @@ try {
   hangUp = false;
   check(
     "may have gone out: unverified, the candidate is asked",
-    r.data?.status === "handoff" && r.data.stopCode === "unconfirmed" && r.data.submissionState === "SUBMITTED_UNVERIFIED",
+    r.data?.status === "handoff" && r.data.stopCode === "unconfirmed" && r.data.submissionState === "OUTCOME_UNKNOWN" && r.data.submission?.outcome === "unknown",
     `${r.status} ${JSON.stringify(r.data).slice(0, 200)}`,
   );
   r = await call("POST", `/api/me/agent/runs/${run.id}/send`);
@@ -399,7 +427,7 @@ try {
   check("“it didn't go out” → sent once more", r.data?.status === "done" && mails.length === before + 2, `${r.status} ${JSON.stringify(r.data).slice(0, 200)}`);
 
   console.log("\n— cut off by a restart");
-  psql(`UPDATE submissions SET status = 'submitting' WHERE run_id = '${run.id}' AND status = 'submitted_unverified'`);
+  psql(`UPDATE submissions SET status = 'submitting', outcome = NULL WHERE run_id = '${run.id}' AND status = 'submitted_unverified'`);
   psql(`UPDATE agent_runs SET status = 'handoff', draft = draft || '{"sending": true}' WHERE id = '${run.id}'`);
   compose("restart", "api");
   for (let i = 0; i < 60; i++) {
@@ -409,7 +437,7 @@ try {
   run = await get(run.id);
   check(
     "an email cut off by a restart is settled by the candidate, not resent",
-    run.stopCode === "unconfirmed" && run.submissionState === "SUBMITTED_UNVERIFIED" && !("sending" in run.draft) && mails.length === before + 2,
+    run.stopCode === "unconfirmed" && run.submissionState === "OUTCOME_UNKNOWN" && run.submission?.outcome === "unknown" && !("sending" in run.draft) && mails.length === before + 2,
     `${run.stopCode} ${run.submissionState}`,
   );
 

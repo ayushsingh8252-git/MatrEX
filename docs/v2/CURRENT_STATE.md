@@ -1,13 +1,13 @@
 # MATRIX V2: current state
 
-Baseline: the 16–17 December 2026 audit (`docs/audit/2026-12-matrix-audit/`), checked against the source on 17 December 2026. Every claim below names its evidence. "Mock" means a fake AI, mail server, employer site or Google.
+Updated 22 December 2026 by the post-merge audit (`PRODUCTION-READINESS-AUDIT.md`) and the ATS compatibility work (`ATS-COMPATIBILITY-REPORT.md`, branch `ats-compat`). Baseline: the 16–17 December 2026 audit (`docs/audit/2026-12-matrix-audit/`), checked against the source on 17 December 2026. Every claim below names its evidence. "Mock" means a fake AI, mail server, employer site or Google.
 
 ## What the system is
 
 | Part | Where | Role |
 |---|---|---|
 | API | `server/` (Rust, axum, sqlx) | Accounts, profile, discovery, matching, agent runs, approval, submission record, email |
-| Database | PostgreSQL, `server/migrations/` (32 files) | All state, including `agent_runs`, `agent_steps`, `submissions` |
+| Database | PostgreSQL, `server/migrations/` (33 files) | All state, including `agent_runs`, `agent_steps`, `submissions` |
 | Cloud browser | `worker/` (Node, Playwright Chromium) | Opens apply pages, fills, checks readiness, submits after approval |
 | Form filler | `extension/fill.js` | One filler shared by the browser extension and the cloud browser |
 | Web app | `src/` (React, Vite) | Candidate UI |
@@ -30,13 +30,14 @@ Approval is mandatory: `submissions::begin` refuses without a stored approval st
 
 | Capability | State |
 |---|---|
-| ATS support | Keka, Workable, custom forms and Lever fill on live pages; no vendor has a confirmed real submission. See ATS_SUPPORT_MATRIX.md |
+| ATS support | Live, read-only (22 December 2026): forms reached and filled on Greenhouse, Lever, Ashby, Workable, Recruitee, Keka, Teamtailor, Breezy and JazzHR, stopping at employer questions, CAPTCHAs and consents; Workday, iCIMS and SuccessFactors handed to the candidate or stopped by anti-bot pages. No vendor has a confirmed real submission. See ATS-COMPATIBILITY-REPORT.md and ATS_SUPPORT_MATRIX.md |
 | Multi-step forms | Extension handles pages one at a time; cloud browser stops after step 1 (MX-21) |
 | Resume upload | Assigned to the file box; acceptance proven on 25 of 47 live pages (audit) |
 | Status model | Stored statuses (`run_state::allowed`) plus a derived public state; not yet the 19 explicit V2 states |
 | Failure codes | Stop codes (`agent_runs.stop_code`) and readiness codes exist; not the V2 taxonomy (FAILURE_TAXONOMY.md) |
 | Email delivery | Message-ID, delivery status and a bounce webhook now exist (below); no provider adapter is connected yet |
-| Apply Anywhere (22 December 2026) | A pasted job link becomes the candidate's own job and goes through the same agent and approvals. Proven end to end on a fixture employer site (`apply-anywhere-e2e.mjs` 76/76). Board readers tested on fixtures only; no live board or real employer. See APPLY-ANYWHERE.md |
+| Apply Anywhere (22 December 2026) | A pasted job link becomes the candidate's own job and goes through the same agent and approvals. Proven end to end on a fixture employer site (`apply-anywhere-e2e.mjs`). Reading checked live on 63 public postings (22 December 2026): 52 of 53 open, reachable ones read on 12 ATS and SAP's own site; Keka and Recruitee added. Nothing filled or sent; no real submission. See APPLY-ANYWHERE.md |
+| Submission outcome (migration 0033) | Every finished submission is `confirmed`, `unconfirmed` (sent, no proof), `unknown` (can't tell whether it was sent: page broke after Submit, mail server silent, restart mid-send) or `failed`. Unknown is never retried; the candidate is asked to check. `reliability-e2e.mjs` |
 
 ## Only shown with mocks
 
@@ -64,11 +65,11 @@ Final submission on an employer's site, captcha hand-over, Telegram, Google sign
 | MX-14 | Instruction-like labels never sent to AI; AI picks for sensitive fields must match the label's topic | Unit test with the audit's hostile label |
 | MX-15 | Per-address limits on sign-in (all accounts), sign-up and admin-token guesses | Unit tests |
 | MX-16 | serde_json 1.0.154 → 1.0.157 | Cargo.lock |
-| MX-18 | CI on every push (`.github/workflows/ci.yml`) | Not yet run on GitHub |
+| MX-18 | CI on every push (`.github/workflows/ci.yml`); a full-stack e2e job added 22 December | Green on main (cc30be1) |
 | MX-26 | Every foreign key indexed (10 were missing) | Query on a migrated database: 0 left |
 | MX-33 | Restore drill script | Passed on a local stack: 43 tables equal, 30/30 migrations |
 | new | Lost browser after Submit: run and submission now change in one statement (a crash or reader in between saw `handoff` + `submitting`) | reliability-e2e 61/61 (was 60/61) |
 
-## Uncommitted work
+## Commit state
 
-The audit's MX-06 still applies: the submission record, run states, readiness checks and migration 0028 were uncommitted at the start, and this work adds more. Nothing has been committed or pushed.
+Apply Anywhere is merged to `main` (PR #1, cc30be1). The post-merge audit's fixes (outcome model, extraction fixes, CI e2e, restore checksums) are on branch `post-merge-audit`, not yet merged or deployed.

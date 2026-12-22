@@ -1,35 +1,84 @@
-# Deployment checklist
+# Deployment checklist and runbook
 
-For deploying this work to matrix.ayushships.in. Every step has a check; don't tick a step without it.
+For deploying `main` to matrix.ayushships.in (the EC2 host in `deploy/EC2.md`, checkout in `~/matrix`). Every step has a check; don't tick a step without it. Commands assume the alias from EC2.md:
 
-## Before
+```bash
+alias dc='docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile worker'
+```
 
-- [ ] Work committed on a branch, and CI (`.github/workflows/ci.yml`) green on GitHub: frontend, api (tests, `cargo audit`, migrations), worker (egress, ATS regression), smoke.
-- [ ] Backup taken: `deploy/backup.sh`. Check: the new `db-*.dump` exists and is not empty.
-- [ ] Restore drill on the server: `deploy/restore-test.sh`. Check: "restore test passed".
-- [ ] `.env` mail settings, one form only: `SMTP_URL` + `SMTP_FROM`, **or** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (+ `SMTP_FROM` unless `SMTP_USER` is an address). A half setup now stops the API: check `docker compose config` shows the values you expect.
-- [ ] `EMAIL_WEBHOOK_SECRET` (32+ characters) if a delivery provider will post reports.
-- [ ] `WORKER_ALLOW_HOSTS` and `INTAKE_ALLOW_HOSTS` are empty in production (`docker-compose.prod.yml` sets both). Check: `docker compose -f docker-compose.yml -f docker-compose.prod.yml config | grep ALLOW_HOSTS` shows two empty values.
+This release adds migrations **0032** (Apply Anywhere) and **0033** (submission outcome). Both are forward-only in practice: see "Roll back" before you start.
 
-## Deploy
+## 1. Before
 
-- [ ] `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile worker up -d --build`
-- [ ] Migrations: `SELECT max(version) FROM _sqlx_migrations` returns 32.
-- [ ] API log says `application email configured (SMTP)`, or `off` if you meant it to be.
-- [ ] Worker log says `worker ready`; it must not print `egress refused` for ordinary job sites.
+- [ ] CI green on GitHub for the commit you deploy: frontend, api (tests, `cargo audit`, migrations), worker (egress, ATS regression), smoke, e2e (cloud browser and Apply Anywhere).
+- [ ] `.env` mail settings, one form only: `SMTP_URL` + `SMTP_FROM`, **or** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (+ `SMTP_FROM` unless `SMTP_USER` is an address). A half setup stops the API. Check: `dc config | grep -E 'SMTP_(URL|HOST|FROM)'` shows what you expect (it prints the values: don't paste them anywhere).
+- [ ] `WORKER_TOKEN` (32+ characters) and `ADMIN_TOKEN` set; `EMAIL_WEBHOOK_SECRET` (32+) if a delivery provider posts reports.
+- [ ] `WORKER_ALLOW_HOSTS` and `INTAKE_ALLOW_HOSTS` empty: `dc config | grep ALLOW_HOSTS` shows two empty values.
+- [ ] Note the commit now running, for a roll-forward reference: `git -C ~/matrix rev-parse --short HEAD`.
 
-## After
+## 2. Backup (minutes before the deploy)
 
-- [ ] `GET /api/admin/smtp` (admin token): connection valid, authenticated.
-- [ ] `POST /api/admin/smtp/test` to your own inbox, then confirm the code: proves arrival, not just acceptance.
-- [ ] One dry-run fill of a known Keka form from the app; check the screenshots arrive and nothing was submitted.
-- [ ] From the server: the worker cannot reach `http://169.254.169.254/` (an apply URL pointing there must be refused with "MATRIX's browser doesn't open this address").
-- [ ] Apply Anywhere: paste `http://169.254.169.254/` and `http://localhost/`: both refused at once, nothing listed. Paste one real public job link: it is read (or asks for details), appears only under Apply Anywhere, and is not in Discover Jobs. Don't press Submit on it unless you mean to apply.
-- [ ] My applications shows the new notice and, for any emailed application, "Sent, not confirmed".
-- [ ] Sweeper: log line `run sweeper:` appears only when a run was resumed or ended.
+```bash
+cd ~/matrix && ./deploy/backup.sh
+ls -l ~/backups | tail -2          # db-<stamp>.dump and uploads-<stamp>.tgz, both non-empty
+MSYS_NO_PATHCONV=1 ./deploy/restore-test.sh   # (the variable only matters on Windows)
+```
 
-## Roll back
+- [ ] Both files exist and aren't empty.
+- [ ] `restore-test.sh` ends with `restore test passed` (every table's row count **and contents** equal, migrations equal, uploads unpack).
+- [ ] Keep the pre-deploy `db-<stamp>.dump` name: it is the only way back to the old schema.
 
-- Previous images: `docker compose ... up -d` with the previous commit.
-- Migrations 0029 (indexes) and 0030 (delivery columns, `bounced` status) are additive: leave them in place. The previous code ignores the new columns; it would show a `bounced` submission's status as plain text, and would not let it be sent again until that row is marked `failed`.
-- Migration 0032 (Apply Anywhere) is additive too: `jobs.owner_id`, `companies.owner_id`, `job_intakes`, and the `external` verification value. The previous code doesn't filter on `owner_id`, so after a code rollback candidates' pasted jobs, and the employers MATRIX made for them (`companies.owner_id IS NOT NULL`), would show in the catalog. Prefer rolling forward. If you must roll back, close those jobs first (`UPDATE jobs SET status = 'closed' WHERE verification = 'external'`) and expect those employers to be listed until the code returns.
+## 3. Deploy and migrate
+
+```bash
+cd ~/matrix && git pull && dc up -d --build
+dc exec -T db psql -U matrix -d matrix -Atc "SELECT max(version), bool_and(success) FROM _sqlx_migrations"
+```
+
+- [ ] Returns `33|t`. The API applies migrations at start; if it doesn't come up, read `dc logs api | tail -50` before anything else.
+- [ ] `dc ps` shows api `healthy`, db `healthy`, worker and web `running`.
+- [ ] API log says `application email configured (SMTP)`, or `off` if you meant it to be: `dc logs api | grep 'application email'`.
+- [ ] Worker log says `worker ready`, and no `egress refused` for ordinary job sites: `dc logs worker | tail -20`.
+
+## 4. Verify
+
+```bash
+curl -fsS https://matrix.ayushships.in/api/health
+curl -fsS -H "x-admin-token: $ADMIN_TOKEN" https://matrix.ayushships.in/api/admin/smtp
+curl -fsS -H "x-admin-token: $ADMIN_TOKEN" "https://matrix.ayushships.in/api/admin/metrics?days=1" | head -c 2000
+```
+
+(`$ADMIN_TOKEN`: export it in the shell from `.env` for this session; never paste it into a ticket or chat.)
+
+- [ ] Health is `{"status":"ok",…}`.
+- [ ] SMTP: connection valid, authenticated. Then `POST /api/admin/smtp/test` to your own inbox and confirm the code: that proves arrival, not just acceptance.
+- [ ] Metrics answer and include `submissionOutcomes` and `jobLinks` (new in this release).
+- [ ] Security smoke, signed in as a test candidate in the web app: paste `http://169.254.169.254/latest/meta-data/`, `http://localhost:8080/api/health` and `http://db:5432/` under Apply Anywhere. All three are refused at once and nothing is listed.
+- [ ] Worker egress: start a dry-run fill of a known Keka form from the app; screenshots arrive; nothing submitted. An apply URL pointing at `http://169.254.169.254/` is refused with "MATRIX's browser doesn't open this address".
+- [ ] Intake smoke: paste one real public job link (a Greenhouse, Lever or Ashby job). It is read, appears only under Apply Anywhere, and is **not** in Discover Jobs or `GET /api/jobs`. Don't press Submit on it unless you mean to apply.
+- [ ] Sweeper: `run sweeper:` appears in the API log only when a run was resumed or ended.
+
+## 5. Roll back, or roll forward
+
+**What really happens with old code on the new database** (tested 22 December 2026, previous release against a migrated copy): the old API refuses to start, with `migration 32 was previously applied but is missing in the resolved migrations`, and `restart: unless-stopped` keeps restarting it. It cannot show candidates' pasted jobs, because it never serves a request; but the whole site is down.
+
+So, in order of preference:
+
+1. **Roll forward.** Fix the problem on a new commit and deploy it (`git pull && dc up -d --build`). Nothing is lost.
+2. **Web app only.** A broken page, with the API fine: rebuild only `web` from the previous commit. The API stays on the new schema.
+3. **Restore the pre-deploy backup** (last resort: everything written since the backup is lost, including applications sent in between). Take one more backup first (`./deploy/backup.sh`), so nothing is lost for good. Then recreate the database (`pg_restore --clean` alone fails: the new `job_intakes` table isn't in the old dump and still points at `jobs`):
+
+   ```bash
+   cd ~/matrix && dc stop api worker
+   dc exec -T db dropdb -U matrix --force matrix
+   dc exec -T db createdb -U matrix matrix
+   dc exec -T db pg_restore -U matrix -d matrix --no-owner --exit-on-error < ~/backups/db-<stamp>.dump
+   git checkout <previous commit> && dc up -d --build
+   dc exec -T api tar -C /data -xzf - < ~/backups/uploads-<stamp>.tgz
+   ```
+
+   Check: `SELECT max(version) FROM _sqlx_migrations` returns 31 and the old API is healthy. (Procedure tested 22 December 2026 on a copy: the restored database was identical, table by table, to the pre-deploy one.)
+
+**Never** delete rows from `_sqlx_migrations` to make old code start: that code doesn't filter on `jobs.owner_id`, so candidates' pasted jobs and the employers made for them would be listed to everyone.
+
+Migrations 0029–0031 are additive and the previous release already ran them.
