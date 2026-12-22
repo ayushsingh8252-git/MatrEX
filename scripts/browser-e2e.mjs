@@ -289,6 +289,7 @@ try {
   company(`${CO}-why`, "E2E Why Ltd");
   company(`${CO}-mail`, "E2E Mail Ltd");
   company(`${CO}-wd`, "E2E Workday Ltd");
+  company(`${CO}-gone`, "E2E Gone Ltd");
   psql(`UPDATE companies SET apply_email = 'careers@mail-e2e.example' WHERE id = '${CO}-mail'`);
   const ids = {
     happy: job(1, `${SITE}/jobs/1`),
@@ -305,6 +306,8 @@ try {
     whyAi: job(12, `${SITE}/apply/11?again`, `${CO}-why`),
     mail: job(13, `${SITE}/jobs/13`, `${CO}-mail`),
     workday: job(14, "https://e2e.wd1.myworkdayjobs.com/en-US/careers/job/Vadodara/Frontend-Developer_14", `${CO}-wd`),
+    // .invalid never resolves (RFC 2606): a job link whose site is gone
+    gone: job(15, "https://careers.gone-e2e.invalid/jobs/15", `${CO}-gone`),
   };
 
   const email = `browser-${Date.now()}@example.com`;
@@ -505,6 +508,10 @@ try {
   let opened;
   ({ run, status: opened } = await fillAndWait(run.id));
   check("private address refused", run.status === "handoff" && run.steps?.some((s) => /doesn't open this address/.test(s.detail ?? "")), `started ${startedAs}, /browser ${opened}, ${run.status}: ${JSON.stringify(run.error ?? run.steps?.slice(-3).map((s) => s.title))}`);
+  // a dead link is said to be one, not passed off as a security refusal
+  ({ run } = await startRun(ids.gone));
+  ({ run } = await fillAndWait(run.id));
+  check("a job link whose site has no address is called that", run.status === "handoff" && run.steps?.some((s) => /careers\.gone-e2e\.invalid\) has no address/.test(s.detail ?? "")) && !run.steps?.some((s) => /doesn't open this address/.test(s.detail ?? "")), `${run.status}: ${JSON.stringify(run.steps?.slice(-3).map((s) => [s.title, s.detail]))}`);
 
   /* 6b. email: approved, then sent by MATRIX once, only to the published address */
   ({ run } = await startRun(ids.mail));

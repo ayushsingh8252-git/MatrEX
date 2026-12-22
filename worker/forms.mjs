@@ -96,19 +96,29 @@ export async function open(page, url) {
 export async function settle(page, orApply = false) {
   await page
     .waitForFunction(
-      (orApply) => {
+      ({ orApply, start }) => {
         const shown = (el) => el.getClientRects().length > 0;
         const fields = [...document.querySelectorAll("input:not([type=hidden]), textarea, select")].filter(shown).length;
-        const apply = orApply && [...document.querySelectorAll("a, button")].some((el) => shown(el) && /^\s*apply\b/i.test(el.textContent || ""));
+        const words = new RegExp(start, "i");
+        const apply = orApply && [...document.querySelectorAll("a, button")].some((el) => shown(el) && words.test(el.textContent || ""));
         return fields >= 4 || apply;
       },
-      orApply,
+      { orApply, start: APPLY_START.source },
       { timeout: 6_000, polling: 300 },
     )
     .catch(() => {});
 }
 
-export const APPLY = /^\s*(apply( now| online| here| (to|for) ((this|the) )?(job|position|role|opening))?|i'?m interested)\s*$/i;
+// Apply buttons in English and in the other languages MATRIX has met on
+// employers' pages (French SmartRecruiters pages say "Postuler"). Only the
+// button's whole text counts, so "Apply filters" or "Postuler plus tard" don't.
+const APPLY_WORDS =
+  "apply( now| online| here| (to|for) ((this|the) )?(job|position|role|opening))?|i'?m interested" +
+  "|postuler( maintenant| en ligne| à cette offre)?|postulez( maintenant)?|je postule|candidater|je suis intéressée?|je suis intéressé\\(e\\)" +
+  "|(jetzt )?(online )?bewerben|solicitar( empleo)?|aplicar( ahora)?|postularme|postúlate|candidatar(-se)?|candidatar-me|candidati( ora)?|solliciteer( nu)?";
+export const APPLY = new RegExp(`^\\s*(${APPLY_WORDS})\\s*$`, "i");
+/** The start of an Apply button's text, for waiting until one is drawn (runs in the page). */
+const APPLY_START = /^\s*(apply|postuler|postulez|je postule|candidater|bewerben|jetzt bewerben|solicitar|aplicar|candidatar|candidati|solliciteer)\b/i;
 
 /**
  * Hosted job boards put the application form at its own address, and their
@@ -156,12 +166,35 @@ export async function applyEmail(page) {
 export async function clickApply(ctx, page, name) {
   const apply = applyButton(page, name);
   if (!(await apply.count())) return null;
+  const before = { url: page.url(), fields: (await formFrame(page)).fields };
   const popup = ctx.waitForEvent("page", { timeout: 4_000 }).catch(() => null);
-  await apply.click();
-  const opened = (await popup) ?? page;
+  try {
+    await apply.click({ timeout: 10_000 });
+  } catch (e) {
+    // Still animating, or under a banner that never moves (seen on a
+    // Recruitee page): Playwright waits for a clean click and times out. The
+    // button's own click does what the candidate's would; it only opens the
+    // form, it never sends anything.
+    if (!/Timeout/i.test(String(e?.message))) throw e;
+    await apply.evaluate((el) => (el.scrollIntoView({ block: "center" }), el.click()));
+  }
+  let opened = (await popup) ?? page;
   await opened.waitForLoadState("domcontentloaded").catch(() => {});
   await opened.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
   await settle(opened);
+  // A page drawn in the browser can show its Apply button before its script
+  // listens, so the first click does nothing (a live Recruitee page, once in
+  // three probes, 22 Dec 2026). Nothing opened, moved or appeared: click once
+  // more. Apply only opens the form, so a second click can't send anything.
+  const now = opened === page && page.url() === before.url ? await formFrame(page) : null;
+  if (now && !now.ready && now.fields <= before.fields && (await apply.count().catch(() => 0))) {
+    const again = ctx.waitForEvent("page", { timeout: 4_000 }).catch(() => null);
+    await apply.evaluate((el) => (el.scrollIntoView({ block: "center" }), el.click())).catch(() => {});
+    opened = (await again) ?? page;
+    await opened.waitForLoadState("domcontentloaded").catch(() => {});
+    await opened.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+    await settle(opened);
+  }
   return opened;
 }
 
@@ -233,6 +266,60 @@ const hostOf = (u) => {
     return "";
   }
 };
+
+/**
+ * A step before the form where the employer asks the applicant to pick their
+ * country and agree to its data-privacy notice (Jobvite, some Workday and
+ * SuccessFactors sites). Runs in the page; returns what it asks, or null.
+ * Agreeing is the candidate's decision, so MATRIX never answers it: the run
+ * stops and says why, instead of reporting that there is no form.
+ */
+export function consentGate() {
+  const shown = (el) => el.getClientRects().length > 0;
+  const fields = [...document.querySelectorAll("input:not([type=hidden]), textarea, select")].filter(shown);
+  // a real form, with a consent box at its end, is not a gate
+  if (fields.filter((el) => !/^(checkbox|radio)$/.test(el.type)).length > 3) return null;
+  const text = (document.body?.innerText ?? "").replace(/\s+/g, " ");
+  const privacy = /(privacy (policy|notice|statement)|data (protection|privacy)|personal (data|information)|\bconsent\b|\bgdpr\b|datenschutz|données personnelles|protección de datos)/i;
+  if (!privacy.test(text)) return null;
+  const ticks = [...document.querySelectorAll("input[type=checkbox], input[type=radio], [role=checkbox], [role=radio]")].filter(shown);
+  const about = (el) => `${el.name ?? ""} ${el.id ?? ""} ${el.getAttribute("aria-label") ?? ""} ${[...(el.labels ?? [])].map((l) => l.innerText).join(" ")} ${el.closest("label, fieldset, div")?.innerText?.slice(0, 200) ?? ""}`;
+  const country = [...document.querySelectorAll("select, [role=combobox], input[list]")].filter(shown).some((el) => /countr|residen|\bpays\b|\bland\b|país|region/i.test(about(el)));
+  if (!ticks.length && !country) return null;
+  const go = [...document.querySelectorAll("button, a, input[type=submit], input[type=button]")]
+    .filter(shown)
+    .map((el) => (el.innerText || el.value || "").replace(/\s+/g, " ").trim())
+    .find((t) => /^(continue|next|proceed|accept( and continue)?|i agree|agree( and continue)?|start( (my|your))?( application)?|weiter|continuer|suivant|accepter|continuar|siguiente|aceptar)\b/i.test(t) && t.length <= 40);
+  // Live Jobvite (egnyte, progress; 22 Dec 2026) titles the step "Data
+  // Consent" and shows only a residence choice and Back: its Continue comes
+  // after the choice. A step whose own heading names consent (not a footer's
+  // "Privacy") needs no Continue to be one.
+  const title = [...document.querySelectorAll("h1, h2, h3, h4, legend, [role=heading]")]
+    .filter((h) => shown(h) && !h.closest("footer, nav"))
+    .map((h) => (h.innerText ?? "").replace(/\s+/g, " ").trim())
+    .find((t) => t.length <= 80 && /\bconsent\b|einwilligung|consentement|consentimiento/i.test(t));
+  if (!go && !(title && country)) return null;
+  // the employer's own sentence, from a paragraph or label rather than the
+  // run of page text before it, else the step's heading
+  const own = [...document.querySelectorAll("p, label, li")].filter(shown).map((el) => (el.innerText ?? "").replace(/\s+/g, " ").trim()).find((t) => t.length <= 600 && privacy.test(t));
+  const sentence = ((own ?? (title ? "" : text)).match(new RegExp(`[^.!?]*${privacy.source}[^.!?]*[.!?]?`, "i"))?.[0] ?? title ?? "").trim().slice(0, 300);
+  return { button: go ?? null, country, consent: ticks.length > 0, text: sentence };
+}
+
+/** The pre-form consent step on the page or in the form's frame, or null. */
+export async function findGate(page, frame) {
+  for (const f of new Set([page.mainFrame(), frame])) {
+    const gate = await f.evaluate(consentGate).catch(() => null);
+    if (gate) return gate;
+  }
+  return null;
+}
+
+/** What to tell the candidate about a consent step before the form. */
+export function gateReason(gate, host) {
+  const asks = [gate.country && "choose your country", gate.consent && "agree to its data-privacy notice"].filter(Boolean).join(" and ") || "accept its terms";
+  return `Before its application form, ${host} asks you to ${asks}${gate.text ? ` (“${gate.text.slice(0, 160)}”)` : ""}. That is your decision, so MATRIX stops here and nothing was submitted. Open the apply page, accept it if you agree, then fill the form with the MATRIX extension.`;
+}
 
 /** The robot check on the page or in the form's frame: its kind, or null. */
 export async function captchaIn(page, frame) {
@@ -400,10 +487,12 @@ export async function pressSubmit(page, frame, waitMs = 15_000) {
       const after = await f.evaluate(pageProof).catch(() => null); // mid-navigation
       if (!after) continue;
       const j = judgeOutcome(before.get(f) ?? blank, after);
-      if (j.status === "verified" || (j.status === "rejected" && !found)) found = j;
-      if (j.status === "verified") break;
+      // the employer's word (received, or "enter the code we sent you") settles it
+      const settled = j.status === "verified" || j.status === "needs_code";
+      if (settled || (j.status === "rejected" && !found)) found = j;
+      if (settled) break;
     }
-    if (found?.status === "verified") return { ...found, before: before.get(page.mainFrame()) };
+    if (found?.status === "verified" || found?.status === "needs_code") return { ...found, before: before.get(page.mainFrame()) };
     if (found) {
       // a complaint must stay to count: some pages flash one while sending
       if (o.status === "rejected") return { ...found, before: before.get(page.mainFrame()) };
@@ -452,6 +541,9 @@ export async function checkForm(browser, t, fields, allowed) {
     if (wall) return { ...found, status: "auth_required", codes: ["auth_required"], problem: wall.reason };
     const block = n < 2 && (await findBlock(page));
     if (block) return { ...found, status: "blocked", codes: ["bot_blocked"], problem: `The site refused an automated browser (“${block.slice(0, 80)}”); MATRIX doesn't get around that.` };
+    const gate = n < 4 && (await findGate(page, frame));
+    // blocked, not user_action: the form behind the gate was never seen
+    if (gate) return { ...found, status: "blocked", codes: ["consent_gate"], problem: gateReason(gate, hostOf(page.url())) };
     if (n < 2) return { ...found, ...(await page.evaluate(elsewhere).catch(() => ({}))), emails, status: "failed", codes: ["no_form"], problem: "no application form found" };
 
     const errorsBefore = (await frame.evaluate(formState, "").catch(() => null))?.errors ?? [];

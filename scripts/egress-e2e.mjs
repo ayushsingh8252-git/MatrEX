@@ -76,6 +76,15 @@ for (const u of ["http://0x7f000001/", "http://2130706433/", "http://01770000000
   check(`refused ${u}`, !(await guard(u)));
 }
 check("allowed https://careers.example.com/apply", await guard("https://careers.example.com/apply"));
+// why it refuses, so a dead job link isn't reported as a security refusal
+const named = makeGuard([], async (h) => {
+  if (h === "gone.example") throw Object.assign(new Error("getaddrinfo ENOTFOUND gone.example"), { code: "ENOTFOUND" });
+  return h === "db" ? [{ address: "172.18.0.2" }] : [{ address: "93.184.216.34" }];
+});
+check("a name with no address is 'unresolved', and refused", (await named.why("https://gone.example/job/1")) === "unresolved" && !(await named("https://gone.example/job/1")));
+check("an internal name is 'internal'", (await named.why("http://db:5432/")) === "internal" && (await named.why("http://169.254.169.254/")) === "internal");
+check("another scheme is 'scheme'", (await named.why("file:///etc/passwd")) === "scheme" && (await named.why("not a url")) === "scheme");
+check("a public page has no reason to refuse", (await named.why("https://careers.example.com/apply")) === null);
 
 /* ------------------------------------------------------------ vetter */
 section("vetter (what the proxy connects to)");

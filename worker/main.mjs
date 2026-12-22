@@ -29,10 +29,11 @@
  * It never logs in, solves captchas or opens private addresses: every
  * connection Chromium makes goes through egress.mjs.
  */
+import { writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { makeGuard } from "./guard.mjs";
 import { startEgress } from "./egress.mjs";
-import { VIEW, CODE_BOX, applyEmail, captchaIn, captchaPassed, captchaToView, checkForm, checkReady, clickApply, emailRoutes, fillSteps, findBlock, findWall, formFrame, guardedContext, open, pressSubmit, readyAfterCheck, toForm } from "./forms.mjs";
+import { VIEW, CODE_BOX, applyEmail, captchaIn, captchaPassed, captchaToView, checkForm, checkReady, clickApply, emailRoutes, fillSteps, findBlock, findGate, findWall, formFrame, gateReason, guardedContext, open, pressSubmit, readyAfterCheck, toForm } from "./forms.mjs";
 import { emailFromUrl } from "./readiness.mjs";
 import { Pipeline, detectAdapter, stopState } from "./adapters.mjs";
 import { matrixFill } from "./fill.js";
@@ -192,7 +193,13 @@ async function work(browser, job) {
 
   const ctx = await guardedContext(browser, allowed);
   try {
-    if (!(await allowed(job.applyUrl))) {
+    const refused = await allowed.why(job.applyUrl);
+    if (refused === "unresolved") {
+      // a dead link, not a refusal: say so, so the student looks elsewhere
+      const host = new URL(job.applyUrl).hostname;
+      return await result({ outcome: "blocked", reason: `The job link's site (${host}) has no address on the internet right now, so its page couldn't be opened. The posting may have moved or the site may be down: look for the job on the company's careers page.` });
+    }
+    if (refused) {
       return await result({ outcome: "blocked", reason: "MATRIX's browser doesn't open this address." });
     }
     let page = await ctx.newPage();
@@ -251,6 +258,12 @@ async function work(browser, job) {
       const reason = `The site refused an automated browser (it said “${block.slice(0, 80)}”), and MATRIX doesn't get around that. Nothing was submitted.`;
       await step("observe", "The site blocked the browser", reason, page);
       return await result({ outcome: "blocked", code: "bot_blocked", reason, emails });
+    }
+    const gate = fields < 4 && (await findGate(page, frame));
+    if (gate) {
+      const reason = gateReason(gate, new URL(page.url()).hostname);
+      await step("observe", "The company asks for your consent first", reason, page);
+      return await result({ outcome: "blocked", code: "consent_gate", reason, emails });
     }
     if (fields < 2) {
       const reason = "I couldn't find the application form on the page.";
@@ -396,7 +409,7 @@ async function work(browser, job) {
     pipe.to("SUBMITTING");
     const o = await pressSubmit(page, frame);
     const afterSeq = await step("observe", "The page after Submit", o.evidence?.text ?? o.text, page);
-    if (o.status !== "verified") {
+    if (o.status !== "verified" && o.status !== "needs_code") {
       // The usual wording isn't there: the AI reads the page. Its answer only
       // counts with a sentence the page really shows (checked by the API) and
       // didn't show before Submit.
@@ -423,6 +436,22 @@ async function work(browser, job) {
   }
 }
 
+/**
+ * The container's health check reads this file's age (docker-compose.yml).
+ * A timer writes it, so a long form task keeps it fresh and only a hung
+ * process (a blocked event loop) lets it go stale. A loop that stops asking
+ * for work is the API's "cloud browser silent" alert (server/src/alerts.rs).
+ */
+const HEARTBEAT = process.env.WORKER_HEARTBEAT_FILE ?? "/tmp/matrix-worker-heartbeat";
+function beat() {
+  try {
+    writeFileSync(HEARTBEAT, String(Date.now()));
+  } catch {
+    // a read-only /tmp only costs the health check
+  }
+}
+setInterval(beat, 30_000).unref();
+
 async function main() {
   // Every connection the browser makes goes through the egress proxy, which
   // refuses private and reserved addresses and connects to the one it checked.
@@ -436,6 +465,7 @@ async function main() {
   log(`worker ready, asking ${API} for work`);
   let canaryAt = Date.now() + CANARY_FIRST_MS;
   for (;;) {
+    beat();
     try {
       const { status, data } = await api("POST", "/api/worker/claim");
       if (status === 200 && data) {

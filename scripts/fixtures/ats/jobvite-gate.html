@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- A Jobvite-style step before the application form: the applicant picks
+     a country and agrees to the data-privacy notice, then presses Continue.
+     Live Jobvite pages (enphase-energy, ovt; 22 Dec 2026) showed this step,
+     and MATRIX reported "no form". The consent is the candidate's to give. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Apply - Senior Analyst - Jobvite</title></head>
+<body>
+  <main class="jv-page">
+    <h1>Senior Analyst</h1>
+    <form id="jv-country-consent" action="/jobvite-gate-next" method="get">
+      <div class="jv-form-field">
+        <label for="jv-country">Select your country of residence</label>
+        <select id="jv-country" name="country">
+          <option value="">Select…</option>
+          <option>India</option><option>United States</option><option>Germany</option>
+        </select>
+      </div>
+      <div class="jv-consent">
+        <p>We process your personal data in line with our Privacy Notice. Please read it before you continue.</p>
+        <label><input type="checkbox" id="jv-consent" name="consent" value="yes"> I have read the Privacy Notice and consent to the processing of my personal data.</label>
+      </div>
+      <button type="submit" class="jv-button-primary">Continue</button>
+    </form>
+  </main>
+</body>
+</html>

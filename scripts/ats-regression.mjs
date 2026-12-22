@@ -28,9 +28,9 @@ if (!process.env.ATS_INSIDE) {
 const { chromium } = createRequire("/app/")("playwright");
 const W = existsSync("/tmp/w/forms.mjs") ? "/tmp/w" : join(root, "worker");
 const load = (f) => import(pathToFileURL(join(W, f)).href);
-const { APPLY, applyEmail, captchaIn, captchaPassed, checkForm, checkReady, clickApply, emailRoutes, fillForm, fillSteps, findBlock, findWall, formFrame, guardedContext, open, pressSubmit, readyAfterCheck } = await load("forms.mjs");
+const { APPLY, applyEmail, captchaIn, captchaPassed, checkForm, checkReady, clickApply, emailRoutes, fillForm, fillSteps, findBlock, findGate, findWall, formFrame, guardedContext, open, pressSubmit, readyAfterCheck } = await load("forms.mjs");
 const { ADAPTERS, CUSTOM, Pipeline, STATES, canMove, capabilityReport, detectAdapter, pickAdapter, stopState } = await load("adapters.mjs");
-const { emailFromUrl } = await load("readiness.mjs");
+const { emailFromUrl, judgeOutcome } = await load("readiness.mjs");
 
 /* ------------------------------------------------------- the employers */
 const page = (f) => readFileSync(join(root, "scripts/fixtures/ats", f), "utf8");
@@ -175,6 +175,19 @@ for (const tenant of Object.keys(KEKA)) {
     ok("one application arrived", sent.length === before + 1, sent.length - before);
   });
 }
+
+await test("A page asking for a code the employer sent is not proof, and not an error (MX-28)", async (ok) => {
+  const form = { url: "https://jobs.test/apply", text: "Apply for Backend Engineer. First name. Email. Submit application.", fields: 6, marked: 0, errors: [] };
+  const after = (text, more = {}) => ({ ...form, url: "https://jobs.test/apply/verify", fields: 1, text, ...more });
+  const a = judgeOutcome(form, after("Thank you for applying! We've sent a verification code to a***@example.com. Enter the code to complete your application."));
+  ok("“thank you” with a code still to enter is not received", a.status === "needs_code" && /code it sent you/.test(a.text) && /Don't ask MATRIX to submit it again/.test(a.text), a);
+  const b = judgeOutcome(form, after("Verify your email. Please enter the 6-digit code we emailed you."));
+  ok("“enter the code we emailed you” is the candidate's step", b.status === "needs_code", b);
+  const c = judgeOutcome({ ...form, text: form.text + " Enter the code sent to your phone to verify it." }, after("Enter the code sent to your phone to verify it. Your application has been received."));
+  ok("a phone check the form had before Submit doesn't count; the confirmation does", c.status === "verified", c);
+  const d = judgeOutcome(form, after("Your application has been received. Reference code: AB-1234."));
+  ok("a reference code is a confirmation, not a code to enter", d.status === "verified" && d.evidence.reference === "AB-1234", d);
+});
 
 await test("Keka: the site refuses the resume upload", async (ok, use) => {
   refuseUpload = true;
@@ -413,6 +426,63 @@ await test("An anti-bot page is said to be one, never bypassed", async (ok, use)
   ok("also when the block is drawn in an iframe", /access is temporarily restricted/i.test((await findBlock(framed)) ?? ""));
   const { p: form } = use(await jobPage("/breezy-job"));
   ok("a page with a form isn't a block", (await findBlock(form)) === null);
+});
+await test("A French Apply button opens the form (SmartRecruiters “Postuler”)", async (ok, use) => {
+  ok("Apply words in French, German, Spanish and Dutch", ["Postuler", " Je postule ", "Postuler maintenant", "Jetzt bewerben", "Solicitar", "Solliciteer nu", "Apply now"].every((t) => APPLY.test(t)));
+  ok("but only a button's whole text", ["Filtrer les offres", "Apply filters", "Postuler plus tard", "Recommander un ami", "Bewerbungstipps"].every((t) => !APPLY.test(t)));
+  const { ctx, p } = use(await jobPage("/smartrecruiters-fr"));
+  const opened = await clickApply(ctx, p);
+  const f = opened ? await formFrame(opened) : { fields: 0 };
+  ok("“Postuler” is found and the form opens", opened && f.ready && f.fields >= 4, { url: opened?.url(), fields: f.fields });
+  const r = await checkForm(browser, { url: at("jobs", "/smartrecruiters-fr") }, PROFILE, async (u) => /\.test/.test(u));
+  ok("the nightly check reaches the form, not “no form”", !r.codes?.includes("no_form") && r.fields >= 4, r);
+});
+await test("A consent step before the form is the candidate's, never answered for them (Jobvite)", async (ok, use) => {
+  const { p } = use(await jobPage("/jobvite-gate"));
+  const gate = await findGate(p, p.mainFrame());
+  ok("seen as a consent step: country, consent box and Continue", gate?.button === "Continue" && gate.country && gate.consent, gate);
+  ok("the employer's own sentence is quoted", /Privacy Notice/.test(gate?.text ?? ""), gate);
+  ok("a stop the candidate takes over", stopState("consent_gate") === "CANDIDATE_ASSISTED");
+  // even with the candidate's standing consent to application terms
+  const r = await checkForm(browser, { url: at("jobs", "/jobvite-gate") }, [...PROFILE, CONSENT], async (u) => /\.test/.test(u));
+  ok("the nightly check says so, not “no form”", r.status === "blocked" && r.codes?.[0] === "consent_gate" && /data-privacy notice/.test(r.problem ?? ""), r);
+  const { p: real } = use(await jobPage("/greenhouse"));
+  ok("a real form isn't a consent step", (await findGate(real, (await formFrame(real)).frame)) === null);
+  const { p: fr } = use(await jobPage("/smartrecruiters-fr"));
+  ok("nor is a job page", (await findGate(fr, fr.mainFrame())) === null);
+});
+await test("Jobvite's live “Data Consent” step, whose Continue comes only after a choice, is still the candidate's", async (ok, use) => {
+  const before = sent.length;
+  const { p } = use(await jobPage("/jobvite-data-consent"));
+  const gate = await findGate(p, p.mainFrame());
+  ok("seen as a consent step: a residence choice under a consent heading, with only Back", gate !== null && gate.country && gate.button === null, gate);
+  ok("the step's own heading is quoted, not the page's run of text", gate?.text === "Data Consent", gate);
+  const r = await checkForm(browser, { url: at("jobs", "/jobvite-data-consent") }, [...PROFILE, CONSENT], async (u) => /\.test/.test(u));
+  ok("the nightly check says consent step, not “no form”", r.status === "blocked" && r.codes?.[0] === "consent_gate" && /choose your country/.test(r.problem ?? ""), r);
+  ok("the choice was left as the employer showed it", (await p.$eval("#jv-country-select", (s) => s.value)) === "");
+  ok("nothing was sent to the employer", sent.length === before);
+});
+await test("An Apply button under a banner that never moves still opens the form", async (ok, use) => {
+  const { ctx, p } = use(await jobPage("/apply-under-banner"));
+  const opened = await clickApply(ctx, p);
+  const f = opened ? await formFrame(opened) : { fields: 0 };
+  ok("the form opened (the button's own click, after the clean click timed out)", opened && f.fields >= 4, { url: opened?.url(), fields: f.fields });
+  ok("nothing was sent to the employer", !sent.some((s) => s.host.startsWith("jobs")));
+});
+
+await test("An Apply button that listens late still opens the form; one that works is clicked once", async (ok, use) => {
+  const before = sent.length;
+  const { ctx, p } = use(await jobPage("/apply-late"));
+  const opened = await clickApply(ctx, p);
+  const f = opened ? await formFrame(opened) : { fields: 0, ready: false };
+  ok("the form opened, after a second click because the first did nothing", f.ready && /Apply \(1\)/.test(await p.title()), { fields: f.fields, title: await p.title() });
+  const { ctx: c2, p: now } = use(await jobPage("/apply-late?now"));
+  const t0 = Date.now();
+  const once = await clickApply(c2, now);
+  const g = once ? await formFrame(once) : { fields: 0, ready: false };
+  ok("a button that works is clicked once, and its form stays open", g.ready && /Apply \(1\)/.test(await now.title()), { fields: g.fields, title: await now.title() });
+  ok("without the second try's wait", Date.now() - t0 < 9000, `${Date.now() - t0} ms`);
+  ok("nothing was sent to the employer", sent.length === before);
 });
 
 /* ----------------------------------------------------- ATS adapters */

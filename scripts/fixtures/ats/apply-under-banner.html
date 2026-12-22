@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- A job page whose Apply button sits under a fixed, transparent banner
+     that never goes away, so a normal click waits and times out (seen once
+     on a Recruitee page, 22 Dec 2026). The button itself opens the form. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Backend Engineer - Channable-like</title>
+<style>
+  #veil { position: fixed; inset: 0; background: rgba(255,255,255,0.01); z-index: 10; }
+</style></head>
+<body>
+  <h1>Backend Engineer</h1>
+  <p>Utrecht · Full-time</p>
+  <p>You will build the data pipelines behind our feed management product.</p>
+  <button type="button" id="apply" onclick="location.href='/smartrecruiters-fr-form'">Apply now</button>
+  <div id="veil" aria-hidden="true"></div>
+</body>
+</html>

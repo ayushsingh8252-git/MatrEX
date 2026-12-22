@@ -353,6 +353,9 @@ const CONFIRMED =
 const DENIED = /\b(not|couldn'?t|could not|unable|fail(ed|ure)?|error|before|once|unless|until|closed|no longer|expired)\b|application will be/i;
 const DONE_URL = /\/(success|thank[-_]?you|thanks|confirmation|confirmed|submitted|application[-_]?(complete|submitted|received)|applied)(\/|$|\?|\.|-)/i;
 const REFERENCE = /\b(?:application|reference|ref|tracking|confirmation)\s*(?:id|no|number|code|#)?\s*[:#]\s*([a-z0-9][a-z0-9-]{3,30})\b/i;
+/** A page asking for a code the employer just sent by email or SMS (audit MX-28). */
+const SENT_CODE =
+  /[^.!?\n]*(\b(enter|type|input|provide)\b[^.!?\n]{0,60}\b(code|pin|otp|one[- ]time password)\b[^.!?\n]{0,80}\b(sent|emailed|texted|e-?mail|inbox|sms|phone)\b|\bwe('ve| have)? (just )?(sent|emailed|texted)\b[^.!?\n]{0,80}\b(code|pin|otp)\b)[^.!?\n]*[.!?]?/gi;
 
 /**
  * What pressing Submit led to, from the page before and after (pageProof).
@@ -360,9 +363,18 @@ const REFERENCE = /\b(?:application|reference|ref|tracking|confirmation)\s*(?:id
  * joining us" above the form isn't.
  *
  * { status: "verified", evidence: { kind, text, url, reference? } }
- * | { status: "rejected" | "unverified", text }
+ * | { status: "rejected" | "unverified" | "needs_code", text }
  */
 export function judgeOutcome(before, after) {
+  // "Enter the code we emailed you": not received yet, and not an error.
+  // Only the candidate can finish it (MATRIX never reads their inbox).
+  const code = [...after.text.matchAll(SENT_CODE)].map((m) => m[0].trim()).find((t) => !before.text.includes(t));
+  if (code) {
+    return {
+      status: "needs_code",
+      text: `After Submit, the company's page asked for a code it sent you: “${code.slice(0, 160)}”. The application may not be complete. Check your email or phone for the company's message and follow it; if it only works on the page MATRIX had open, apply again yourself on the apply page (the extension fills the form). Don't ask MATRIX to submit it again.`.slice(0, 600),
+    };
+  }
   const fresh = [...after.text.matchAll(CONFIRMED)].map((m) => m[0].trim()).filter((t) => !before.text.includes(t) && !DENIED.test(t));
   const reference = REFERENCE.exec(after.text);
   const isNew = reference && /\d/.test(reference[1]) && !before.text.includes(reference[0]) ? reference[1] : undefined;

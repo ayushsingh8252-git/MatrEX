@@ -22,28 +22,32 @@ export function privateIp(ip) {
 export function makeGuard(allowHosts = [], lookup = (h) => dns.lookup(h, { all: true })) {
   const allow = new Set(allowHosts.map((h) => h.toLowerCase()));
   const cache = new Map();
-  return async function allowed(url) {
+  /** Why the browser may not open `url`: "scheme", "internal" or "unresolved"; null when it may. */
+  async function why(url) {
     let u;
     try {
       u = new URL(url);
     } catch {
-      return false;
+      return "scheme";
     }
-    if (u.protocol === "data:" || u.protocol === "blob:" || u.protocol === "about:") return true;
-    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    if (u.protocol === "data:" || u.protocol === "blob:" || u.protocol === "about:") return null;
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "scheme";
     const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-    if (allow.has(host)) return true;
-    if (net.isIP(host)) return !privateIp(host);
+    if (allow.has(host)) return null;
+    if (net.isIP(host)) return privateIp(host) ? "internal" : null;
     if (!cache.has(host)) {
       cache.set(
         host,
         lookup(host)
-          .then((addrs) => addrs.length > 0 && addrs.every((a) => !privateIp(a.address)))
-          .catch(() => false),
+          .then((addrs) => (addrs.length === 0 ? "unresolved" : addrs.every((a) => !privateIp(a.address)) ? null : "internal"))
+          .catch(() => "unresolved"),
       );
       // a name's answer can change: don't keep it for the whole run
       setTimeout(() => cache.delete(host), 60_000).unref?.();
     }
     return cache.get(host);
-  };
+  }
+  const allowed = async (url) => (await why(url)) === null;
+  allowed.why = why;
+  return allowed;
 }

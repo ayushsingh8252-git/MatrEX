@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- A job page drawn before its script listens: the Apply button is there
+     at once, but its click does nothing for the first 3 seconds (a live
+     Recruitee page once in three probes, 22 Dec 2026, reported "no form").
+     The page also has a search box, as many job pages do. With ?now it
+     listens at once, and Apply toggles the form: a needless second click
+     would close it again. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Software Engineer - Late Ltd</title></head>
+<body>
+  <form role="search" action="/search"><input type="search" name="q" aria-label="Search jobs"></form>
+  <h1>Software Engineer</h1>
+  <p>Remote · Full-time</p>
+  <button type="button" id="apply">Apply</button>
+  <form id="application" hidden action="/submit" method="post">
+    <label>Full name <input name="name" required></label>
+    <label>Email <input type="email" name="email" required></label>
+    <label>Phone <input type="tel" name="phone"></label>
+    <label>Resume <input type="file" name="resume" accept=".pdf"></label>
+    <label>Cover letter <textarea name="cover"></textarea></label>
+    <button type="submit">Send application</button>
+  </form>
+  <script>
+    let clicks = 0;
+    setTimeout(() => document.getElementById("apply").addEventListener("click", () => {
+      clicks++;
+      const form = document.getElementById("application");
+      form.hidden = !form.hidden;
+      document.title = `Apply (${clicks}) - Late Ltd`;
+    }), location.search === "?now" ? 0 : 3000);
+  </script>
+</body>
+</html>
