@@ -6,6 +6,7 @@
 //! and in-app job alerts (Phase 2c), and job alerts on Telegram (Phase 2d).
 
 mod answer_drafts;
+mod apply_anywhere;
 mod apply_email;
 mod ats;
 mod ats_analytics;

@@ -86,14 +86,26 @@ pub async fn matches(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> ApiResult<Json<HashMap<String, MatchBreakdown>>> {
-    Ok(Json(score_open_jobs(&state.db, user.id).await?.into_iter().collect()))
+    Ok(Json(score_jobs(&state.db, user.id, true, None).await?.into_iter().collect()))
 }
 
-/// Scores every open job for one candidate. Shared with the Telegram bot.
-pub async fn score_open_jobs(
-    db: &sqlx::PgPool,
-    user_id: Uuid,
-) -> ApiResult<Vec<(String, MatchBreakdown)>> {
+/// Scores every open job in the catalog for one candidate. Shared with the
+/// Telegram bot; jobs other candidates pasted are never among them.
+pub async fn score_open_jobs(db: &sqlx::PgPool, user_id: Uuid) -> ApiResult<Vec<(String, MatchBreakdown)>> {
+    score_jobs(db, user_id, false, None).await
+}
+
+/// The match for one job the candidate can see (open or closed).
+pub async fn score_job(db: &sqlx::PgPool, user_id: Uuid, job_id: &str) -> ApiResult<Option<MatchBreakdown>> {
+    let profile: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM candidate_profiles WHERE user_id = $1)").bind(user_id).fetch_one(db).await?;
+    if !profile {
+        return Ok(None);
+    }
+    Ok(score_jobs(db, user_id, true, Some(job_id)).await?.pop().map(|(_, m)| m))
+}
+
+/// `own`: also the jobs this candidate pasted (Apply Anywhere).
+async fn score_jobs(db: &sqlx::PgPool, user_id: Uuid, own: bool, only: Option<&str>) -> ApiResult<Vec<(String, MatchBreakdown)>> {
     let profile = sqlx::query_as::<_, ProfileRow>(
         "SELECT user_id, full_name, contact_email, phone, headline, current_location, preferred_locations,            total_experience_years, role_title, current_company, expected_salary_lpa, skills, preferred_roles, education          FROM candidate_profiles WHERE user_id = $1",
     )
@@ -103,8 +115,12 @@ pub async fn score_open_jobs(
     let facts = matching::load_facts(db, &profile).await?;
     let hidden = matching::hidden_ids(db, user_id).await?;
     let jobs: Vec<MatchJobRow> = sqlx::query_as(
-        "SELECT id, title, location, work_mode, skills, experience_min, experience_max, experience_stated, salary_min_lpa, salary_max_lpa, company_id FROM jobs WHERE status = 'open'",
+        "SELECT id, title, location, work_mode, skills, experience_min, experience_max, experience_stated, salary_min_lpa, salary_max_lpa, company_id FROM jobs \
+         WHERE (status = 'open' OR $3::text IS NOT NULL) AND (owner_id IS NULL OR ($2 AND owner_id = $1)) AND ($3::text IS NULL OR id = $3)",
     )
+    .bind(user_id)
+    .bind(own)
+    .bind(only)
     .fetch_all(db)
     .await?;
     Ok(jobs

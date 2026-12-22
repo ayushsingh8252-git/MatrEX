@@ -66,9 +66,22 @@ export function DemoBadge({ className }: { className?: string }) {
   );
 }
 
-/** Where a job listing comes from: "Demo data" or "Official source". */
-export function SourceBadge({ verification, className }: { verification: "demo" | "live"; className?: string }) {
+/** Where a job listing comes from: "Demo data", "Official source" or "Added by you". */
+export function SourceBadge({ verification, className }: { verification: "demo" | "live" | "external"; className?: string }) {
   if (verification === "demo") return <DemoBadge className={className} />;
+  if (verification === "external")
+    return (
+      <span
+        title="You added this job by pasting its link (Apply Anywhere). Only you see it."
+        className={cn(
+          "inline-flex items-center gap-1 rounded border border-sky-300 bg-sky-50 px-1.5 py-px font-mono text-[10px] font-semibold tracking-wider text-sky-700 uppercase",
+          className,
+        )}
+      >
+        <span className="size-1.5 rounded-full bg-sky-500" />
+        Added by you
+      </span>
+    );
   return (
     <span
       title="Read from the company's official careers source"

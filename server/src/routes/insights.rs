@@ -96,7 +96,7 @@ pub async fn mine(State(state): State<AppState>, user: AuthUser) -> ApiResult<Js
     let live: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE verification = 'live' AND status = 'open')").fetch_one(&state.db).await?;
     let jobs: Vec<OpenJob> = sqlx::query_as(
         "SELECT id, title, company_id, location, work_mode, skills, experience_min, experience_max, experience_stated, salary_min_lpa, salary_max_lpa \
-         FROM jobs WHERE status = 'open' AND (NOT $1 OR verification = 'live') \
+         FROM jobs WHERE status = 'open' AND owner_id IS NULL AND (NOT $1 OR verification = 'live') \
            AND id NOT IN (SELECT job_id FROM hidden_jobs WHERE user_id = $2)",
     )
     .bind(live)
@@ -176,7 +176,7 @@ pub async fn mine(State(state): State<AppState>, user: AuthUser) -> ApiResult<Js
 /// "Typical for this role in Ahmedabad: 6–9 LPA (from 23 listings)", or null.
 pub async fn job_salary(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     ensure_stats(&state).await?;
-    let (title, location): (String, String) = sqlx::query_as("SELECT title, location FROM jobs WHERE id = $1")
+    let (title, location): (String, String) = sqlx::query_as("SELECT title, location FROM jobs WHERE id = $1 AND owner_id IS NULL")
         .bind(&id)
         .fetch_optional(&state.db)
         .await?

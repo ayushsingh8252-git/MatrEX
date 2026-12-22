@@ -67,6 +67,7 @@ stack_down() {
 
 COMMON="WORKER_TOKEN=e2e-worker-token-0123456789abcdefghij
 WORKER_ALLOW_HOSTS=host.docker.internal
+INTAKE_ALLOW_HOSTS=host.docker.internal
 ADMIN_TOKEN=e2e-admin-token-0123456789
 CRAWL_ENABLED=false
 SMTP_URL=smtp://host.docker.internal:2525
@@ -97,6 +98,8 @@ if stack_up mxall-e2e "$TMP/claude.env"; then
   run "AI email drafts end to end" node scripts/llm-e2e.mjs
   run "Extension end to end" node scripts/extension-e2e.mjs
   run "Limits end to end" node scripts/limits-e2e.mjs
+  # last: it leaves candidates' own pasted jobs open
+  run "Apply Anywhere end to end" node scripts/apply-anywhere-e2e.mjs
   unset COMPOSE_PROJECT_NAME
 else
   RESULTS+=("FAIL  stack with mock Claude didn't start"); FAILED=$((FAILED + 1))

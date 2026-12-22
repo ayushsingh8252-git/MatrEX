@@ -130,8 +130,10 @@ pub async fn create(
 /// application id and whether it was created now (false: already tracked).
 /// Nothing is sent to the employer.
 pub async fn prepare(db: &sqlx::PgPool, user_id: Uuid, job_id: &str) -> ApiResult<(Uuid, bool)> {
-    let job_exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1)")
+    // The catalog, or a job this candidate pasted (Apply Anywhere): never another's.
+    let job_exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1 AND (owner_id IS NULL OR owner_id = $2))")
         .bind(job_id)
+        .bind(user_id)
         .fetch_one(db)
         .await?;
     if !job_exists {

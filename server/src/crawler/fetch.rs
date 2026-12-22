@@ -17,6 +17,9 @@ const MAX_BYTES: usize = 6 * 1024 * 1024;
 
 pub struct Fetcher {
     client: reqwest::Client,
+    /// Host names allowed despite a private address; for tests only
+    /// (INTAKE_ALLOW_HOSTS). Empty in real use.
+    allow: Arc<[String]>,
     /// Product token matched against robots.txt `User-agent` lines.
     agent_token: String,
     delay: Duration,
@@ -28,6 +31,13 @@ pub struct Fetcher {
 
 impl Fetcher {
     pub fn new(user_agent: &str, delay: Duration) -> anyhow::Result<Self> {
+        Self::allowing(user_agent, delay, &[])
+    }
+
+    /// The same, also letting through the given host names (tests only).
+    pub fn allowing(user_agent: &str, delay: Duration, allow: &[String]) -> anyhow::Result<Self> {
+        let allow: Arc<[String]> = allow.iter().map(|h| h.trim().to_ascii_lowercase()).filter(|h| !h.is_empty()).collect();
+        let redirect_allow = allow.clone();
         let client = reqwest::Client::builder()
             .user_agent(user_agent)
             .timeout(Duration::from_secs(30))
@@ -35,11 +45,13 @@ impl Fetcher {
             // Only the public internet: crawled pages (and their redirects)
             // can't send the server to its own network or the cloud metadata
             // address (169.254.169.254).
-            .dns_resolver(Arc::new(PublicOnly))
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            .dns_resolver(Arc::new(PublicOnly { allow: allow.clone() }))
+            .redirect(reqwest::redirect::Policy::custom(move |attempt| {
                 if attempt.previous().len() >= 5 {
                     attempt.error("too many redirects")
-                } else if !host_allowed(attempt.url()) {
+                } else if !matches!(attempt.url().scheme(), "http" | "https") {
+                    attempt.error("redirect to a non-web address refused")
+                } else if !host_allowed(attempt.url(), &redirect_allow) {
                     attempt.error("redirect to a private address refused")
                 } else {
                     attempt.follow()
@@ -54,6 +66,7 @@ impl Fetcher {
             .to_ascii_lowercase();
         Ok(Self {
             client,
+            allow,
             agent_token,
             delay,
             robots: Mutex::new(HashMap::new()),
@@ -67,6 +80,29 @@ impl Fetcher {
             .await?;
         let bytes = read_capped(res).await?;
         Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// A web page: refused unless the server says it is HTML (or sends no
+    /// type and it looks like markup), so an image, PDF or API answer is
+    /// never read as a job.
+    pub async fn get_html(&self, url: &str) -> anyhow::Result<String> {
+        let res = self.send(reqwest::Method::GET, url, None, "text/html,application/xhtml+xml;q=0.9").await?;
+        let kind = res
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|v| v.to_ascii_lowercase());
+        if let Some(k) = &kind {
+            if !(k.contains("text/html") || k.contains("application/xhtml")) {
+                bail!("not a web page: {url} is {}", k.split(';').next().unwrap_or_default());
+            }
+        }
+        let bytes = read_capped(res).await?;
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        if kind.is_none() && !text.trim_start().starts_with('<') {
+            bail!("not a web page: {url} sent no type and no markup");
+        }
+        Ok(text)
     }
 
     pub async fn get_json<T: DeserializeOwned>(&self, url: &str) -> anyhow::Result<T> {
@@ -153,7 +189,7 @@ impl Fetcher {
         if parsed.scheme() != "https" && parsed.scheme() != "http" {
             bail!("unsupported URL scheme in {url}");
         }
-        if !host_allowed(&parsed) {
+        if !host_allowed(&parsed, &self.allow) {
             bail!("private address refused: {url}");
         }
         if !self.allowed(&parsed).await {
@@ -208,6 +244,8 @@ pub fn public_ip(ip: IpAddr) -> bool {
                 || (first & 0xfe00) == 0xfc00 // unique local
                 || (first & 0xffc0) == 0xfe80 // link-local
                 || (first == 0x64 && v6.segments()[1] == 0xff9b) // NAT64 (wraps a v4 address)
+                || first == 0x2002 // 6to4 (wraps a v4 address)
+                || (first == 0x2001 && v6.segments()[1] == 0x0000) // Teredo (wraps a v4 address)
                 || (first == 0x2001 && v6.segments()[1] == 0x0db8)) // documentation
         }
     }
@@ -215,7 +253,10 @@ pub fn public_ip(ip: IpAddr) -> bool {
 
 /// A URL whose host is an IP literal must be a public one; names are checked
 /// when resolved (`PublicOnly`).
-fn host_allowed(url: &Url) -> bool {
+fn host_allowed(url: &Url, allow: &[String]) -> bool {
+    if url.host_str().is_some_and(|h| allow.iter().any(|a| a.eq_ignore_ascii_case(h))) {
+        return true;
+    }
     match url.host() {
         Some(url::Host::Ipv4(ip)) => public_ip(IpAddr::V4(ip)),
         Some(url::Host::Ipv6(ip)) => public_ip(IpAddr::V6(ip)),
@@ -226,16 +267,19 @@ fn host_allowed(url: &Url) -> bool {
 
 /// DNS that answers only with public addresses: a name that resolves to a
 /// private one (DNS rebinding included) fails to connect.
-struct PublicOnly;
+struct PublicOnly {
+    allow: Arc<[String]>,
+}
 
 impl reqwest::dns::Resolve for PublicOnly {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         let host = name.as_str().to_string();
+        let allowed = self.allow.iter().any(|a| a.eq_ignore_ascii_case(&host));
         Box::pin(async move {
             let addrs: Vec<SocketAddr> = tokio::task::spawn_blocking(move || (host.as_str(), 0).to_socket_addrs().map(|a| a.collect::<Vec<_>>()))
                 .await
                 .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { Box::new(e) })??;
-            let public: Vec<SocketAddr> = addrs.into_iter().filter(|a| public_ip(a.ip())).collect();
+            let public: Vec<SocketAddr> = addrs.into_iter().filter(|a| allowed || public_ip(a.ip())).collect();
             if public.is_empty() {
                 return Err("the name has no public address".into());
             }
@@ -383,16 +427,22 @@ mod tests {
 
     #[test]
     fn only_public_addresses() {
-        for bad in ["169.254.169.254", "127.0.0.1", "10.0.0.5", "172.17.0.1", "192.168.1.1", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe"] {
+        // 2002:a9fe:a9fe:: is 6to4 around 169.254.169.254; 2001:0:… is Teredo
+        for bad in ["169.254.169.254", "127.0.0.1", "10.0.0.5", "172.17.0.1", "192.168.1.1", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe", "2002:a9fe:a9fe::1", "2001:0:4136:e378::1"] {
             assert!(!public_ip(bad.parse().unwrap()), "{bad}");
         }
-        for good in ["8.8.8.8", "104.18.0.1", "2606:4700::6810:1"] {
+        for good in ["8.8.8.8", "104.18.0.1", "2606:4700::6810:1", "2001:4860::8888"] {
             assert!(public_ip(good.parse().unwrap()), "{good}");
         }
-        assert!(!host_allowed(&Url::parse("http://169.254.169.254/latest/meta-data/").unwrap()));
-        assert!(!host_allowed(&Url::parse("http://[::1]:8080/").unwrap()));
-        assert!(!host_allowed(&Url::parse("http://localhost:5432/").unwrap()));
-        assert!(host_allowed(&Url::parse("https://careers.example.com/jobs").unwrap()));
+        let none: [String; 0] = [];
+        assert!(!host_allowed(&Url::parse("http://169.254.169.254/latest/meta-data/").unwrap(), &none));
+        assert!(!host_allowed(&Url::parse("http://[::1]:8080/").unwrap(), &none));
+        assert!(!host_allowed(&Url::parse("http://localhost:5432/").unwrap(), &none));
+        assert!(host_allowed(&Url::parse("https://careers.example.com/jobs").unwrap(), &none));
+        // the test-only allow-list names hosts exactly; it never widens to addresses
+        let allow = ["host.docker.internal".to_string()];
+        assert!(host_allowed(&Url::parse("http://host.docker.internal:8096/x").unwrap(), &allow));
+        assert!(!host_allowed(&Url::parse("http://169.254.169.254/").unwrap(), &allow));
     }
 
     #[tokio::test]
@@ -402,7 +452,7 @@ mod tests {
         assert!(e.to_string().contains("private address refused"), "{e}");
         // a name that resolves to loopback gets no address to connect to
         use reqwest::dns::Resolve;
-        let r = PublicOnly.resolve("localhost".parse().unwrap()).await;
+        let r = PublicOnly { allow: Arc::from(Vec::<String>::new()) }.resolve("localhost".parse().unwrap()).await;
         assert!(r.is_err());
     }
 

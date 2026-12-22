@@ -10,7 +10,7 @@
 
 pub(crate) mod fetch;
 pub mod normalize;
-mod sources;
+pub(crate) mod sources;
 
 use std::time::Duration;
 

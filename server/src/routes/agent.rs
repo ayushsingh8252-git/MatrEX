@@ -1049,8 +1049,10 @@ fn page_draft(pack: &Pack) -> Value {
 /// `source` is "web" or "telegram" (Telegram runs are followed in the chat).
 /// Returns whether a new run was created.
 pub async fn start_run(state: &AppState, user_id: Uuid, application_id: Uuid, source: &str) -> ApiResult<(bool, Run)> {
+    // A job the candidate pasted (Apply Anywhere) is applied to on the page
+    // they gave, even when MATRIX knows an email address for the company.
     let app: Option<(String, Option<String>)> = sqlx::query_as(&format!(
-        "SELECT a.status, {} FROM applications a JOIN jobs j ON j.id = a.job_id \
+        "SELECT a.status, CASE WHEN j.owner_id IS NULL THEN {} END FROM applications a JOIN jobs j ON j.id = a.job_id \
            JOIN companies c ON c.id = j.company_id WHERE a.id = $1 AND a.user_id = $2",
         crate::apply_email::ROUTE
     ))

@@ -61,6 +61,8 @@ export default function JobDetail() {
     );
 
   const company = catalog.companyMap.get(job.companyId)!;
+  // an employer MATRIX knows only from a link this candidate pasted (Apply Anywhere)
+  const ownEmployer = job.verification === "external" && !company.industry;
   const match = catalog.matches.get(job.id)!;
   const app = applicationForJob(job.id);
   const saved = savedJobIds.includes(job.id);
@@ -299,13 +301,17 @@ export default function JobDetail() {
               <CompanyLogo company={company} size="sm" />
               <div className="min-w-0">
                 <p className="truncate text-[14px] font-semibold text-ink-950">{company.name}</p>
-                <p className="text-[12px] text-ink-500">{company.industry} · {company.city} {company.presence.toLowerCase()}</p>
+                <p className="text-[12px] text-ink-500">
+                  {ownEmployer ? "Named on the job link you added" : `${company.industry} · ${company.city} ${company.presence.toLowerCase()}`}
+                </p>
               </div>
             </div>
-            <p className="mt-3 line-clamp-3 text-[13px] leading-relaxed text-ink-600">{company.description}</p>
-            <ButtonLink to={`/companies/${company.id}`} variant="secondary" size="sm" className="mt-4 w-full">
-              View company profile
-            </ButtonLink>
+            {company.description && <p className="mt-3 line-clamp-3 text-[13px] leading-relaxed text-ink-600">{company.description}</p>}
+            {!ownEmployer && (
+              <ButtonLink to={`/companies/${company.id}`} variant="secondary" size="sm" className="mt-4 w-full">
+                View company profile
+              </ButtonLink>
+            )}
           </Card>
         </aside>
       </div>

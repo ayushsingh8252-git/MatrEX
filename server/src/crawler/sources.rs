@@ -156,40 +156,41 @@ struct LeverList {
 async fn lever(f: &Fetcher, site: &str) -> anyhow::Result<Vec<RawJob>> {
     let url = format!("https://api.lever.co/v0/postings/{site}?mode=json");
     let postings: Vec<LeverPosting> = f.get_json(&url).await?;
-    Ok(postings
-        .into_iter()
-        .map(|p| {
-            let mut places = p.categories.all_locations.clone().unwrap_or_default();
-            if let Some(l) = &p.categories.location {
-                places.push(l.clone());
-            }
-            let mut text = p.description_plain.clone();
-            for l in &p.lists {
-                text.push_str(&format!("\n{}\n{}", l.text, n::fragment_text(&l.content)));
-            }
-            text.push('\n');
-            text.push_str(&p.additional_plain);
-            RawJob {
-                external_id: p.id,
-                title: n::clean_title(&p.text),
-                places,
-                text: n::tidy_lines(&text),
-                source_url: p.hosted_url,
-                posted_at: p.created_at.and_then(DateTime::from_timestamp_millis),
-                job_type: p.categories.commitment,
-                work_mode: p.workplace_type,
-                department: p.categories.department,
-                ..Default::default()
-            }
-        })
-        .filter(in_scope)
-        .collect())
+    Ok(postings.into_iter().map(lever_job).filter(in_scope).collect())
+}
+
+fn lever_job(p: LeverPosting) -> RawJob {
+    let mut places = p.categories.all_locations.clone().unwrap_or_default();
+    if let Some(l) = &p.categories.location {
+        places.push(l.clone());
+    }
+    let mut text = p.description_plain.clone();
+    for l in &p.lists {
+        text.push_str(&format!("\n{}\n{}", l.text, n::fragment_text(&l.content)));
+    }
+    text.push('\n');
+    text.push_str(&p.additional_plain);
+    RawJob {
+        external_id: p.id,
+        title: n::clean_title(&p.text),
+        places,
+        text: n::tidy_lines(&text),
+        source_url: p.hosted_url,
+        posted_at: p.created_at.and_then(DateTime::from_timestamp_millis),
+        job_type: p.categories.commitment,
+        work_mode: p.workplace_type,
+        department: p.categories.department,
+        ..Default::default()
+    }
 }
 
 /* -------------------------------------------------------------- Workable */
 
 #[derive(Deserialize)]
 struct WorkableAccount {
+    /// The employer's name, as its Workable account states it.
+    #[serde(default)]
+    name: Option<String>,
     jobs: Vec<WorkableJob>,
 }
 
@@ -219,39 +220,27 @@ struct WorkableLocation {
 async fn workable(f: &Fetcher, account: &str) -> anyhow::Result<Vec<RawJob>> {
     let url = format!("https://apply.workable.com/api/v1/widget/accounts/{account}?details=true");
     let acc: WorkableAccount = f.get_json(&url).await?;
-    Ok(acc
-        .jobs
-        .into_iter()
-        .map(|j| {
-            let mut places: Vec<String> =
-                j.locations.iter().filter_map(|l| l.city.clone()).collect();
-            if let Some(c) = j.city {
-                places.push(c);
-            }
-            RawJob {
-                external_id: j.shortcode,
-                title: n::clean_title(&j.title),
-                places,
-                text: j
-                    .description
-                    .as_deref()
-                    .map(n::fragment_text)
-                    .unwrap_or_default(),
-                source_url: j.url,
-                posted_at: j
-                    .published_on
-                    .or(j.created_at)
-                    .as_deref()
-                    .and_then(n::parse_date),
-                job_type: j.employment_type,
-                work_mode: j.telecommuting.then(|| "remote".to_string()),
-                experience_text: j.experience,
-                department: j.department,
-                ..Default::default()
-            }
-        })
-        .filter(in_scope)
-        .collect())
+    Ok(acc.jobs.into_iter().map(workable_job).filter(in_scope).collect())
+}
+
+fn workable_job(j: WorkableJob) -> RawJob {
+    let mut places: Vec<String> = j.locations.iter().filter_map(|l| l.city.clone()).collect();
+    if let Some(c) = j.city {
+        places.push(c);
+    }
+    RawJob {
+        external_id: j.shortcode,
+        title: n::clean_title(&j.title),
+        places,
+        text: j.description.as_deref().map(n::fragment_text).unwrap_or_default(),
+        source_url: j.url,
+        posted_at: j.published_on.or(j.created_at).as_deref().and_then(n::parse_date),
+        job_type: j.employment_type,
+        work_mode: j.telecommuting.then(|| "remote".to_string()),
+        experience_text: j.experience,
+        department: j.department,
+        ..Default::default()
+    }
 }
 
 /* ----------------------------------------------------------------- Ashby */
@@ -350,6 +339,13 @@ struct WdPosting {
 #[serde(rename_all = "camelCase")]
 struct WdDetail {
     job_posting_info: WdInfo,
+    #[serde(default)]
+    hiring_organization: Option<WdOrg>,
+}
+
+#[derive(Deserialize)]
+struct WdOrg {
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -407,35 +403,36 @@ async fn workday(
                 continue;
             }
         };
-        let i = d.job_posting_info;
-        let mut places = i.additional_locations.clone();
-        if let Some(l) = &i.location {
-            places.insert(0, l.clone());
-        }
-        let job = RawJob {
-            external_id: i.job_req_id.or(i.id).unwrap_or_else(|| path.clone()),
-            title: n::clean_title(&i.title),
-            places,
-            text: n::fragment_text(&i.job_description),
-            source_url: i
-                .external_url
-                .unwrap_or_else(|| format!("https://{host}/{site}{path}")),
-            posted_at: i.start_date.as_deref().and_then(n::parse_date).or_else(|| {
-                i.posted_on
-                    .as_deref()
-                    .and_then(|p| n::parse_relative_posted(p, now))
-            }),
-            valid_through: i.end_date.as_deref().and_then(n::parse_date),
-            job_type: i.time_type,
-            work_mode: i.remote_type,
-            ..Default::default()
-        };
+        let job = workday_job(d.job_posting_info, host, site, &path, now);
         // the search is full-text; keep only roles actually located in Gujarat
         if job.places.iter().any(|p| n::is_gujarat(p)) {
             out.push(job);
         }
     }
     Ok(out)
+}
+
+fn workday_job(i: WdInfo, host: &str, site: &str, path: &str, now: DateTime<Utc>) -> RawJob {
+    let mut places = i.additional_locations.clone();
+    if let Some(l) = &i.location {
+        places.insert(0, l.clone());
+    }
+    RawJob {
+        external_id: i.job_req_id.or(i.id).unwrap_or_else(|| path.to_string()),
+        title: n::clean_title(&i.title),
+        places,
+        text: n::fragment_text(&i.job_description),
+        source_url: i.external_url.unwrap_or_else(|| format!("https://{host}/{site}{path}")),
+        posted_at: i
+            .start_date
+            .as_deref()
+            .and_then(n::parse_date)
+            .or_else(|| i.posted_on.as_deref().and_then(|p| n::parse_relative_posted(p, now))),
+        valid_through: i.end_date.as_deref().and_then(n::parse_date),
+        job_type: i.time_type,
+        work_mode: i.remote_type,
+        ..Default::default()
+    }
 }
 
 /* ------------------------------------------------------------------ Keka */
@@ -496,6 +493,188 @@ async fn keka(f: &Fetcher, subdomain: &str, embed: &str) -> anyhow::Result<Vec<R
         .collect())
 }
 
+/* ------------------------------------ one posting, read for Apply Anywhere */
+
+/// A single posting a candidate pasted the link of, read from its job
+/// board's public API, with the employer's name when the board states it.
+/// Unlike the crawl, no location filter applies.
+#[derive(Debug)]
+pub struct Posting {
+    pub job: RawJob,
+    pub company: Option<String>,
+}
+
+pub async fn lever_posting(f: &Fetcher, api: &str, site: &str, id: &str) -> anyhow::Result<Posting> {
+    let p: LeverPosting = f.get_json(&format!("https://{api}/v0/postings/{site}/{id}?mode=json")).await?;
+    Ok(Posting { job: lever_job(p), company: None })
+}
+
+pub async fn ashby_posting(f: &Fetcher, board: &str, id: &str) -> anyhow::Result<Option<Posting>> {
+    let b: AshbyBoard = f.get_json(&format!("https://api.ashbyhq.com/posting-api/job-board/{board}")).await?;
+    Ok(ashby_find(b, id))
+}
+
+fn ashby_find(b: AshbyBoard, id: &str) -> Option<Posting> {
+    b.jobs.into_iter().find(|j| j.id.eq_ignore_ascii_case(id)).map(|j| Posting { job: ashby_job(j), company: None })
+}
+
+pub async fn workable_posting(f: &Fetcher, account: &str, shortcode: &str) -> anyhow::Result<Option<Posting>> {
+    let acc: WorkableAccount = f.get_json(&format!("https://apply.workable.com/api/v1/widget/accounts/{account}?details=true")).await?;
+    Ok(workable_find(acc, shortcode))
+}
+
+fn workable_find(acc: WorkableAccount, shortcode: &str) -> Option<Posting> {
+    let company = acc.name.filter(|n| !n.trim().is_empty());
+    acc.jobs.into_iter().find(|j| j.shortcode.eq_ignore_ascii_case(shortcode)).map(|j| Posting { job: workable_job(j), company })
+}
+
+/// `path` is the job's part of the link, from `/job/` on.
+pub async fn workday_posting(f: &Fetcher, host: &str, tenant: &str, site: &str, path: &str) -> anyhow::Result<Posting> {
+    let d: WdDetail = f.get_json(&format!("https://{host}/wday/cxs/{tenant}/{site}{path}")).await?;
+    let company = d.hiring_organization.and_then(|o| o.name).filter(|n| !n.trim().is_empty());
+    Ok(Posting { job: workday_job(d.job_posting_info, host, site, path, Utc::now()), company })
+}
+
+#[derive(Deserialize)]
+struct GhJob {
+    id: i64,
+    title: String,
+    absolute_url: Option<String>,
+    #[serde(default)]
+    content: String,
+    location: Option<GhName>,
+    #[serde(default)]
+    departments: Vec<GhName>,
+    first_published: Option<String>,
+    updated_at: Option<String>,
+    company_name: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct GhName {
+    name: Option<String>,
+}
+
+/// Greenhouse's job-board API sends the description HTML-escaped.
+fn html_maybe_escaped(s: &str) -> String {
+    if s.contains("&lt;") {
+        n::fragment_text(&n::fragment_text(s))
+    } else {
+        n::fragment_text(s)
+    }
+}
+
+fn greenhouse_job(j: GhJob, board: &str) -> Posting {
+    RawJob {
+        external_id: j.id.to_string(),
+        title: n::clean_title(&j.title),
+        places: j.location.and_then(|l| l.name).into_iter().collect(),
+        text: html_maybe_escaped(&j.content),
+        source_url: j.absolute_url.unwrap_or_else(|| format!("https://job-boards.greenhouse.io/{board}/jobs/{}", j.id)),
+        posted_at: j.first_published.or(j.updated_at).as_deref().and_then(n::parse_date),
+        department: j.departments.into_iter().find_map(|d| d.name),
+        ..Default::default()
+    }
+    .into_posting(j.company_name)
+}
+
+pub async fn greenhouse_posting(f: &Fetcher, board: &str, id: &str) -> anyhow::Result<Posting> {
+    let j: GhJob = f.get_json(&format!("https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{id}")).await?;
+    let mut p = greenhouse_job(j, board);
+    if p.company.is_none() {
+        // older answers leave the name out; the board itself has it
+        let b: GhName = f.get_json(&format!("https://boards-api.greenhouse.io/v1/boards/{board}")).await?;
+        p.company = b.name.filter(|n| !n.trim().is_empty());
+    }
+    Ok(p)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SrPosting {
+    id: String,
+    name: String,
+    company: Option<GhName>,
+    location: Option<SrLocation>,
+    type_of_employment: Option<SrLabel>,
+    experience_level: Option<SrLabel>,
+    job_ad: Option<SrJobAd>,
+    released_date: Option<String>,
+    posting_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct SrLabel {
+    label: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct SrLocation {
+    city: Option<String>,
+    region: Option<String>,
+    country: Option<String>,
+    #[serde(default)]
+    remote: bool,
+}
+
+#[derive(Deserialize)]
+struct SrJobAd {
+    sections: Option<SrSections>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SrSections {
+    job_description: Option<SrSection>,
+    qualifications: Option<SrSection>,
+    additional_information: Option<SrSection>,
+}
+
+#[derive(Deserialize)]
+struct SrSection {
+    title: Option<String>,
+    text: Option<String>,
+}
+
+fn smartrecruiters_job(p: SrPosting, company_slug: &str) -> Posting {
+    let mut text = String::new();
+    if let Some(s) = p.job_ad.and_then(|a| a.sections) {
+        for sec in [s.job_description, s.qualifications, s.additional_information].into_iter().flatten() {
+            if let Some(t) = sec.title {
+                text.push_str(&t);
+                text.push('\n');
+            }
+            text.push_str(&n::fragment_text(sec.text.as_deref().unwrap_or_default()));
+            text.push('\n');
+        }
+    }
+    let places: Vec<String> = p.location.as_ref().map(|l| [&l.city, &l.region, &l.country].into_iter().flatten().take(1).cloned().collect()).unwrap_or_default();
+    RawJob {
+        source_url: p.posting_url.unwrap_or_else(|| format!("https://jobs.smartrecruiters.com/{company_slug}/{}", p.id)),
+        external_id: p.id,
+        title: n::clean_title(&p.name),
+        places,
+        text: n::tidy_lines(&text),
+        posted_at: p.released_date.as_deref().and_then(n::parse_date),
+        job_type: p.type_of_employment.and_then(|t| t.label),
+        work_mode: p.location.filter(|l| l.remote).map(|_| "remote".to_string()),
+        experience_text: p.experience_level.and_then(|e| e.label),
+        ..Default::default()
+    }
+    .into_posting(p.company.and_then(|c| c.name))
+}
+
+pub async fn smartrecruiters_posting(f: &Fetcher, company: &str, id: &str) -> anyhow::Result<Posting> {
+    let p: SrPosting = f.get_json(&format!("https://api.smartrecruiters.com/v1/companies/{company}/postings/{id}")).await?;
+    Ok(smartrecruiters_job(p, company))
+}
+
+impl RawJob {
+    fn into_posting(self, company: Option<String>) -> Posting {
+        Posting { job: self, company: company.filter(|c| !c.trim().is_empty()) }
+    }
+}
+
 /* ------------------------------------------------- schema.org JobPosting */
 
 fn as_list(v: &Value) -> Vec<&Value> {
@@ -538,6 +717,11 @@ fn collect_postings<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
 
 /// Every JobPosting in the page's JSON-LD blocks.
 pub fn jsonld_jobs(html: &str, page_url: &str) -> Vec<RawJob> {
+    jsonld_postings(html, page_url).into_iter().map(|p| p.job).collect()
+}
+
+/// The same, with the employer each posting names (`hiringOrganization`).
+pub fn jsonld_postings(html: &str, page_url: &str) -> Vec<Posting> {
     let doc = Html::parse_document(html);
     let Ok(sel) = Selector::parse(r#"script[type="application/ld+json"]"#) else {
         return Vec::new();
@@ -569,6 +753,7 @@ pub fn jsonld_jobs(html: &str, page_url: &str) -> Vec<RawJob> {
                     .map(|m| format!("{}+ years", (m / 12.0).round())),
                 other => str_of(other),
             };
+            let company = str_of(&p["hiringOrganization"]);
             out.push(RawJob {
                 external_id: str_of(&p["identifier"])
                     .or_else(|| str_of(&p["@id"]))
@@ -591,7 +776,8 @@ pub fn jsonld_jobs(html: &str, page_url: &str) -> Vec<RawJob> {
                     .iter()
                     .filter_map(|s| str_of(s))
                     .collect(),
-            });
+            }
+            .into_posting(company));
         }
     }
     out
@@ -821,6 +1007,137 @@ fn stated_location(re: &Regex, text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_one_greenhouse_posting() {
+        // shape of boards-api.greenhouse.io/v1/boards/{board}/jobs/{id}
+        let j: GhJob = serde_json::from_value(json!({
+            "id": 4012345, "title": "Frontend Developer ", "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/4012345",
+            "location": { "name": "Ahmedabad, Gujarat" }, "updated_at": "2026-12-01T10:00:00-05:00",
+            "content": "&lt;p&gt;Build &lt;strong&gt;React&lt;/strong&gt; apps.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;2+ years of experience&lt;/li&gt;&lt;/ul&gt;",
+            "departments": [{ "id": 1, "name": "Engineering" }], "company_name": "Acme Labs", "offices": []
+        }))
+        .unwrap();
+        let p = greenhouse_job(j, "acme");
+        assert_eq!(p.job.title, "Frontend Developer");
+        assert_eq!(p.company.as_deref(), Some("Acme Labs"));
+        assert_eq!(p.job.external_id, "4012345");
+        assert_eq!(p.job.places, vec!["Ahmedabad, Gujarat".to_string()]);
+        assert!(p.job.text.contains("Build React apps.") && !p.job.text.contains('<'), "{}", p.job.text);
+        assert!(p.job.text.contains("2+ years of experience"));
+        assert_eq!(p.job.department.as_deref(), Some("Engineering"));
+        assert!(p.job.posted_at.is_some());
+        // no company name in the answer: left for the board's own name
+        let bare: GhJob = serde_json::from_value(json!({ "id": 1, "title": "QA" })).unwrap();
+        let p = greenhouse_job(bare, "acme");
+        assert!(p.company.is_none());
+        assert_eq!(p.job.source_url, "https://job-boards.greenhouse.io/acme/jobs/1");
+    }
+
+    #[test]
+    fn reads_one_smartrecruiters_posting() {
+        // shape of api.smartrecruiters.com/v1/companies/{company}/postings/{id}
+        let p: SrPosting = serde_json::from_value(json!({
+            "id": "744000012345678", "name": "Data Analyst", "releasedDate": "2026-11-20T08:00:00.000Z",
+            "company": { "identifier": "Acme", "name": "Acme Corp" },
+            "location": { "city": "Vadodara", "region": "GJ", "country": "in", "remote": true },
+            "typeOfEmployment": { "label": "Full-time" }, "experienceLevel": { "label": "Mid-Senior Level" },
+            "postingUrl": "https://jobs.smartrecruiters.com/Acme/744000012345678-data-analyst",
+            "jobAd": { "sections": {
+                "companyDescription": { "title": "About us", "text": "<p>We make things.</p>" },
+                "jobDescription": { "title": "Job Description", "text": "<p>Analyse <b>SQL</b> data.</p>" },
+                "qualifications": { "title": "Qualifications", "text": "<ul><li>Excel</li></ul>" }
+            } }
+        }))
+        .unwrap();
+        let p = smartrecruiters_job(p, "Acme");
+        assert_eq!(p.job.title, "Data Analyst");
+        assert_eq!(p.company.as_deref(), Some("Acme Corp"));
+        assert_eq!(p.job.places, vec!["Vadodara".to_string()]);
+        assert_eq!(p.job.work_mode.as_deref(), Some("remote"));
+        assert_eq!(p.job.job_type.as_deref(), Some("Full-time"));
+        assert!(p.job.text.contains("Analyse SQL data.") && p.job.text.contains("Excel"));
+        assert!(!p.job.text.contains("We make things."), "the company blurb isn't the job");
+    }
+
+    #[test]
+    fn reads_one_workday_posting_with_its_employer() {
+        let d: WdDetail = serde_json::from_value(json!({
+            "jobPostingInfo": { "id": "abc", "title": "Analyst", "jobDescription": "<p>Do analysis.</p>", "location": "Pune",
+              "jobReqId": "R-1", "timeType": "Full time", "externalUrl": "https://acme.wd1.myworkdayjobs.com/Careers/job/Pune/Analyst_R-1" },
+            "hiringOrganization": { "name": "Acme Global" }
+        }))
+        .unwrap();
+        assert_eq!(d.hiring_organization.as_ref().and_then(|o| o.name.as_deref()), Some("Acme Global"));
+        let j = workday_job(d.job_posting_info, "acme.wd1.myworkdayjobs.com", "Careers", "/job/Pune/Analyst_R-1", Utc::now());
+        assert_eq!(j.external_id, "R-1");
+        assert_eq!(j.places, vec!["Pune".to_string()]);
+        assert_eq!(j.text, "Do analysis.");
+    }
+
+    #[test]
+    fn jsonld_names_the_employer() {
+        let html = r#"<script type="application/ld+json">{"@type":"JobPosting","title":"Tester","hiringOrganization":{"@type":"Organization","name":"Acme Labs"}}</script>"#;
+        let p = jsonld_postings(html, "https://careers.example.com/jobs/1");
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].company.as_deref(), Some("Acme Labs"));
+        assert_eq!(jsonld_jobs(html, "https://careers.example.com/jobs/1")[0].title, "Tester");
+    }
+
+    #[test]
+    fn reads_one_lever_posting() {
+        let p: LeverPosting = serde_json::from_value(json!({
+            "id": "5f1c-aa", "text": "Frontend Engineer", "createdAt": 1764547200000u64,
+            "categories": { "commitment": "Full-time", "department": "Engineering", "location": "Bengaluru", "allLocations": ["Bengaluru", "Pune"] },
+            "descriptionPlain": "We build hiring tools.",
+            "lists": [{ "text": "Requirements", "content": "<li>3 years of React</li><li>TypeScript</li>" }],
+            "additionalPlain": "Hybrid, 3 days in office.",
+            "hostedUrl": "https://jobs.lever.co/acme/5f1c-aa", "workplaceType": "hybrid"
+        }))
+        .unwrap();
+        let j = lever_job(p);
+        assert_eq!(j.external_id, "5f1c-aa");
+        assert_eq!(j.title, "Frontend Engineer");
+        assert!(j.places.contains(&"Pune".to_string()) && j.places.contains(&"Bengaluru".to_string()));
+        assert!(j.text.contains("Requirements") && j.text.contains("3 years of React") && !j.text.contains("<li>"), "{}", j.text);
+        assert_eq!(j.source_url, "https://jobs.lever.co/acme/5f1c-aa");
+        assert_eq!(j.job_type.as_deref(), Some("Full-time"));
+        assert!(j.posted_at.is_some());
+    }
+
+    #[test]
+    fn finds_one_workable_posting_with_its_employer() {
+        let acc: WorkableAccount = serde_json::from_value(json!({
+            "name": "Acme Software Pvt Ltd",
+            "jobs": [
+                { "title": "QA Engineer", "shortcode": "AAA111", "url": "https://apply.workable.com/j/AAA111", "city": "Vadodara" },
+                { "title": "Data Analyst", "shortcode": "BBB222", "url": "https://apply.workable.com/j/BBB222", "telecommuting": true,
+                  "locations": [{ "city": "Ahmedabad" }], "description": "<p>SQL and <b>Python</b>.</p>", "published_on": "2026-12-01", "experience": "Mid-Senior level" }
+            ]
+        }))
+        .unwrap();
+        let p = workable_find(acc, "bbb222").expect("shortcodes match without case");
+        assert_eq!(p.company.as_deref(), Some("Acme Software Pvt Ltd"));
+        assert_eq!(p.job.title, "Data Analyst");
+        assert_eq!(p.job.places, vec!["Ahmedabad".to_string()]);
+        assert_eq!(p.job.work_mode.as_deref(), Some("remote"));
+        assert!(p.job.text.contains("SQL and Python") && !p.job.text.contains('<'), "{}", p.job.text);
+        assert!(p.job.posted_at.is_some());
+        let none: WorkableAccount = serde_json::from_value(json!({ "name": " ", "jobs": [] })).unwrap();
+        assert!(workable_find(none, "AAA111").is_none(), "a closed job is not found");
+    }
+
+    #[test]
+    fn finds_one_ashby_posting() {
+        let b: AshbyBoard = serde_json::from_value(json!({ "jobs": [
+            { "id": "a1", "title": "Designer", "location": "Pune", "jobUrl": "https://jobs.ashbyhq.com/acme/a1" },
+            { "id": "B2", "title": "Engineer", "location": "Pune", "jobUrl": "https://jobs.ashbyhq.com/acme/B2", "isListed": false }
+        ]}))
+        .unwrap();
+        assert_eq!(ashby_find(b, "b2").map(|p| p.job.title), Some("Engineer".to_string()), "an unlisted job opened by its own link is still read");
+        let b: AshbyBoard = serde_json::from_value(json!({ "jobs": [] })).unwrap();
+        assert!(ashby_find(b, "a1").is_none());
+    }
 
     #[test]
     fn reads_ashby_boards() {
