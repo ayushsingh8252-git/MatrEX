@@ -18,8 +18,10 @@ compose=${COMPOSE:-"docker compose -f docker-compose.yml -f docker-compose.prod.
 # Database: a consistent dump while it runs. Written under a temporary name
 # first, so a failed dump never looks like a good one.
 $compose exec -T db pg_dump -U matrix -d matrix --format=custom > "$DIR/db-$STAMP.dump.part"
-# The dump's own table of contents must read back, and must hold the migrations table.
-docker run --rm -i postgres:17-alpine pg_restore --list < "$DIR/db-$STAMP.dump.part" | grep -q "_sqlx_migrations" \
+# The dump's own table of contents must read back, and must hold the migrations
+# table. Read by the database container's own pg_restore, so always the
+# server's version (an older pg_restore refuses a newer archive format).
+$compose exec -T db pg_restore --list < "$DIR/db-$STAMP.dump.part" | grep -q "_sqlx_migrations" \
   || { echo "$(date -u) backup $STAMP FAILED: the dump doesn't read back"; rm -f "$DIR/db-$STAMP.dump.part"; exit 1; }
 mv "$DIR/db-$STAMP.dump.part" "$DIR/db-$STAMP.dump"
 # Resumes and screenshots.

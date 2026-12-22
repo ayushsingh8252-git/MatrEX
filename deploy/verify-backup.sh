@@ -11,12 +11,24 @@
 #
 #   deploy/verify-backup.sh                    # newest db-*.dump in ~/backups
 #   deploy/verify-backup.sh path/to/db-X.dump  # a given dump (e.g. copied from S3)
+#   PG_IMAGE=postgres:18-alpine deploy/verify-backup.sh ...   # away from the stack
 #
 # Exit 0 only if all of that holds. Writes $DIR/last-verified on success,
 # $DIR/last-verify-failed on failure (deploy/healthcheck.sh reports both).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DIR="${BACKUP_DIR:-$HOME/backups}"
+compose=${COMPOSE:-"docker compose -f docker-compose.yml -f docker-compose.prod.yml"}
+# The live database's own image, so the restore runs on the server's version
+# (an older pg_restore refuses a newer archive format); else the one
+# docker-compose.yml names.
+pg_image() {
+  local id img
+  id=$($compose ps -q db 2>/dev/null | head -1 || true)
+  img=$([ -n "$id" ] && docker inspect --format '{{.Config.Image}}' "$id" 2>/dev/null || true)
+  [ -n "$img" ] || img=$(grep -m1 -oE 'postgres:[0-9A-Za-z._-]+' docker-compose.yml || true)
+  echo "${PG_IMAGE:-${img:-postgres:17-alpine}}"
+}
 dump="${1:-$(ls -1t "$DIR"/db-*.dump 2>/dev/null | head -1 || true)}"
 fail() {
   echo "verify-backup FAILED: $*"
@@ -30,8 +42,9 @@ scratch="matrix-verify-backup-$$"
 cleanup() { docker rm -f "$scratch" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-echo "1/4 $dump ($(wc -c < "$dump") bytes)"
-docker run -d --name "$scratch" --network none -e POSTGRES_USER=matrix -e POSTGRES_PASSWORD=verify-only -e POSTGRES_DB=matrix postgres:17-alpine >/dev/null
+image=$(pg_image)
+echo "1/4 $dump ($(wc -c < "$dump") bytes), restored with $image"
+docker run -d --name "$scratch" --network none -e POSTGRES_USER=matrix -e POSTGRES_PASSWORD=verify-only -e POSTGRES_DB=matrix "$image" >/dev/null
 for _ in $(seq 1 60); do docker exec "$scratch" pg_isready -h 127.0.0.1 -U matrix -d matrix >/dev/null 2>&1 && break; sleep 1; done
 
 echo "2/4 restore into a throwaway database"

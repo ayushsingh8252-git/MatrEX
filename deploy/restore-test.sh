@@ -11,6 +11,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 compose=${COMPOSE:-"docker compose -f docker-compose.yml -f docker-compose.prod.yml"}
+# The live database's own image, so the restore runs on the server's version
+# (an older pg_restore refuses a newer archive format); else the one
+# docker-compose.yml names.
+pg_image() {
+  local id img
+  id=$($compose ps -q db 2>/dev/null | head -1 || true)
+  img=$([ -n "$id" ] && docker inspect --format '{{.Config.Image}}' "$id" 2>/dev/null || true)
+  [ -n "$img" ] || img=$(grep -m1 -oE 'postgres:[0-9A-Za-z._-]+' docker-compose.yml || true)
+  echo "${PG_IMAGE:-${img:-postgres:17-alpine}}"
+}
 work=$(mktemp -d)
 scratch="matrix-restore-test-$$"
 cleanup() { docker rm -f "$scratch" >/dev/null 2>&1 || true; rm -rf "$work"; }
@@ -21,8 +31,9 @@ $compose exec -T db pg_dump -U matrix -d matrix --format=custom > "$work/db.dump
 $compose exec -T api tar -C /data -czf - uploads > "$work/uploads.tgz"
 echo "    db.dump $(wc -c < "$work/db.dump") bytes, uploads.tgz $(wc -c < "$work/uploads.tgz") bytes"
 
-echo "2/5 fresh database"
-docker run -d --name "$scratch" -e POSTGRES_USER=matrix -e POSTGRES_PASSWORD=restore-test -e POSTGRES_DB=matrix postgres:17-alpine >/dev/null
+image=$(pg_image)
+echo "2/5 fresh database ($image)"
+docker run -d --name "$scratch" -e POSTGRES_USER=matrix -e POSTGRES_PASSWORD=restore-test -e POSTGRES_DB=matrix "$image" >/dev/null
 # TCP: the image's temporary init server listens on the socket only
 for _ in $(seq 1 60); do docker exec "$scratch" pg_isready -h 127.0.0.1 -U matrix -d matrix >/dev/null 2>&1 && break; sleep 1; done
 
