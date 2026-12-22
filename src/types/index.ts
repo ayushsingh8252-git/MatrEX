@@ -19,19 +19,43 @@ export type Industry =
   | "PropTech"
   | "GovTech"
   | "Security & Telecom"
-  | "Digital Operations";
+  | "Digital Operations"
+  | "E-commerce";
 
 /** How the career-page URL was checked during research. */
 export type CareerPageStatus =
   | "verified" // URL linked from the official site and loaded during research
   | "not_verified"; // no official career page could be confirmed
 
-/** What kind of Gujarat footprint the company has. */
-export type GujaratPresence = "Headquarters" | "Office" | "Development Centre" | "Hiring location";
+/** What kind of footprint the company has. */
+export type CompanyPresence = "Headquarters" | "Office" | "Development Centre" | "Hiring location";
+
+/** Indian states currently covered by the directory. */
+export const INDIAN_STATES = [
+  "Gujarat",
+  "Karnataka",
+  "Tamil Nadu",
+  "Telangana",
+  "Kerala",
+  "Andhra Pradesh",
+] as const;
+export type IndianState = (typeof INDIAN_STATES)[number];
 
 /** Gujarat cities the directory covers. */
 export const GUJARAT_CITIES = ["Ahmedabad", "Vadodara", "Gandhinagar", "Surat", "Rajkot"] as const;
 export type GujaratCity = (typeof GUJARAT_CITIES)[number];
+
+/** Cities covered across all listed states. */
+export const INDIAN_CITIES = [
+  ...GUJARAT_CITIES,
+  "Bengaluru",
+  "Chennai",
+  "Hyderabad",
+  "Thiruvananthapuram",
+  "Kochi",
+  "Visakhapatnam",
+] as const;
+export type CompanyCity = (typeof INDIAN_CITIES)[number];
 
 export interface CompanySource {
   label: string;
@@ -52,9 +76,11 @@ export interface Company {
   applyEmail?: string;
   industry: Industry;
   tags: string[];
-  /** The Gujarat city of the office below. */
-  city: GujaratCity;
-  presence: GujaratPresence;
+  /** Defaults to Gujarat for legacy records that predate multi-state coverage. */
+  state?: IndianState;
+  /** The city of the office below. */
+  city: CompanyCity;
+  presence: CompanyPresence;
   /** Address or locality as published on the official site, if any. */
   gujaratAddress?: string;
   headquarters: string;

@@ -27,6 +27,8 @@ struct SeedCompany {
     industry: String,
     tags: Vec<String>,
     presence: String,
+    #[serde(default = "default_state")]
+    state: String,
     city: String,
     gujarat_address: Option<String>,
     headquarters: String,
@@ -36,6 +38,10 @@ struct SeedCompany {
     verified_on: NaiveDate,
     #[serde(default)]
     featured: bool,
+}
+
+fn default_state() -> String {
+    "Gujarat".to_string()
 }
 
 #[derive(Deserialize)]
@@ -51,12 +57,12 @@ pub async fn run(db: &sqlx::PgPool, demo_jobs: bool) -> anyhow::Result<()> {
     for c in &companies {
         sqlx::query(
             "INSERT INTO companies (id, name, initials, tint, website, career_page_url, career_page_status, industry, tags, \
-               presence, city, gujarat_address, headquarters, founded, description, sources, verified_on, featured, apply_email) \
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) \
+               presence, state, city, gujarat_address, headquarters, founded, description, sources, verified_on, featured, apply_email) \
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) \
              ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, initials = EXCLUDED.initials, tint = EXCLUDED.tint, \
                website = EXCLUDED.website, career_page_url = EXCLUDED.career_page_url, \
                career_page_status = EXCLUDED.career_page_status, industry = EXCLUDED.industry, tags = EXCLUDED.tags, \
-               presence = EXCLUDED.presence, city = EXCLUDED.city, gujarat_address = EXCLUDED.gujarat_address, \
+               presence = EXCLUDED.presence, state = EXCLUDED.state, city = EXCLUDED.city, gujarat_address = EXCLUDED.gujarat_address, \
                headquarters = EXCLUDED.headquarters, founded = EXCLUDED.founded, description = EXCLUDED.description, \
                sources = EXCLUDED.sources, verified_on = EXCLUDED.verified_on, featured = EXCLUDED.featured, \
                apply_email = EXCLUDED.apply_email, updated_at = now()",
@@ -71,6 +77,7 @@ pub async fn run(db: &sqlx::PgPool, demo_jobs: bool) -> anyhow::Result<()> {
         .bind(&c.industry)
         .bind(&c.tags)
         .bind(&c.presence)
+        .bind(&c.state)
         .bind(&c.city)
         .bind(&c.gujarat_address)
         .bind(&c.headquarters)

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { BadgeCheck, Building2, Info, MapPin, Search, SearchX } from "lucide-react";
-import { GUJARAT_CITIES, type GujaratCity, type Industry } from "@/types";
+import { INDIAN_CITIES, INDIAN_STATES, type CompanyCity, type IndianState, type Industry } from "@/types";
 import { useCatalog } from "@/hooks/useCatalog";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { PageHeader } from "@/components/layout/AppLayout";
@@ -21,7 +21,8 @@ export default function Companies() {
   const [industry, setIndustry] = useState<Industry | "all">("all");
   const [career, setCareer] = useState<CareerFilter>("all");
   const [hqOnly, setHqOnly] = useState(false);
-  const [city, setCity] = useState<GujaratCity | "all">("all");
+  const [stateFilter, setStateFilter] = useState<IndianState | "all">("all");
+  const [city, setCity] = useState<CompanyCity | "all">("all");
   const [sort, setSort] = useState<SortKey>("name");
 
   const industries = useMemo(() => {
@@ -31,12 +32,23 @@ export default function Companies() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
   }, [catalog]);
 
+  const states = useMemo(() => {
+    if (!catalog) return [];
+    return INDIAN_STATES.map((name) => [
+      name,
+      catalog.companies.filter((c) => (c.state ?? "Gujarat") === name).length,
+    ] as const).filter(([, count]) => count > 0);
+  }, [catalog]);
+
   const cities = useMemo(() => {
     if (!catalog) return [];
-    return GUJARAT_CITIES.map((name) => [name, catalog.companies.filter((c) => c.city === name).length] as const).filter(
-      ([, count]) => count > 0,
-    );
-  }, [catalog]);
+    return INDIAN_CITIES.map((name) => [
+      name,
+      catalog.companies.filter(
+        (c) => c.city === name && (stateFilter === "all" || (c.state ?? "Gujarat") === stateFilter),
+      ).length,
+    ] as const).filter(([, count]) => count > 0);
+  }, [catalog, stateFilter]);
 
   const results = useMemo(() => {
     if (!catalog) return [];
@@ -48,12 +60,13 @@ export default function Companies() {
         if (industry !== "all" && c.industry !== industry) return false;
         if (career !== "all" && c.careerPageStatus !== career) return false;
         if (hqOnly && c.presence !== "Headquarters") return false;
+        if (stateFilter !== "all" && (c.state ?? "Gujarat") !== stateFilter) return false;
         if (city !== "all" && c.city !== city) return false;
         return true;
       })
       .map((c) => ({ company: c, roles: openRoles(c.id) }))
       .sort((a, b) => (sort === "roles" ? b.roles - a.roles : a.company.name.localeCompare(b.company.name)));
-  }, [catalog, q, industry, career, hqOnly, city, sort]);
+  }, [catalog, q, industry, career, hqOnly, stateFilter, city, sort]);
 
   const stats = catalog && {
     total: catalog.companies.length,
@@ -67,6 +80,7 @@ export default function Companies() {
     setIndustry("all");
     setCareer("all");
     setHqOnly(false);
+    setStateFilter("all");
     setCity("all");
   };
 
@@ -74,14 +88,14 @@ export default function Companies() {
     <>
       <PageHeader
         title="Company directory"
-        description="Digital-first technology companies with a researched office in Gujarat — each linked to its official website and career page."
+        description="Digital-first technology companies with researched offices in Gujarat and Karnataka — each linked to its official website."
       />
 
       <div className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-ink-200 bg-ink-200 md:grid-cols-4">
         {[
           { label: "Companies", value: stats?.total, icon: Building2 },
           { label: "Verified career pages", value: stats?.verified, icon: BadgeCheck },
-          { label: "Headquartered in Gujarat", value: stats?.hq, icon: MapPin },
+          { label: "Headquartered in directory", value: stats?.hq, icon: MapPin },
           { label: "Industries", value: stats?.industries, icon: Info },
         ].map(({ label, value, icon: Icon }) => (
           <div key={label} className="bg-white px-5 py-4">
@@ -121,8 +135,19 @@ export default function Companies() {
         ))}
         <span className="mx-1 hidden h-5 w-px bg-ink-200 sm:block" />
         <Chip active={hqOnly} onClick={() => setHqOnly((v) => !v)}>
-          <MapPin className="size-3" /> HQ in Gujarat
+          <MapPin className="size-3" /> Headquarters only
         </Chip>
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <Chip active={stateFilter === "all"} onClick={() => setStateFilter("all")}>
+          All states
+        </Chip>
+        {states.map(([name, count]) => (
+          <Chip key={name} active={stateFilter === name} onClick={() => setStateFilter(stateFilter === name ? "all" : name)}>
+            {name} <span className="opacity-60 tabular-nums">{count}</span>
+          </Chip>
+        ))}
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -165,9 +190,9 @@ export default function Companies() {
         <strong className="font-semibold text-ink-900">How this directory was verified.</strong> Researched on{" "}
         {formatDate(GUJARAT_VERIFIED_ON)} from each company's official website. A career page is marked verified only when it is
         linked from the official site and loaded during research; otherwise it is left blank and labelled “not verified”.
-        Gujarat presence and city come from official contact pages, office lists or job locations.{" "}
+        Presence and city come from official contact pages, office lists or job locations.{" "}
         {catalog?.hasLive
-          ? "Role counts are open Gujarat listings read from each company's official careers source."
+          ? "Role counts are open listings read from each company's official careers source."
           : "Role counts are demo data."}
       </Notice>
     </>

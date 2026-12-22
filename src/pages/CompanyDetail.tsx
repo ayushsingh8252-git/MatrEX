@@ -154,7 +154,7 @@ export default function CompanyDetail() {
                     : source && !source.automated
                       ? `MATRIX can't read openings from this career page automatically (${source.note?.toLowerCase() ?? "no machine-readable listings"}). Check the official career page.`
                       : source?.lastSuccessAt
-                        ? "No Gujarat openings are published on the official source right now."
+                        ? "No openings are published on the official source right now."
                         : "No openings have been discovered for this company yet."
                 }
               />

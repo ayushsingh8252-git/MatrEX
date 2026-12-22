@@ -22,6 +22,7 @@ pub struct Company {
     pub industry: String,
     pub tags: Vec<String>,
     pub presence: String,
+    pub state: String,
     pub city: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gujarat_address: Option<String>,
@@ -35,7 +36,7 @@ pub struct Company {
 }
 
 pub const COMPANY_COLUMNS: &str = "id, name, initials, tint, website, career_page_url, career_page_status, industry, tags, \
-     presence, city, gujarat_address, headquarters, founded, description, sources, verified_on, featured, apply_email";
+     presence, state, city, gujarat_address, headquarters, founded, description, sources, verified_on, featured, apply_email";
 
 /* -------------------------------------------------------------------- job */
 

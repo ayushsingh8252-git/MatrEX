@@ -25,7 +25,7 @@ export function CompanyCard({ company, openRoles, live = false }: { company: Com
         <Badge tone="outline">{company.industry}</Badge>
         <Badge tone="outline">
           <MapPin className="size-3" />
-          {company.presence}
+          {company.city}, {company.state ?? "Gujarat"}
         </Badge>
       </div>
 
