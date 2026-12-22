@@ -16,9 +16,10 @@ let cookie = "";
 let passed = 0;
 const failures = [];
 
-async function call(method, path, { json, form, raw } = {}) {
-  const headers = {};
-  if (cookie) headers.cookie = cookie;
+async function call(method, path, { json, form, raw, headers: extra = {}, as } = {}) {
+  const headers = { ...extra };
+  const jar = as ?? cookie;
+  if (jar) headers.cookie = jar;
   let body;
   if (json !== undefined) {
     headers["content-type"] = "application/json";
@@ -30,7 +31,8 @@ async function call(method, path, { json, form, raw } = {}) {
   }
   const res = await fetch(BASE + path, { method, headers, body });
   const set = res.headers.get("set-cookie");
-  if (set) cookie = set.split(";")[0].endsWith("=") ? "" : set.split(";")[0];
+  // `as`: a call made with another session's cookie leaves this one alone
+  if (set && as === undefined) cookie = set.split(";")[0].endsWith("=") ? "" : set.split(";")[0];
   const type = res.headers.get("content-type") ?? "";
   const data = type.includes("json") ? await res.json() : await res.arrayBuffer();
   return { status: res.status, data, headers: res.headers };
@@ -395,12 +397,39 @@ check("unknown run 404", r.status === 404);
 await call("DELETE", `/api/me/applications/${agentApp.id}`);
 await call("DELETE", `/api/me/applications/${cancelApp.id}`);
 
+// --- beta feedback
+r = await call("POST", "/api/me/feedback", { json: { kind: "problem", message: "  The Apply button did nothing.  ", page: "/jobs?x=1", runId: "00000000-0000-0000-0000-000000000000" } });
+check("feedback sent", r.status === 200 && r.data.kind === "problem" && r.data.message === "The Apply button did nothing." && r.data.status === "new", JSON.stringify(r.data));
+check("feedback keeps only the app path, and no run that isn't yours", r.data.page === "/jobs" && r.data.runId === null);
+const feedbackId = r.data.id;
+r = await call("POST", "/api/me/feedback", { json: { kind: "rant", message: "" } });
+check("feedback without a kind or message refused", r.status === 422 && r.data.error.fields.kind && r.data.error.fields.message, JSON.stringify(r.data));
+r = await call("POST", "/api/me/feedback", { json: { kind: "idea", message: "x".repeat(4001) } });
+check("feedback over 4000 characters refused", r.status === 422);
+r = await call("GET", "/api/me/feedback");
+check("feedback listed", r.status === 200 && r.data.length === 1 && r.data[0].id === feedbackId);
+r = await call("GET", "/api/admin/feedback");
+check("operator inbox needs the admin token", r.status === 401 || r.status === 404);
+
+// --- requests from other sites (CSRF): refused when they carry the session
+const SAME_ORIGIN = process.env.SMOKE_ORIGIN ?? "http://localhost:5173";
+const current = (await call("GET", "/api/me/settings")).data; // written back unchanged
+r = await call("PUT", "/api/me/settings", { json: current, headers: { origin: "https://evil.example" } });
+check("write from another site refused", r.status === 403 && /didn't come from MATRIX/.test(r.data.error?.message ?? ""), `${r.status}`);
+r = await call("PUT", "/api/me/settings", { json: current, headers: { "sec-fetch-site": "same-site" } });
+check("write from a sibling subdomain refused", r.status === 403);
+r = await call("PUT", "/api/me/settings", { json: current, headers: { origin: SAME_ORIGIN, "sec-fetch-site": "same-origin" } });
+check("write from MATRIX itself accepted", r.status === 200 && r.data.minMatchForAlerts === current.minMatchForAlerts, `${r.status}`);
+r = await call("GET", "/api/me/profile", { headers: { origin: "https://evil.example" } });
+check("reads are not blocked by the origin check (CORS guards those)", r.status === 200);
+
 // --- activity + export
 r = await call("GET", "/api/me/activity");
 check("activity derived from real events", r.status === 200 && r.data.some((a) => a.title === "Moved to Interview") && r.data.some((a) => a.title === "Resume uploaded"));
 r = await call("GET", "/api/me/export");
 const exported = r.data;
 check("data export", r.status === 200 && exported.account.email === email && exported.applications.length === 1 && Array.isArray(exported.notifications) && exported.answers?.standard.some((s) => s.answer === "15 days") && Array.isArray(exported.agentRuns));
+check("data export includes feedback", exported.feedback?.length === 1 && exported.feedback[0].id === feedbackId);
 
 // --- remove resume / application
 r = await call("DELETE", "/api/me/resume");
@@ -421,6 +450,24 @@ r = await call("POST", "/api/auth/login", { json: { email: email.toUpperCase(), 
 check("login (case-insensitive email)", r.status === 200 && cookie.startsWith("matrix_session="));
 r = await call("GET", "/api/me/profile");
 check("data persisted across sessions", r.status === 200 && r.data.currentRole === "Full-Stack Developer");
+
+// --- sign out of all devices
+{
+  const first = cookie;
+  r = await call("POST", "/api/auth/login", { json: { email, password } });
+  const second = cookie;
+  check("a second session", r.status === 200 && second && second !== first);
+  r = await call("GET", "/api/me/profile", { as: first });
+  check("the first session still works", r.status === 200);
+  r = await call("POST", "/api/auth/logout-all");
+  check("sign out everywhere", r.status === 204 && cookie === "");
+  r = await call("GET", "/api/me/profile", { as: first });
+  check("the other session ended too", r.status === 401);
+  r = await call("GET", "/api/me/profile", { as: second });
+  check("and this one", r.status === 401);
+  r = await call("POST", "/api/auth/login", { json: { email, password } });
+  check("can sign in again", r.status === 200 && cookie.startsWith("matrix_session="));
+}
 
 // --- delete account
 r = await call("DELETE", "/api/me", { json: { password: "nope" } });

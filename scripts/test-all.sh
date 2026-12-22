@@ -78,22 +78,28 @@ TELEGRAM_API_BASE=http://host.docker.internal:8099"
 printf '%s\nCANARY_FIRST_SECONDS=9999999\nANTHROPIC_API_KEY=test-key-not-real\nANTHROPIC_BASE_URL=http://host.docker.internal:8098\n' "$COMMON" >"$TMP/claude.env"
 printf '%s\nCANARY_FIRST_SECONDS=5\n' "$COMMON" >"$TMP/reliability.env"
 printf '%s\nCANARY_FIRST_SECONDS=9999999\nGROQ_API_KEY=test-key-not-real\nGROQ_BASE_URL=http://host.docker.internal:18090\n' "$COMMON" >"$TMP/groq.env"
+printf '%s\nCANARY_FIRST_SECONDS=9999999\nALERT_WEBHOOK_URL=http://host.docker.internal:18095/hook\nALERT_INTERVAL_SECS=5\nALERT_WORKER_OFFLINE_SECS=30\nALERT_QUEUE_STUCK_SECS=30\n' "$COMMON" >"$TMP/ops.env"
 
 # 1. code without services
 run "Rust unit tests" docker run --rm -v "$HOSTROOT/server:/src" -v matrix-cargo-registry:/usr/local/cargo/registry \
   -v matrix-cargo-target-test:/target -e CARGO_TARGET_DIR=/target -w /src rust:1-bookworm cargo test --locked
 run "Web build and typecheck" npm run build
 run "Form filler fixtures" node scripts/fill-fixtures.mjs
+run "Host health check (deploy/healthcheck.sh)" node scripts/healthcheck-e2e.mjs
 note "worker image"
 docker build -q -f worker/Dockerfile -t matrix-worker . >>"$LOG" 2>&1 || { RESULTS+=("FAIL  worker image build"); FAILED=$((FAILED + 1)); }
 run "Browser egress security" node scripts/egress-e2e.mjs
 run "ATS regression (vendor mocks)" node scripts/ats-regression.mjs
+note "web image"
+docker build -q -f deploy/web.Dockerfile -t matrix-web . >>"$LOG" 2>&1 || { RESULTS+=("FAIL  web image build"); FAILED=$((FAILED + 1)); }
 
 # 2. the cloud browser, AI drafts, the extension, limits (mock Claude)
 note "stack: mock Claude"
 if stack_up mxall-e2e "$TMP/claude.env"; then
   export COMPOSE_PROJECT_NAME=mxall-e2e
   run "API smoke" node scripts/api-smoke.mjs
+  run "Student isolation" node scripts/isolation-e2e.mjs
+  run "Web headers and CSP (built app, Chromium)" node scripts/csp-e2e.mjs
   run "Cloud browser end to end" node scripts/browser-e2e.mjs
   run "AI email drafts end to end" node scripts/llm-e2e.mjs
   run "Extension end to end" node scripts/extension-e2e.mjs
@@ -127,10 +133,19 @@ fi
 stack_down mxall-groq-e2e "$TMP/groq.env"
 kill "$GROQ_PID" 2>/dev/null
 
-# 5. nothing reached a real site
+# 5. operations alerts: stops the worker and the database on purpose
+note "stack: operations alerts"
+if stack_up mxall-ops-e2e "$TMP/ops.env"; then
+  COMPOSE_PROJECT_NAME=mxall-ops-e2e run "Operations alerts end to end" node scripts/ops-e2e.mjs
+else
+  RESULTS+=("FAIL  operations stack didn't start"); FAILED=$((FAILED + 1))
+fi
+stack_down mxall-ops-e2e "$TMP/ops.env"
+
+# 6. nothing reached a real site
 note "isolation"
 crawled=$(cat "$TMP"/*.crawl 2>/dev/null | wc -l)
-outside=$(cat "$TMP"/mxall-e2e.readiness "$TMP"/mxall-groq-e2e.readiness 2>/dev/null | wc -l)
+outside=$(cat "$TMP"/mxall-e2e.readiness "$TMP"/mxall-groq-e2e.readiness "$TMP"/mxall-ops-e2e.readiness 2>/dev/null | wc -l)
 if [ "$crawled" -eq 0 ] && [ "$outside" -eq 0 ]; then
   RESULTS+=("PASS  isolation: no crawl, no readiness check of real forms")
 else
