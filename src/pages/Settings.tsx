@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
-import { Bell, Download, Lock, LogOut, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+import { Bell, Download, Lock, LogOut, MonitorX, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAppState } from "@/store/AppState";
 import { PageHeader } from "@/components/layout/AppLayout";
@@ -17,6 +17,7 @@ import { ApplicationAnswersCard } from "@/components/settings/ApplicationAnswers
 import { ExtensionCard } from "@/components/settings/ExtensionCard";
 import { AuditCard } from "@/components/settings/AuditCard";
 import { MemoryCard } from "@/components/settings/MemoryCard";
+import { FeedbackCard } from "@/components/settings/FeedbackCard";
 
 export default function Settings() {
   useDocumentTitle("Settings");
@@ -26,6 +27,7 @@ export default function Settings() {
   const [password, setPassword] = useState("");
   const [deleteError, setDeleteError] = useState<string>();
   const [deleting, setDeleting] = useState(false);
+  const [endingAll, setEndingAll] = useState(false);
   // Google (and Telegram) accounts have no password: they type DELETE instead.
   const noPassword = user?.hasPassword === false;
 
@@ -44,6 +46,18 @@ export default function Settings() {
       setDeleteError(e instanceof ApiError ? (e.fields.password ?? e.fields.confirm ?? e.message) : "Could not delete the account.");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const logoutEverywhere = async () => {
+    setEndingAll(true);
+    try {
+      await logout(() => navigate("/login", { replace: true }), true);
+      notify({ tone: "success", title: "Signed out everywhere", description: "Every browser, and the extension, now needs to sign in again." });
+    } catch (e) {
+      notify({ tone: "warning", title: "Couldn't sign out everywhere", description: e instanceof ApiError ? e.message : "Try again." });
+    } finally {
+      setEndingAll(false);
     }
   };
 
@@ -106,6 +120,8 @@ export default function Settings() {
 
         <AuditCard />
 
+        <FeedbackCard />
+
         <Card>
           <CardHeader title="Your data & account" description={user ? `Signed in as ${user.email}${user.google ? " with Google" : ""} · member since ${formatDate(user.createdAt)}` : undefined} action={<UserRound className="size-4 text-ink-400" />} />
           <div className="space-y-4 px-5 pt-3 pb-5">
@@ -123,7 +139,13 @@ export default function Settings() {
               >
                 Log out
               </Button>
+              <Button variant="secondary" leftIcon={<MonitorX className="size-4" />} disabled={endingAll} onClick={logoutEverywhere}>
+                {endingAll ? "Signing out…" : "Sign out of all devices"}
+              </Button>
             </div>
+            <p className="text-[12.5px] text-ink-500">
+              What MATRIX keeps, who sees it and for how long: <Link to="/privacy" className="underline">privacy</Link>.
+            </p>
             <Notice tone="ink">
               Deleting your account permanently removes your profile, resume file, tracked applications, saved jobs and
               settings. This cannot be undone.

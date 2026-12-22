@@ -311,6 +311,21 @@ export function setUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorized = fn;
 }
 
+export type FeedbackKind = "problem" | "idea" | "question" | "other";
+
+/** A message the student sent the MATRIX team from Settings, with any reply. */
+export interface BetaFeedback {
+  id: string;
+  kind: FeedbackKind;
+  message: string;
+  page: string | null;
+  runId: string | null;
+  status: "new" | "seen" | "resolved";
+  reply: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 async function http<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, credentials: "include", headers: {} };
   if (body instanceof FormData) init.body = body;
@@ -374,6 +389,8 @@ export const api = {
   login: (email: string, password: string) =>
     http<{ user: SessionUser }>("POST", "/auth/login", { email, password }).then((r) => r.user),
   logout: () => http<void>("POST", "/auth/logout"),
+  /** Ends every session and extension connection of this account, this one too. */
+  logoutAll: () => http<void>("POST", "/auth/logout-all"),
   /** Which ways to sign in the server offers. */
   providers: () => http<{ password: boolean; google: boolean }>("GET", "/auth/providers"),
   /** Full-page address that starts Sign in with Google (returns to `next`). */
@@ -525,6 +542,9 @@ export const api = {
   disconnectExtension: () => http<ExtensionStatus>("DELETE", "/me/extension"),
 
   exportUrl: `${API_BASE_URL}/api/me/export`,
+  myFeedback: () => http<BetaFeedback[]>("GET", "/me/feedback"),
+  sendFeedback: (body: { kind: FeedbackKind; message: string; page?: string; runId?: string }) =>
+    http<BetaFeedback>("POST", "/me/feedback", body),
   /** Password for password accounts; `confirm: "DELETE"` for the others. */
   deleteAccount: (password: string, confirm = "") => http<void>("DELETE", "/me", { password, confirm }),
 

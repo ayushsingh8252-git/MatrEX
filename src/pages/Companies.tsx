@@ -88,7 +88,7 @@ export default function Companies() {
     <>
       <PageHeader
         title="Company directory"
-        description="Digital-first technology companies with researched offices in Gujarat and Karnataka — each linked to its official website."
+        description="Digital-first technology companies with researched offices in Gujarat, Karnataka, Tamil Nadu, Telangana, Kerala and Andhra Pradesh — each linked to its official website."
       />
 
       <div className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-ink-200 bg-ink-200 md:grid-cols-4">

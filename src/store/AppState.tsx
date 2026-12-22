@@ -35,7 +35,8 @@ interface AppState {
    * local session is cleared: navigate away there so protected routes don't
    * bounce to /login first.
    */
-  logout: (beforeClear?: () => void) => Promise<void>;
+  /** `everywhere`: also end every other session and extension connection. */
+  logout: (beforeClear?: () => void, everywhere?: boolean) => Promise<void>;
   deleteAccount: (password: string, beforeClear?: () => void) => Promise<void>;
 
   candidate: Candidate;
@@ -205,7 +206,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(
-    async (beforeClear?: () => void) => {
+    async (beforeClear?: () => void, everywhere = false) => {
+      if (everywhere) {
+        // only end the session here once the server has ended them all
+        await api.logoutAll();
+        endSession(beforeClear);
+        return;
+      }
       try {
         await api.logout();
       } finally {

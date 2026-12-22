@@ -22,6 +22,7 @@ const Settings = lazy(() => import("@/pages/Settings"));
 const Login = lazy(() => import("@/pages/Login"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const RemoveContact = lazy(() => import("@/pages/RemoveContact"));
+const Privacy = lazy(() => import("@/pages/Privacy"));
 const ReachOut = lazy(() => import("@/pages/ReachOut"));
 
 function PageFallback() {
@@ -57,6 +58,7 @@ export default function App() {
           </Route>
           <Route path="login" element={<Login />} />
           <Route path="remove-contact" element={<RemoveContact />} />
+          <Route path="privacy" element={<Privacy />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>

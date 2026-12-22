@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { ArrowRight, BadgeCheck, Info, ShieldCheck } from "lucide-react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { ApiError, useAppState } from "@/store/AppState";
@@ -204,7 +204,8 @@ export default function Login() {
             {passwordForm
               ? "Passwords are hashed with Argon2 and never stored in plain text."
               : "MATRIX only gets your name and email address from Google, never your password or your mail."}{" "}
-            MATRIX never contacts employers without your approval.
+            MATRIX never contacts employers without your approval.{" "}
+            <Link to="/privacy" className="underline">How MATRIX handles your data</Link>.
           </p>
         </div>
       </div>

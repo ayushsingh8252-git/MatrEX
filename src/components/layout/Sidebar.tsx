@@ -1,5 +1,5 @@
-import { NavLink, useNavigate } from "react-router";
-import { Bot, Building2, FileText, KanbanSquare, LayoutGrid, Link2, LogOut, Search, Settings, Users, X } from "lucide-react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { Bot, Building2, FileText, KanbanSquare, LayoutGrid, Link2, LogOut, MessageSquareText, Search, Settings, Users, X } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { ProgressBar } from "@/components/ui/Feedback";
 import { useAppState } from "@/store/AppState";
@@ -21,6 +21,7 @@ export const APP_NAV = [
 export function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
   const { candidate, applications, logout } = useAppState();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { percent } = profileCompletion(candidate);
   const pending = applications.filter((a) => a.status === "Awaiting Approval").length;
 
@@ -74,6 +75,16 @@ export function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onCl
             )}
           </NavLink>
         ))}
+        <Link
+          to="/settings#feedback"
+          state={{ from: pathname }}
+          onClick={onNavigate}
+          className="group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] font-medium text-ink-600 transition hover:bg-white hover:text-ink-950 hover:shadow-card"
+        >
+          <MessageSquareText className="size-4 text-ink-400 group-hover:text-ink-700" />
+          <span className="flex-1">Send feedback</span>
+          <span className="rounded bg-amber-100 px-1.5 font-mono text-[9.5px] font-semibold tracking-wide text-amber-800 uppercase">Beta</span>
+        </Link>
       </nav>
 
       <div className="m-3 rounded-2xl border-2 border-ink-950 bg-white p-3.5 shadow-[4px_4px_0_rgb(10_13_18)]">
