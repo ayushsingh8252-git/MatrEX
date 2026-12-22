@@ -30,7 +30,7 @@ const W = existsSync("/tmp/w/forms.mjs") ? "/tmp/w" : join(root, "worker");
 const load = (f) => import(pathToFileURL(join(W, f)).href);
 const { APPLY, applyEmail, captchaIn, captchaPassed, checkForm, checkReady, clickApply, emailRoutes, fillForm, fillSteps, findBlock, findGate, findWall, formFrame, guardedContext, open, pressSubmit, readyAfterCheck } = await load("forms.mjs");
 const { ADAPTERS, CUSTOM, Pipeline, STATES, canMove, capabilityReport, detectAdapter, pickAdapter, stopState } = await load("adapters.mjs");
-const { emailFromUrl, judgeOutcome } = await load("readiness.mjs");
+const { emailFromUrl, formState, judgeOutcome } = await load("readiness.mjs");
 
 /* ------------------------------------------------------- the employers */
 const page = (f) => readFileSync(join(root, "scripts/fixtures/ats", f), "utf8");
@@ -470,6 +470,19 @@ await test("An Apply button under a banner that never moves still opens the form
   ok("nothing was sent to the employer", !sent.some((s) => s.host.startsWith("jobs")));
 });
 
+await test("Employer questions are named by the question, not by their first option (Recruitee)", async (ok, use) => {
+  const s = use(await apply(at("jobs", "/recruitee-questions")));
+  const req = s.v.blockers.find((b) => b.code === "required");
+  const items = req?.items ?? [];
+  ok("not ready: the employer's questions are the candidate's", !s.v.ready && !!req, s.v.blockers);
+  ok("each named by its question", items.includes("Are you a US citizen?") && items.some((i) => /highest level clearance/.test(i)) && items.includes("Which office locations can you work from?"), items);
+  ok("no option given as a question, nor the form-wide legend", !items.some((i) => /^(Yes|No|None|Secret|Alexandria|Chantilly)\b|Your application/.test(i)), items);
+  // the page's own reading (used when the filler reports nothing missing, and by the nightly check and probe)
+  const page = (await s.frame.evaluate(formState, "")).required;
+  ok("the page's reading names the questions too", page.includes("Are you a US citizen?") && page.includes("Which office locations can you work from?") && !page.some((i) => /^(Yes|No|None|Secret|Alexandria|Chantilly)\b|Your application/.test(i)), page);
+  ok("the name and email were filled", (await s.val("#input-name")) === "Asha Patel" && (await s.val("#input-email")) === "asha@example.com");
+  ok("no answer was chosen for the candidate", !(await s.on("#q1-yes")) && !(await s.on("#q1-no")) && !(await s.on("#q2-none")) && !(await s.on("#q3-a")));
+});
 await test("An Apply button that listens late still opens the form; one that works is clicked once", async (ok, use) => {
   const before = sent.length;
   const { ctx, p } = use(await jobPage("/apply-late"));

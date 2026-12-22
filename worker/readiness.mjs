@@ -74,6 +74,24 @@ export function formState(resumeName) {
     const t = clean(by) || clean(el.getAttribute("aria-label")) || clean(l?.textContent) || clean(host?.getAttribute("label")) || clean(el.placeholder) || clean(el.getAttribute("formcontrolname") || el.name || el.id);
     return t.replace(/\s*[*✱]\s*$/, "").slice(0, 160);
   };
+  // A radio group, or a group of checkboxes, answers the question in its
+  // legend or its group's label: label(el) would name the first option
+  // ("Yes"), which the candidate can't act on (live Recruitee, 23 Dec 2026).
+  // Only a box holding this one question counts: a fieldset around the
+  // whole form ("Application") would name every question the same.
+  const only = (box, el) => !!box && [...box.querySelectorAll("input:not([type=hidden]), select, textarea")].every((f) => f.type === el.type && (el.type !== "radio" || f.name === el.name));
+  const question = (el) => {
+    const fs = only(el.closest("fieldset"), el) ? el.closest("fieldset") : null;
+    const legend = fs && (fs.querySelector(":scope > legend") || fs.querySelector("legend"));
+    const group = only(el.closest("[role=radiogroup], [role=group]"), el) ? el.closest("[role=radiogroup], [role=group]") : null;
+    const byGroup = group && ((group.getAttribute("aria-labelledby") || "").split(/\s+/).map((id) => rootOf(el).getElementById(id)?.textContent || "").join(" ") || group.getAttribute("aria-label"));
+    const t = clean(legend?.textContent) || clean(byGroup);
+    return t ? t.replace(/\s*[*✱]\s*$/, "").slice(0, 160) : label(el);
+  };
+  const inGroup = (el) => {
+    const box = el.closest("fieldset, [role=group]");
+    return !!box && box.querySelectorAll("input[type=checkbox]").length > 1;
+  };
   const isCode = (el) => /captcha|g-recaptcha|h-captcha|cf-turnstile/i.test(`${el.name || ""} ${el.id || ""} ${el.placeholder || ""}`);
   const live = (el) => el.type !== "hidden" && !el.disabled && !isCode(el) && (shown(el) || shown(el.parentElement));
   const required = [];
@@ -86,14 +104,14 @@ export function formState(resumeName) {
     if (el.type === "radio") {
       if (!must || radios.has(el.name)) continue;
       radios.add(el.name);
-      if (!drawn && ![...rootOf(el).querySelectorAll(`input[type=radio][name="${CSS.escape(el.name)}"]`)].some((r) => r.checked || r.closest("[role=radio]")?.getAttribute("aria-checked") === "true")) required.push(label(el));
+      if (!drawn && ![...rootOf(el).querySelectorAll(`input[type=radio][name="${CSS.escape(el.name)}"]`)].some((r) => r.checked || r.closest("[role=radio]")?.getAttribute("aria-checked") === "true")) required.push(question(el));
       continue;
     }
     // A file box is judged by the resume checks below: sites clear it once they have the file.
     if (el.type === "file") continue;
     const blank = el.type === "checkbox" ? !el.checked && !drawn : !el.value;
     if (blank) {
-      if (must) required.push(label(el));
+      if (must) required.push(el.type === "checkbox" && inGroup(el) ? question(el) : label(el));
       continue;
     }
     const v = el.validity;

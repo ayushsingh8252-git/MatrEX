@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- A Recruitee application form's employer questions, in the live markup's
+     shape (basispathinc.recruitee.com, read 23 Dec 2026): each question is a
+     fieldset whose legend asks it, with one input per option. MATRIX named
+     these by their first option ("Yes", "None", a city), which the candidate
+     can't act on. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Linux System Administrator - Example Inc</title></head>
+<body>
+  <form id="offer-application-form" action="/submit" method="post">
+    <!-- some sites wrap the whole form in one fieldset: its legend names no question -->
+    <fieldset><legend>Your application</legend>
+    <div><label for="input-name">Full name *</label><input id="input-name" name="candidate.name" required></div>
+    <div><label for="input-email">Email address *</label><input id="input-email" type="email" name="candidate.email" required></div>
+    <div><label for="input-cv">CV or resume</label><input id="input-cv" type="file" name="candidate.cv" accept=".pdf,.doc,.docx"></div>
+    <div><fieldset>
+      <legend>Are you a US citizen? *</legend>
+      <div><input type="radio" id="q1-yes" name="candidate.openQuestionAnswers.1.flag" value="true" required><label for="q1-yes">Yes</label></div>
+      <div><input type="radio" id="q1-no" name="candidate.openQuestionAnswers.1.flag" value="false" required><label for="q1-no">No</label></div>
+    </fieldset></div>
+    <div><fieldset>
+      <legend>This job requires a security clearance. What is the highest level clearance that you currently hold? *</legend>
+      <div><input type="radio" id="q2-none" name="candidate.openQuestionAnswers.2.content" value="None" required><label for="q2-none">None</label></div>
+      <div><input type="radio" id="q2-secret" name="candidate.openQuestionAnswers.2.content" value="Secret" required><label for="q2-secret">Secret</label></div>
+    </fieldset></div>
+    <div><fieldset>
+      <legend>Which office locations can you work from? *</legend>
+      <div><input type="checkbox" id="q3-a" name="candidate.openQuestionAnswers.3.multi" value="Alexandria" required><label for="q3-a">Alexandria (Alexandria, Virginia, United States)</label></div>
+      <div><input type="checkbox" id="q3-c" name="candidate.openQuestionAnswers.3.multi" value="Chantilly" required><label for="q3-c">Chantilly (Chantilly, Virginia, United States)</label></div>
+    </fieldset></div>
+    <button type="submit">Send</button>
+    </fieldset>
+  </form>
+</body>
+</html>
