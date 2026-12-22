@@ -1,6 +1,6 @@
 # MATRIX V2: current state
 
-Updated 22 December 2026 by the post-merge audit (`PRODUCTION-READINESS-AUDIT.md`). Baseline: the 16–17 December 2026 audit (`docs/audit/2026-12-matrix-audit/`), checked against the source on 17 December 2026. Every claim below names its evidence. "Mock" means a fake AI, mail server, employer site or Google.
+Updated 22 December 2026 by the post-merge audit (`PRODUCTION-READINESS-AUDIT.md`) and the ATS compatibility work (`ATS-COMPATIBILITY-REPORT.md`, branch `ats-compat`). Baseline: the 16–17 December 2026 audit (`docs/audit/2026-12-matrix-audit/`), checked against the source on 17 December 2026. Every claim below names its evidence. "Mock" means a fake AI, mail server, employer site or Google.
 
 ## What the system is
 
@@ -30,13 +30,13 @@ Approval is mandatory: `submissions::begin` refuses without a stored approval st
 
 | Capability | State |
 |---|---|
-| ATS support | Keka, Workable, custom forms and Lever fill on live pages; no vendor has a confirmed real submission. See ATS_SUPPORT_MATRIX.md |
+| ATS support | Live, read-only (22 December 2026): forms reached and filled on Greenhouse, Lever, Ashby, Workable, Recruitee, Keka, Teamtailor, Breezy and JazzHR, stopping at employer questions, CAPTCHAs and consents; Workday, iCIMS and SuccessFactors handed to the candidate or stopped by anti-bot pages. No vendor has a confirmed real submission. See ATS-COMPATIBILITY-REPORT.md and ATS_SUPPORT_MATRIX.md |
 | Multi-step forms | Extension handles pages one at a time; cloud browser stops after step 1 (MX-21) |
 | Resume upload | Assigned to the file box; acceptance proven on 25 of 47 live pages (audit) |
 | Status model | Stored statuses (`run_state::allowed`) plus a derived public state; not yet the 19 explicit V2 states |
 | Failure codes | Stop codes (`agent_runs.stop_code`) and readiness codes exist; not the V2 taxonomy (FAILURE_TAXONOMY.md) |
 | Email delivery | Message-ID, delivery status and a bounce webhook now exist (below); no provider adapter is connected yet |
-| Apply Anywhere (22 December 2026) | A pasted job link becomes the candidate's own job and goes through the same agent and approvals. Proven end to end on a fixture employer site (`apply-anywhere-e2e.mjs`). Reading checked once on live public postings of Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday (read only, nothing filled or sent); no real submission. See APPLY-ANYWHERE.md |
+| Apply Anywhere (22 December 2026) | A pasted job link becomes the candidate's own job and goes through the same agent and approvals. Proven end to end on a fixture employer site (`apply-anywhere-e2e.mjs`). Reading checked live on 63 public postings (22 December 2026): 52 of 53 open, reachable ones read on 12 ATS and SAP's own site; Keka and Recruitee added. Nothing filled or sent; no real submission. See APPLY-ANYWHERE.md |
 | Submission outcome (migration 0033) | Every finished submission is `confirmed`, `unconfirmed` (sent, no proof), `unknown` (can't tell whether it was sent: page broke after Submit, mail server silent, restart mid-send) or `failed`. Unknown is never retried; the candidate is asked to check. `reliability-e2e.mjs` |
 
 ## Only shown with mocks

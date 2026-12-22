@@ -60,6 +60,8 @@ const EXTRA = {
   "wordpress-cf7.html": [CONSENT],
   "workable-style.html": [CONSENT],
   "salary-monthly.html": [CONSENT],
+  // live (Palantir, 22 Dec 2026): a standing consent must not cover an AI-notetaker opt-in
+  "lever-style.html": [CONSENT],
   "other-person.html": [{ key: "c_emergency_name", label: "Emergency contact name", value: "Ravi Patel" }],
   "cover-letter.html": [{ key: "cover_letter", label: "Cover letter", value: "Dear Hiring Team at Acme,\n\nI'm applying for the Frontend Developer role.\n\nRegards,\nAsha Patel" }],
 };

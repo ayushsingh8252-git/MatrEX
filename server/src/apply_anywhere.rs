@@ -274,6 +274,13 @@ fn employer_of_site(site: &str) -> String {
     s.trim().to_string()
 }
 
+/// The employer a page's posting names, else the site's name. A posting can
+/// name its careers site as the employer ("SAP Careers" in jobs.sap.com's
+/// JSON-LD, live, 22 Dec 2026), so both are cut to the employer's name.
+fn page_employer(named: Option<String>, site: Option<String>) -> Option<String> {
+    named.map(|c| employer_of_site(&c)).filter(|c| !c.is_empty()).or(site)
+}
+
 /// An employer's own careers site that loads its jobs from Recruitee's
 /// public API (`careers.bunq.com/o/…` does): the Recruitee company named in
 /// the page, and the job's slug, the last part of the page's address.
@@ -512,11 +519,8 @@ async fn page(f: &Fetcher, link: &Link) -> anyhow::Result<Result<Extracted, Refu
     match pick(postings, &link.fetch) {
         Err(r) => Ok(Err(r)),
         Ok(Some(p)) => {
-            let (company, from) = match (p.company, site_name) {
-                (Some(c), _) => (Some(c), "page"),
-                (None, Some(s)) => (Some(s), "page"),
-                (None, None) => (None, "none"),
-            };
+            let company = page_employer(p.company, site_name);
+            let from = if company.is_some() { "page" } else { "none" };
             let mut job = p.job;
             if job.places.is_empty() {
                 job.places.extend(p.region);
@@ -798,6 +802,10 @@ mod tests {
         assert_eq!(employer_of_site("SAP Careers"), "SAP");
         assert_eq!(employer_of_site("Careers at Acme"), "Acme");
         assert_eq!(employer_of_site("Hollis"), "Hollis");
+        assert_eq!(page_employer(Some("SAP Careers".into()), None).as_deref(), Some("SAP"), "the posting's own name, cut");
+        assert_eq!(page_employer(Some("Acme Labs".into()), Some("Acme".into())).as_deref(), Some("Acme Labs"));
+        assert_eq!(page_employer(Some("  ".into()), Some("Acme".into())).as_deref(), Some("Acme"));
+        assert_eq!(page_employer(None, None), None);
         assert_eq!(employer_of_site("Careers"), "Careers", "nothing left: kept");
     }
 

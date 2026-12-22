@@ -10,7 +10,8 @@
  *
  * Checkboxes: a consent box (privacy policy, terms, "I agree to my data being
  * processed") is ticked only when the candidate allowed it: the standing
- * answer `application_consent`, or their own "Yes" to that exact text.
+ * answer `application_consent`, or their own "Yes" to that exact text. An
+ * opt-in to interviews being recorded or transcribed needs the latter.
  * Otherwise it is reported, also when the page doesn't mark it required
  * (Keka keeps its Submit button off until it's ticked). A box that states a
  * fact about the candidate ("I am authorised to work…") or signs them up for
@@ -252,13 +253,18 @@ export async function matrixFill(input) {
   const SIGNUP = /newsletter|marketing|promotion|offers|updates|future|talent (pool|community|network)|job alerts|subscribe|contact me about|whatsapp|\bsms\b/;
   // Agreements with a price: never covered by a general consent.
   const TERMS_OF_WORK = /\bbond\b|service agreement|salary|\bctc\b|\bshifts?\b|penalty|\bfees?\b|deposit|background (check|verification)|probation|non compete/;
+  // Opt-ins to how interviews are handled, never covered by a general
+  // consent: Palantir asks whether AI notetakers may transcribe interviews,
+  // citing its privacy policy (live, 22 Dec 2026).
+  const OPT_IN = /\bopt (in|out)\b|transcri|note ?takers?|(audio|video|interviews?|conversations?|calls?) (are |will be |may be )?record|record(ed|ing)? (of )?(the |your |our )?(audio|video|interviews?|conversations?|calls?)/;
   // When the page doesn't mark its box required, the box must plainly be
   // about this application's data or terms.
   const CONSENT_FOR = /privacy|personal (data|information)|data (protection|processing|privacy)|process(ing)? (of )?(the |my |your )?(personal )?(data|information)|terms/;
   const consentLike = (n, required) => CONSENT.test(n) && !CLAIM.test(n) && !SIGNUP.test(n) && !TERMS_OF_WORK.test(n) && (required || CONSENT_FOR.test(n));
   const says = (v) => (/^\s*(i )?(agree|accept|consent)\b/i.test(v || "") ? "yes" : yesNo(v || ""));
   /** "yes" when the candidate allowed this consent, "no" when they refused it, else undefined: ask. */
-  const consentTo = (label) => says(saved(label)?.value) ?? (says(values.get("application_consent")) === "yes" ? "yes" : undefined);
+  const consentTo = (label) =>
+    says(saved(label)?.value) ?? (!OPT_IN.test(norm(label)) && says(values.get("application_consent")) === "yes" ? "yes" : undefined);
 
   /* --------------------------------------------------------- setting */
   function visible(el) {

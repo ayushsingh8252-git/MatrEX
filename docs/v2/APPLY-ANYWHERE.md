@@ -53,21 +53,23 @@ The last step adds no new engine. From "Prepare my application" on, a pasted job
 
 ## What it can read
 
-Two kinds of evidence: fixture unit tests, and a **live check on 22 December 2026**. In the live check one real, currently open public job per source was pasted into a local MATRIX, read only, with nothing prepared or submitted. Live results describe those pages on that day, not every employer on that board.
+Two kinds of evidence: fixture unit tests, and **live checks on 22 December 2026**: 63 links to real, public job pages on 15 platforms were pasted into a local MATRIX, read only, with nothing prepared or submitted (details: `ATS-COMPATIBILITY-REPORT.md`). Live results describe those pages on that day, not every employer on that board.
 
-| Source | How | Confidence | Employer from | Unit test | Live check (22 Dec 2026) |
+| Source | How | Confidence | Employer from | Unit test | Live (22 Dec 2026, after fixes) |
 |---|---|---|---|---|---|
-| Greenhouse (`boards.greenhouse.io`, `job-boards…`, `?gh_jid=` embeds) | Board API | high | Board name | Fixture | **Read**: GitLab, title, employer, "Remote" place and work mode |
-| Lever (`jobs.lever.co`, EU) | Postings API | high | Board, else the link | Fixture | **Read**: Allata, Buenos Aires, Remote |
-| Ashby | Job board API | high | Board, else the link | Fixture | **Read**: Sophos, Canada, Hybrid |
-| Workable (`apply.workable.com/{account}/j/…`) | Widget API | high | Account name | Fixture | **Read**: Civica (the place wasn't stated by the board) |
-| Workable short link (`apply.workable.com/j/…`) | Redirect followed to the full link, then the API | high | Account name | — | **Read** (failed before this audit) |
-| SmartRecruiters | API refused by its robots.txt (allows only LinkedIn's bot); the job's own page is read instead (schema.org microdata) | medium | `hiringOrganization` on the page | Fixture (microdata) | **Read**: Ubisoft (Düsseldorf), Bosch (Solna). Failed before this audit |
-| Workday | CXS job API | high | Hiring organisation | Fixture | **Read**: Mastercard, Almaty |
-| Page with schema.org `JobPosting` (JSON-LD or microdata) | Page data | medium | `hiringOrganization`, else `og:site_name` | Fixture, e2e | Listing page with 4 postings refused as "several jobs" (atyantik.com) |
-| Any other page (client-rendered sites such as Keka, Recruitee) | Heading as a suggestion | candidate confirms | The candidate | e2e | Keka and Recruitee job pages: asked for details, title suggested |
+| Greenhouse (`boards.greenhouse.io`, `job-boards…`, `?gh_jid=` embeds) | Board API; the office is the place when the location only says "Hybrid"/"Remote" | high | Board name | Fixture | 6/6 read (GitLab, Cloudflare, Figma) |
+| Lever (`jobs.lever.co`, EU) | Postings API | high | Board, else the link | Fixture | 4/4 read (Palantir, Zoox, Allata) |
+| Ashby | Job board API | high | Board, else the link | Fixture | 6/6 read (Sophos, Ramp, Notion) |
+| Workable (full and short `apply.workable.com/j/…` links) | Widget API; short links follow the redirect | high | Account name | Fixture | 5/5 read (Hugging Face, Blueground, Civica) |
+| SmartRecruiters | API refused by its robots.txt; the job page's schema.org microdata | medium | `hiringOrganization` | Fixture | 4/4 read (Ubisoft, Bosch) |
+| Workday | CXS job API; a legal-entity code ("2100 NVIDIA USA") is not the employer | high | Hiring organisation, else the site | Fixture | 6/6 read (Mastercard, NVIDIA) |
+| Keka (`{tenant}.keka.com/careers/jobdetails/{id}`) | The careers page's public job list | high | MATRIX's own company for that tenant, else the link | Fixture | 4/4 read (Aubergine, Ecosmob, Matrix Comsec, Atyantik); before: asked for details |
+| Recruitee (`{company}.recruitee.com/o/…`, and employers' own domains that load it) | Offers API | high | The offer | Fixture | 4/4 read (bunq, Channable); before: bunq asked for details |
+| Page with schema.org `JobPosting` (JSON-LD or microdata): Breezy, JazzHR, Teamtailor, Jobvite, SAP's site | Page data; a country or applicant location when no town is given | medium | `hiringOrganization`, else `og:site_name`; a careers-site name is cut ("SAP Careers" → SAP) | Fixture, e2e | Teamtailor 4/4, SAP 3/3, Breezy 2/2 open, JazzHR 2/3, Jobvite 2/2 open |
+| Any other page | Heading as a suggestion | candidate confirms | The candidate | e2e | JazzHR (IPinfo, no job data on the page): asked for details, title suggested |
+| iCIMS | — | — | — | — | Not reachable from the test network (no DNS answer); not tested |
 
-Known reading defect, live: the shared skills extractor tags "Recruitment" on jobs whose ads mention "our recruitment process" (seen on GitLab, Sophos, Civica). It affects matching, not safety.
+Closed postings (Breezy 404, JazzHR 410, a Jobvite redirect, two SAP links redirected to the listing) are refused as not found or not a job, never read as something else. Pasting the same link twice gives the same job (checked on the first link of each platform that read, 13 of 13).
 
 Applying after reading uses the existing cloud browser. Its reach per ATS is in `ATS_SUPPORT_MATRIX.md` and has not changed: no ATS has a confirmed real submission. Workday, iCIMS and AIS Careers need the candidate's own account, and the page says so.
 
@@ -88,16 +90,17 @@ Applying after reading uses the existing cloud browser. Its reach per ATS is in 
 
 ## Test results
 
-Latest full run: the post-merge audit, 22 December 2026 (`PRODUCTION-READINESS-AUDIT.md`, section E). Every suite passed on the final code (browser-e2e once the test waited out a known status race, section D), including this one's e2e (`apply-anywhere-e2e.mjs`), which now also checks the submission outcome and the admin metrics.
+Latest full run: the ATS compatibility work, 22 December 2026 (`ATS-COMPATIBILITY-REPORT.md`, section E), on branch `ats-compat`, including this one's e2e (`apply-anywhere-e2e.mjs`). Before it, the post-merge audit (`PRODUCTION-READINESS-AUDIT.md`, section E).
 
 ## Known gaps
 
 | Priority | Gap |
 |---|---|
 | P0 | No application, from a pasted link or the catalog, has been confirmed received by a real employer. |
-| P1 | Live reading was checked once, on one job per board. Board APIs and page markup change without notice; nothing re-checks them on a schedule. |
-| P2 | The skills extractor's "Recruitment" false positive (above). |
-| P2 | Pages that need JavaScript to show the job fall back to the candidate's details (Keka, Recruitee). |
+| P1 | Live reading was checked by hand on 22 December (63 links). Board APIs and page markup change without notice; nothing re-checks them on a schedule. |
+| P2 | Pages that need JavaScript to show the job and have no known board behind them fall back to the candidate's details. |
+| P3 | Salaries are never stored: the job record holds Indian lakhs a year only, so foreign pay can't be kept without conversion. |
+| Fixed | "Recruitment", French "vue" and the employer's own name as job skills; Keka and Recruitee read (ATS audit). |
 | P2 | Duplicate detection compares employer name and title only. |
 | P2 | Pasted jobs get no market salary line (the endpoint is public, so it serves catalog jobs only). |
 | Fixed | "Not confirmed" and "can't tell whether it was sent" are now separate outcomes (`submissions.outcome`, migration 0033). |
