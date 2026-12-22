@@ -158,8 +158,9 @@ pub async fn draft(state: &AppState, user_id: Uuid, run_id: Uuid, application_id
     )
     .await?;
     let user_msg = format!(
-        "<candidate>\n{candidate}\n</candidate>\n<job>\n{job_text}\n</job>\n<questions>\n{}\n</questions>",
-        asked.iter().map(|q| serde_json::to_string(q).unwrap_or_default()).collect::<Vec<_>>().join("\n")
+        "<candidate>\n{candidate}\n</candidate>\n<job>\n{}\n</job>\n<questions>\n{}\n</questions>",
+        crate::llm::untrusted(&job_text),
+        crate::llm::untrusted(&asked.iter().map(|q| serde_json::to_string(q).unwrap_or_default()).collect::<Vec<_>>().join("\n"))
     );
     let trace = state.observe.trace("draft-form-answers", user_id, Some(run_id), SYSTEM);
     trace.input(json!({ "questions": asked.len() }), &asked.join("\n"));

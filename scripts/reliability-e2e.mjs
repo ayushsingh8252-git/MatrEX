@@ -458,6 +458,19 @@ try {
     `${run.stopCode} ${run.submissionState}`,
   );
 
+  console.log("\n— the database goes away");
+  compose("stop", "db");
+  r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(45_000) }).catch((e) => ({ status: 0, e }));
+  const down = r.status ? await r.json().catch(() => ({})) : {};
+  check("health says unavailable (503), not a server bug (500)", r.status === 503 && down.database === "unavailable", `${r.status} ${JSON.stringify(down)}`);
+  compose("start", "db");
+  let back = false;
+  for (let i = 0; i < 60 && !back; i++) {
+    back = !!(await fetch(`${BASE}/api/health`).catch(() => null))?.ok;
+    if (!back) await sleep(500);
+  }
+  check("and healthy again once it's back, without restarting the API", back);
+
   console.log("\n— SMTP checks");
   check("admin only", (await call("GET", "/api/admin/smtp")).status === 401);
   psql("DELETE FROM smtp_tests");

@@ -373,6 +373,7 @@ pub async fn look(
         .execute(db)
         .await?;
     let page: String = body.page_text.chars().take(6000).collect();
+    let page = crate::llm::untrusted(&page);
     let (prompt, schema) = match body.purpose.as_str() {
         "find_form" => (
             format!(

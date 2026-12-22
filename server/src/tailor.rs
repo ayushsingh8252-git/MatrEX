@@ -259,9 +259,9 @@ pub fn ai_prompt(lines: &[(String, String)], job: &JobInfo) -> String {
     let items: Vec<Value> = lines.iter().map(|(id, text)| json!({ "id": id, "line": text })).collect();
     format!(
         "<job>\nTitle: {}\nSkills: {}\n</job>\n<lines>\n{}\n</lines>",
-        job.title,
-        job.skills.join(", "),
-        serde_json::to_string(&items).unwrap_or_default()
+        crate::llm::untrusted(&job.title),
+        crate::llm::untrusted(&job.skills.join(", ")),
+        crate::llm::untrusted(&serde_json::to_string(&items).unwrap_or_default())
     )
 }
 

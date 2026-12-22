@@ -849,7 +849,7 @@ async fn ai_email(
         job.skills.join(", "),
         job.summary.chars().take(1500).collect::<String>(),
     );
-    let user = format!("<candidate>\n{candidate_facts}\n</candidate>\n<job>\n{job_facts}\n</job>");
+    let user = format!("<candidate>\n{candidate_facts}\n</candidate>\n<job>\n{}\n</job>", crate::llm::untrusted(&job_facts));
     let identity = format!("{}\n{}", job.title, job.company);
     let grounding = crate::factcheck::Grounding { candidate: &candidate_facts, job_identity: &identity, job_text: &job_facts };
 

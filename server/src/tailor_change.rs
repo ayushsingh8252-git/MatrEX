@@ -41,9 +41,11 @@ pub fn prompt(t: &Tailored, instruction: &str, job_title: &str, job_skills: &[St
         })
         .collect();
     format!(
-        "<job>\nTitle: {job_title}\nSkills: {}\n</job>\n<resume>\n{}\n</resume>\n<instruction>\n{instruction}\n</instruction>",
-        job_skills.join(", "),
-        serde_json::to_string(&sections).unwrap_or_default()
+        "<job>\nTitle: {}\nSkills: {}\n</job>\n<resume>\n{}\n</resume>\n<instruction>\n{}\n</instruction>",
+        crate::llm::untrusted(job_title),
+        crate::llm::untrusted(&job_skills.join(", ")),
+        crate::llm::untrusted(&serde_json::to_string(&sections).unwrap_or_default()),
+        crate::llm::untrusted(instruction)
     )
 }
 

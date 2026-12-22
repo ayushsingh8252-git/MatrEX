@@ -91,7 +91,8 @@ const password = "correct horse battery";
 
 // --- public
 let r = await call("GET", "/api/health");
-check("health ok", r.status === 200 && r.data.status === "ok", JSON.stringify(r.data));
+check("health ok", r.status === 200 && r.data.status === "ok" && r.data.database === "ok", JSON.stringify(r.data));
+check("health names the cloud browser's state", ["online", "offline", "not configured"].includes(r.data.cloudBrowser), JSON.stringify(r.data));
 r = await call("GET", "/api/companies");
 check(`${SEED_COMPANIES} companies`, r.status === 200 && r.data.length === SEED_COMPANIES, `got ${r.data.length}`);
 check("company shape is camelCase", "careerPageUrl" in r.data[0] && "verifiedOn" in r.data[0]);
