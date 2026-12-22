@@ -81,7 +81,7 @@ Local machine, Docker. "Fixture" means a local fake employer site; "mock" means 
 | ats-regression | `node scripts/ats-regression.mjs` | 186/186 | Saved employer pages | — |
 | fill-fixtures | `node scripts/fill-fixtures.mjs` | 0 failed | Fixtures | — |
 
-GitHub CI on main (cc30be1): all four jobs green. One earlier push run of 13c025c failed only the API smoke step and passed on the PR run (a flake; logs need sign-in). This branch adds a fifth job, `e2e`, which builds the stack and runs browser-e2e and apply-anywhere-e2e: CI_E2E_RESULT.
+GitHub CI on main (cc30be1): all four jobs green. One earlier push run of 13c025c failed only the API smoke step and passed on the PR run (a flake; logs need sign-in). This branch adds a fifth job, `e2e`, which builds the stack and runs browser-e2e and apply-anywhere-e2e. First run on this branch (1934775, run 51048114270): all five jobs green, both e2e steps passed.
 
 Live extraction (read only, nothing filled or sent), one open public job per source:
 
