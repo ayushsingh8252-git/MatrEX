@@ -533,6 +533,24 @@ pub async fn record_status(
     note: &str,
 ) -> ApiResult<()> {
     let mut tx = db.begin().await?;
+    record_status_in(&mut tx, application_id, status, note).await?;
+    tx.commit().await?;
+    crate::followups::ensure(db, Some(application_id)).await?;
+    Ok(())
+}
+
+/// `record_status` inside the caller's transaction, so the application's
+/// status commits together with what changed it: a run marked done is never
+/// seen (or left, after a crash) with its application not yet "Submitted".
+/// Call it before touching the run: the application row first, then the run,
+/// the same order as deleting an application (which cascades to its runs).
+/// The caller runs `followups::ensure` after committing.
+pub async fn record_status_in(
+    tx: &mut sqlx::PgConnection,
+    application_id: Uuid,
+    status: &str,
+    note: &str,
+) -> ApiResult<()> {
     let current: Option<String> =
         sqlx::query_scalar("SELECT status FROM applications WHERE id = $1 FOR UPDATE")
             .bind(application_id)
@@ -557,8 +575,6 @@ pub async fn record_status(
         .execute(&mut *tx)
         .await?;
     }
-    tx.commit().await?;
-    crate::followups::ensure(db, Some(application_id)).await?;
     Ok(())
 }
 

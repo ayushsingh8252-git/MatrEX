@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use super::applications::{build_pack, record_status, Pack};
+use super::applications::{build_pack, record_status, record_status_in, Pack};
 use crate::{
     auth::AuthUser,
     error::{ApiResult, AppError, Validator},
@@ -1420,10 +1420,14 @@ pub async fn send_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResul
         .bind(run_id)
         .execute(&state.db)
         .await?;
-    transition(&state.db, run_id, "handoff", "done").await?;
     let note = format!("MATRIX emailed your approved application to {to} with your resume, from “{} via MATRIX”, with you in Cc and replies going to you.", name.trim());
-    add_step(&state.db, run_id, "done", "Application sent", Some(&note), None).await?;
-    record_status(&state.db, run.application_id, "Submitted", &note).await?;
+    // The application's status, the run's and its step commit together.
+    let mut tx = state.db.begin().await?;
+    record_status_in(&mut tx, run.application_id, "Submitted", &note).await?;
+    transition(&mut *tx, run_id, "handoff", "done").await?;
+    add_step(&mut *tx, run_id, "done", "Application sent", Some(&note), None).await?;
+    tx.commit().await?;
+    crate::followups::ensure(&state.db, Some(run.application_id)).await?;
     crate::audit::record(
         &state.db,
         user_id,
@@ -1508,9 +1512,6 @@ pub async fn reconcile_run(state: &AppState, user_id: Uuid, run_id: Uuid, receiv
 /// The end of a run the candidate confirmed.
 async fn finish_confirmed(state: &AppState, user_id: Uuid, run: Run) -> ApiResult<Run> {
     let run_id = run.id;
-    if !transition(&state.db, run_id, "handoff", "done").await? {
-        return Err(AppError::Conflict("Approve the application first.".into()));
-    }
     let note = if run.channel == "email" {
         format!(
             "You sent the application email to {} (prepared by the MATRIX agent).",
@@ -1519,8 +1520,16 @@ async fn finish_confirmed(state: &AppState, user_id: Uuid, run: Run) -> ApiResul
     } else {
         "You submitted the application on the company's page (answers prepared by the MATRIX agent).".to_string()
     };
-    add_step(&state.db, run_id, "done", "Application sent", Some(&note), None).await?;
-    record_status(&state.db, run.application_id, "Submitted", &note).await?;
+    // The application's status, the run's and its step commit together; a run
+    // that isn't waiting for this changes nothing (the transaction is dropped).
+    let mut tx = state.db.begin().await?;
+    record_status_in(&mut tx, run.application_id, "Submitted", &note).await?;
+    if !transition(&mut *tx, run_id, "handoff", "done").await? {
+        return Err(AppError::Conflict("Approve the application first.".into()));
+    }
+    add_step(&mut *tx, run_id, "done", "Application sent", Some(&note), None).await?;
+    tx.commit().await?;
+    crate::followups::ensure(&state.db, Some(run.application_id)).await?;
     let draft = run.draft.clone().unwrap_or(Value::Null);
     crate::audit::record(
         &state.db,

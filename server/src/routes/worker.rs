@@ -33,7 +33,7 @@ use uuid::Uuid;
 
 use super::{
     agent::{add_over_to_you, add_step, hand_over, shot_path, transition},
-    applications::{build_pack, record_status},
+    applications::{build_pack, record_status_in},
 };
 use crate::{
     auth::{sha256, AuthUser},
@@ -1034,13 +1034,16 @@ pub async fn result(
             submissions::finish(db, run_id, "submitted_verified", proof, None).await?;
             let note = "MATRIX's browser submitted the form on the company's page after you approved the filled form.";
             let detail = if reason.is_empty() { note.to_string() } else { format!("{note} The page said: “{reason}”") };
+            // The application's status, the run's and its step commit together:
+            // no poll sees the run done while the application isn't Submitted.
             let mut tx = db.begin().await?;
+            record_status_in(&mut tx, application_id, "Submitted", note).await?;
             if !transition(&mut *tx, run_id, "browser", "done").await? {
                 return Err(gone());
             }
             add_step(&mut *tx, run_id, "done", "Application sent", Some(&detail), None).await?;
             tx.commit().await?;
-            record_status(db, application_id, "Submitted", note).await?;
+            crate::followups::ensure(db, Some(application_id)).await?;
             crate::audit::record(
                 db,
                 user_id,
