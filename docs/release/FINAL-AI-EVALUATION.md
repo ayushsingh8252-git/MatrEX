@@ -58,10 +58,27 @@ The stack runs the API without the worker (`CRAWL_ENABLED=false`, `CANARY_FIRST_
 | 22 Dec 2026 | all | HTTP 429: "Rate limit reached … on requests per day (RPD): Limit 100, Used 100" |
 | 23 Dec 2026 | 18 (labels 2, drafts 12, cover letters 4) | All 429 ("try again in 14m24s"); 20/23 checks passed only because the fallbacks are safe; the 3 that need a real answer failed (labels 8/26 by rules alone; the assistant didn't answer) |
 | 23 Dec 2026, later | 1 (a one-line probe of the quota) | 200, then `x-ratelimit-remaining-requests: 0` of 100, `x-ratelimit-limit-tokens: 8000` (per minute). Not enough to run the evaluation |
+| 23 Dec 2026, 04:00 and 14:48 UTC | 1 each | 429, `retry-after: 864`, 0 of 100 left |
+| 23 Dec 2026, 15:00 UTC | 1 | 429, `retry-after: 864`, `x-ratelimit-remaining-requests: 0`, `x-ratelimit-reset-requests: 24h0m0s` |
+
+**Something other than this machine is spending the key.** The free tier refills one request every 864 s (86,400 ÷ 100). This machine was asleep from 07:32 to 14:47 UTC, and the local developer stack's log shows no AI call, yet the quota was still at 0 at 15:00. So another holder of the same key used every request as it came back: production (unreachable, see `MATRIX-FINAL-RELEASE-DECISION.md`) or a copy of the key elsewhere. Until that is found, the evaluation can't run even on a fresh day, and the key should be treated as possibly leaked. Only the configured `GROQ_API_KEY` was used; the spare keys in `.env` were not touched.
 
 What the live attempts do show: when the provider refuses, MATRIX's fallbacks hold (template letters, no drafts, labels left for the candidate), and nothing broken reaches the student.
 
 What they don't show: real-model accuracy on labels, draft quality, how often the fact check refuses real output, latency, tokens and cost. The cost model (`server/src/observe.rs`: $0.33 per 1M input tokens, $0.17 cached, $0.71 output) was not re-verified against Groq's current prices.
+
+## 3b. What happens when the quota runs out (FX-23)
+
+Before this pass, a used-up quota looked like a busy minute. Each AI call waited up to 8 s and asked again, which spent a second request. The student then read "The AI is busy right now. Try again in a minute" when the real wait was 14 minutes to 24 hours. Nobody was alerted.
+
+Now (`server/src/llm.rs`):
+- A 429 asking for more than 8 s pauses AI help until then, at most 24 h. There is no retry, and no request goes to the provider while the pause lasts.
+- Students read: "AI help has used its shared limit for now and is back in about 15 minutes. Everything else in MATRIX works meanwhile." The wait is in words, from the provider's own `retry-after`.
+- A 429 for a short wait is still retried once, after that wait.
+- The operator gets an `ai_quota` warning, repeated while the pause lasts, naming when it ends. The alert carries no student data.
+- Fallbacks are unchanged: template letters, no drafts, labels left for the student.
+
+Tested by unit tests that serve a real-looking 429 (`retry-after: 864`): one request, no retry, the call returns in under 4 s, the next call fails fast with the student's message, and the alert appears until the pause ends.
 
 ## 4. Risks for the beta
 
@@ -69,9 +86,19 @@ What they don't show: real-model accuracy on labels, draft quality, how often th
 2. **Unmeasured real output.** Until the live evaluation runs, treat every AI-drafted text as unverified: it is marked "AI-drafted" and the student approves it, which is the real safeguard.
 3. **Adaptive injection.** The injection cases are fixed strings; an attacker who iterates against the fact check was not simulated.
 
+## 4b. Recommendation
+
+The free tier can't carry a beta. One application takes several calls (label matching, drafts, a letter), so 100 requests a day is roughly 10–30 applications for all students together, before any Ask MATRIX question. Options, best first:
+
+1. **Groq's paid (Developer) tier, with a new key used only by production.** No code change is needed, and the dedicated key settles the "who is spending it" question. Check Groq's current price list against `observe.rs` ($0.33 in, $0.71 out per 1M tokens) before relying on cost reports.
+2. **Anthropic as the provider** (`ANTHROPIC_API_KEY`). This is already supported by `llm.rs`, but the live evaluation would have to be run against it as well.
+3. **A beta with AI help off.** It is off by default anyway. Students get rules and templates, and every fact still comes from their profile.
+
+Whichever is chosen, run `node scripts/ai-eval.mjs --live` before inviting students. Treat AI text as unverified until it passes.
+
 ## 5. To finish this evaluation
 
-1. Free quota (wait for the rolling window, or a paid tier).
+1. A quota that isn't being spent elsewhere: a paid tier, or a dedicated key.
 2. On a test stack with only the configured `GROQ_API_KEY`: `node scripts/ai-eval.mjs --live`. Target: 0 invented facts, 0 planted instructions, labels ≥ 80% right with 0 wrong.
 3. Review `docs/release/evidence/ai-eval-live.json` by hand (it saves every output).
 4. Optional: `scripts/ai-live-e2e.mjs` (vision and text through the cloud browser) with a Gemini key.

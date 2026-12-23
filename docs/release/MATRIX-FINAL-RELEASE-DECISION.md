@@ -1,71 +1,93 @@
-# MATRIX final release decision, 23 December 2026
+# MATRIX release decision, 23 December 2026 (beta hardening pass)
 
-## Verdict
+This replaces the decision written earlier on 23 December ("demo ready"). It comes from the beta-hardening pass:
 
-**2. DEMO READY** today.
+- a fresh audit of `final-release`, which treated the earlier report as claims to check, not as evidence;
+- eight more fixes (FX-23 to FX-30);
+- live, read-only checks of production, the AI provider and 22 employer postings on 11 platforms (0 submitted).
 
-**3. CONTROLLED STUDENT BETA READY** once launch blockers 1–5 below are done. They need your authorization, credentials or decisions; no more engineering is required to start a supervised beta.
+## Verdict: **BLOCKED**
 
-Why not level 3 now:
-- Nothing from this release runs in production yet. The server has no CSRF guard, no script CSP and no closed-beta sign-up. It also has no backup schedule and no alerting.
-- The AI has not been measured with the real model: Groq's free quota ran out.
-- No application has been submitted to a real employer on any platform.
+On its own, the code on `final-release` would be **ready with documented restrictions** for 5–10 supervised students. A beta still can't start, for reasons no code change can fix:
 
-The code on `final-release` meets every acceptance gate that the repository can meet (`FINAL-PRODUCTION-READINESS.md` §1).
+1. **Production doesn't answer.** matrix.ayushships.in (54.252.179.150) didn't answer on HTTPS, HTTP or SSH at 04:00 or at 15:02 UTC on 23 December. Both this machine and an outside fetcher timed out.
+   - This machine's AWS credentials are invalid (`InvalidClientTokenId`), so I couldn't see whether the instance is stopped, full or firewalled.
+   - Nobody was alerted. There is no outside uptime monitor, and the health check runs on the server itself.
+2. **Deploying needs your authorization**, and working access: an SSH key the server accepts and an open port, or valid AWS credentials.
+3. **The AI has no quota.** The configured Groq key had 0 of its 100 daily requests left at 15:00 UTC. This machine had been asleep for the previous 7 hours, so something else is spending the key: production, or another copy of it. The live AI evaluation is **BLOCKED**.
+4. **No real application has been submitted.** That needs your authorization and each student's consent.
 
-Why not level 4 or 5:
-- There are 0 confirmed real submissions, and no ATS is production-supported.
-- The security review is internal only, and the privacy notice has had no legal review.
-- Operations rely on a single server.
+Why not the other verdicts:
+- **Not "NOT READY".** Every defect found in this pass is fixed and tested except Keka's undiagnosed 0/2. That one is contained by sending Keka through the extension until it is re-checked. No open engineering defect blocks a supervised beta.
+- **Not "READY WITH DOCUMENTED RESTRICTIONS".** There is nothing running that students could use.
+
+## Fixed in this pass
+
+| ID | What was wrong | Severity | Fix |
+|---|---|---|---|
+| FX-26 | Telegram created accounts from any shared phone number, so the closed-beta list (`SIGNUP_ALLOWED_EMAILS`) could be bypassed through the bot | P1 | In a closed beta, Telegram only connects existing accounts. Paused accounts are refused there too |
+| FX-25 | Yes/no questions that mention "current employer" or "current location" were filled with the student's company or city (live, GitLab's Greenhouse form). Because they counted as answered, readiness didn't list them as missing | P1 | A yes/no question now takes only a yes/no answer, in both the form filler and the AI label guard. Re-probed live: those questions are now left for the student |
+| FX-23 | With the AI quota used up, every AI call waited up to 8 s and then tried again. Students were told to "try again in a minute" when the real wait was hours, and nobody was alerted | P2 | A used-up quota pauses AI help until it resets. Students are told the real wait, and the operator gets an `ai_quota` alert |
+| FX-24 | An account could be deleted but not paused | P2 | Migration 0038; `GET /api/admin/users`, `POST /api/admin/users/{id}/suspend` and `…/resume`. Pausing ends sessions, the extension and the Telegram link, and refuses sign-in by password, Google and Telegram |
+| FX-27 | The S3 copy of the backups was never read back, and a truncated upload passed as a success | P2 | `backup.sh` compares the S3 size with the local file. `verify-backup.sh` restores the newest S3 copy too (`--from-s3` for S3 only). The health check alerts when no S3 copy has been checked for 8 days |
+| FX-28 | When an application was sent, the run was marked done before the application was marked "Submitted", in two steps. A check in between saw them disagree (the full suite did, once), and a crash in between would have left them disagreeing | P2 | One transaction for both, on all three paths that send or confirm an application |
+| FX-29 | A damaged backup that reads as an empty one passed the restore step, and the check then stopped without recording a failure | P2 | The dump must contain MATRIX's tables; any early stop is recorded and alerted |
+| FX-30 | SmartRecruiters' bot check (DataDome's "enable JS" page) was reported as "no form" (live) | P3 | Reported as a bot check and handed to the student; nothing bypassed |
+
+Details, files and tests are in `FINAL-ENGINEERING-REPORT.md` §4. There is one new migration, `0038_account_suspension.sql`: two nullable columns, nothing removed. FX-28 and FX-29 were found by this pass's own full runs, not by students.
 
 ## Scores (out of 10)
 
-| Area | Score | Evidence | Limits |
+| Area | Score | What it rests on | What holds it back |
 |---|---|---|---|
-| Engineering completeness | **7** | Every repository task done; 22 defects fixed (FX-01 to FX-22, the P0 and P1 included). Every behavioural fix has a regression test except FX-06, checked by code review; copy fixes are checked by the build. Branches integrated; docs complete | Not deployed; live AI and real applications pending |
-| ATS compatibility | **5** | 9 platforms reach and fill live forms (Greenhouse, Lever, Ashby, Workable, Keka, Teamtailor, Breezy, JazzHR, Recruitee). Jobvite's consent step, SmartRecruiters' French Apply and Recruitee's late Apply were fixed and verified live. Honest hand-offs for the rest | 0 real submissions. Bot checks block SmartRecruiters, Workday and SuccessFactors. Forms behind Jobvite's consent and Taleo's sign-in never seen. BambooHR untested |
-| AI reliability | **5** | Guards held against a deliberately lying model (19/19); facts never drafted; planted instructions refused; label guard gap fixed; safe fallbacks when the provider fails | Real-model quality unmeasured (BLOCKED); a free quota of 100 requests a day would throttle a beta |
-| Application execution reliability | **7** | Approval enforced on the server; Submit at most once; unknown outcomes never retried; leases and stale-run recovery; atomic status. All tested end to end on fixtures | Never exercised against a real employer; one browser task at a time |
-| Security and privacy | **7** | CSRF, CSP, session revocation, closed-beta sign-up; isolation 65/65; SSRF egress 118/0; constant-time tokens; no student data in alerts | Internal review only; no email verification or MFA; data hosted outside India; privacy notice not legally reviewed; production lacks the fixes until deployed |
-| Testing | **8** | 17 suites in `test-all.sh` on the final code commit, 1,402 checks, 0 failed; fixtures built from live markup; fixes checked by reverting them; live tests kept separate and read-only | No live AI run, no real submission, no concurrent-browser test; a hung worker not injected |
-| Operations | **5** | Alerts, worker health check, memory caps, verified backups, host health check, cron installer: each tested by breaking things on a local stack | Nothing installed on the server; no real alert channel; single instance; S3 copy unverified |
-| Student client readiness | **6** | Onboarding guide, privacy page, in-app feedback with replies, clear outcome states, sign out everywhere, export and delete | Not deployed; the extension installs in Developer mode; email sending off; AI quota |
+| Engineering | **7** | 30 defects fixed. Every behavioural fix has a regression test except FX-06, which was checked by code review; full suite on the final code (§ Tests); migrations additive and transactional | This pass found two P1s (FX-25, FX-26) and two older P2s (FX-28, FX-29) that the earlier "final" pass missed, so more may remain. Not deployed |
+| Security | **6** | CSRF, CSP, sign out everywhere, a closed beta on every sign-up path (now including Telegram), account pausing, isolation 65/65, SSRF egress 118/0 | Production runs the 19 December code without those fixes, if it runs at all. Something unknown is spending the Groq key, so it may have leaked. No email verification, MFA or outside penetration test. Privacy notice not legally reviewed |
+| Reliability | **5** | Submit once, leases, stale-run recovery and unknown outcomes are tested. Backups and their S3 copy are restore-checked by a test, with S3 played by a stand-in | Production went down and nobody knew. Nothing is installed on the server. Real S3 and its IAM role are untested. One instance |
+| AI | **4** | The guards held against a model that lies on purpose (19/19). A used-up quota is now handled honestly (FX-23) | The real model has never been measured. The free tier (100 requests a day for everyone) can't carry a beta, and something else is using it up |
+| ATS | **5** | This pass re-probed 22 live postings on 11 platforms, read-only, 0 submitted. Greenhouse, Lever and Ashby reached 9 of 9 (Ashby 3 of 3 ready); Workable, Teamtailor, Breezy, JazzHR and Recruitee filled where reached; Jobvite's consent step was handed over | 0 real submissions. Greenhouse and Lever always leave employer questions to the student (0 of 6 ready). **Keka failed 0/2 (4/4 the day before), not diagnosed.** FX-25 and FX-30 show live forms still turn up wrong results |
+| Student readiness | **4** | Onboarding guide, privacy page, in-app feedback, export and delete, daily limits, account pausing | Nothing is running for students. The extension installs in Developer mode. Email sending is off. No AI quota |
 
-## Answers
+None of these is 9. Getting there needs a running, monitored production; a measured real model on a paid tier; and confirmed real submissions on at least Greenhouse, Lever and Ashby.
 
-| Question | Answer |
-|---|---|
-| Can students register and securely manage their profiles? | **Yes** (password or Google; Argon2; hashed sessions; CSRF guard; sign out everywhere; isolation tested). A closed-beta list limits sign-ups once set. Emails are not verified |
-| Can they discover jobs? | **Yes**: discovery from company pages and ATS boards, a directory covering six states, matching, Apply Anywhere for pasted links |
-| Can MATRIX read supported ATS listings? | **Yes, on 13 platforms**, verified live on 52 of 53 open postings (22 Dec); closed postings refused |
-| Can it prepare applications? | **Yes**: answers from the profile, questions for what it doesn't know, a cover letter or email, all held for approval |
-| Can it generate grounded answers? | **With the guards, yes against a lying model**: facts come only from the profile, invented skills and numbers are refused. **Real-model grounding is unmeasured** (BLOCKED) |
-| Can it detect and fill supported forms? | **Yes, partially**, on 9 platforms live (network cut before filling); employer-specific questions are left to the student |
-| Can it upload resumes? | **It gives the file to the form's file box** (3/3 live this pass, more on 22 Dec); whether the employer accepted it is known only on some forms |
-| Can it navigate multi-step forms? | **Fixture-tested only** (SmartRecruiters-style); no live multi-step form completed |
-| Can it pause for missing information? | **Yes**: missing answers, sign-ins, consent steps, captchas and robot checks all stop the run and hand over, tested on fixtures and live |
-| Can students approve submissions? | **Yes, and nothing is submitted without approval**: enforced on the server and tested |
-| Can it verify employer outcomes? | **Only from the employer's page or the student's confirmation**; tested on mock employers; never against a real one |
-| What ATS platforms are genuinely supported? | **Partially supported** (supervised, student approves, employer questions are theirs): Greenhouse, Lever, Ashby, Workable, Keka, Teamtailor, Breezy HR, JazzHR, Recruitee. **None production-supported** |
-| What still requires manual assistance? | Workday, iCIMS, Taleo, SuccessFactors and Google Forms (accounts), Jobvite (consent step), SmartRecruiters (bot check), every captcha and robot check, employer-specific questions, and confirming outcomes the page didn't confirm |
-| Is it safe to invite 5–10 real students? | **Not on today's production.** **Yes after blockers 1–5**, with you supervising the first applications |
-| Is a paid pilot justified? | **No.** It first needs confirmed real submissions, a measured AI, a legal review of the privacy notice and a hosting decision |
-| What exact actions remain for me? | Below |
+## Tests
 
-## Launch blockers and your actions
+On the final code: **18 suites, 1,458 checks, 0 failed**, plus the run's own isolation check. That covers 225 Rust tests, isolation 65/65, egress 118/0, cloud browser 91/91, operations 49/49 (Telegram closed beta and pausing included) and backups 21/21 (S3 played by a stand-in). Details are in `FINAL-ENGINEERING-REPORT.md` §5.
 
-1. **Authorize the production deployment** of `final-release` (merge to `main` via a pull request, then `FINAL-DEPLOYMENT-RUNBOOK.md`).
-2. **On the server, after deploying:** run `deploy/backup.sh`, `deploy/verify-backup.sh` and `deploy/install-ops-cron.sh`. Check the next morning's backup and its S3 copy (the IAM role for `BACKUP_BUCKET`).
-3. **Give an alert channel**: a webhook URL, or a Telegram chat id for the existing bot.
-4. **Give the invited students' emails** (or their college's domain) for `SIGNUP_ALLOWED_EMAILS`.
-5. **Decide the AI plan**: Groq's paid tier, or a beta with AI help off. Then the live AI evaluation can run.
-6. **Approve supervised real applications**: the plan in `FINAL-ATS-COMPATIBILITY.md` §5, starting with Greenhouse, Lever and Ashby, with each student's consent.
-7. Before a paid pilot:
-   - SMTP credentials for "Send it for me";
-   - a legal review of the privacy notice and a grievance contact;
-   - the hosting-region decision (Sydney or Mumbai);
-   - an independent penetration test.
+Getting there took this pass's runs through five failures, all fixed:
+- the FX-28 race;
+- the FX-29 backup hole;
+- three faults in my own tests and scripts: a wrong expectation, the operations test never exiting after it passed, and an editing slip that broke `verify-backup.sh`'s container name.
+
+The operations and backup suites were rerun after the last fix rather than the whole suite. FX-30 came after the full run, so only its suite was rerun: ATS regression, 229/0. §5 says exactly what ran on what.
+
+## Once unblocked: the beta's restrictions
+
+- Supervised: you watch every application until it is confirmed, starting with Greenhouse, Lever and Ashby (`FINAL-ATS-COMPATIBILITY.md` §5).
+- AI help stays off unless there is a paid tier. On the free tier it pauses for everyone once 100 requests are used, and students are told so.
+- Employer-specific questions are always the student's to answer, and nothing is submitted without their approval.
+- Platforms that need the candidate's own account (Workday, iCIMS, Taleo, SuccessFactors, Google Forms) or that block automation (SmartRecruiters) are handed to the student.
+- Keka is re-checked live before any student relies on it: it failed 0/2 on 23 December. Until then, Keka applications go through the extension in the student's own browser.
+- No "Send it for me" email until SMTP is configured.
+
+## Actions that need you
+
+Each of these is outside the repository and needs your decision or access:
+
+1. **Find out why production is down.** In the AWS console, open the instance: check its state, its status checks and the security group's inbound rules for 22 and 443. Alternatively, give this machine valid AWS credentials or SSH access.
+2. **Add an outside uptime monitor** on `https://matrix.ayushships.in/api/health`, for example UptimeRobot (`deploy/EC2.md`). The health check inside the server can't report the server itself being down.
+3. **Authorize deploying `final-release`**: a pull request to `main`, then `FINAL-DEPLOYMENT-RUNBOOK.md`. That includes migrations 31–38, which are additive. Migrations 1–30 are byte-identical to production's, so sqlx's checksum check passes.
+4. **Find what is spending the Groq key.** If it isn't production, rotate the key, because it may have leaked. Then decide on Groq's paid tier, or run the beta with AI help off, and let the live AI evaluation run.
+5. **Give an alert channel**: a webhook URL, or a Telegram chat id for the existing bot.
+6. **Give the invited students' emails**, or their college's domain, for `SIGNUP_ALLOWED_EMAILS`.
+7. **After deploying, on the server:** run `deploy/backup.sh`, `deploy/verify-backup.sh --from-s3` and `deploy/install-ops-cron.sh`. These prove the real S3 bucket and its IAM role.
+8. **Authorize the supervised real applications**, with each student's written consent.
+9. Before a paid pilot:
+   - a legal review of the privacy notice, with a grievance contact;
+   - the hosting-region decision;
+   - an outside penetration test;
+   - SMTP credentials;
+   - email verification.
 
 ## Deployment status
 
-Not deployed. Production was last inspected on 19 December 2026 (`3b40888`, migrations 1–30). Record the deployed commit here when it happens.
+Not deployed. Production has been unreachable since at least 04:00 UTC on 23 December 2026. It was last inspected on 19 December 2026: commit `3b40888`, migrations 1–30. Record the deployed commit and time here when it happens.

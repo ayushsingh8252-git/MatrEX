@@ -1,0 +1,1298 @@
+{
+  "at": "2026-12-23T16:40:05.057Z",
+  "profile": "synthetic (example.com)",
+  "submitted": 0,
+  "adapters": [
+    "workable",
+    "workable",
+    "keka",
+    "keka",
+    null,
+    "custom",
+    "custom",
+    "custom",
+    "custom",
+    "custom",
+    "custom",
+    "smartrecruiters",
+    "custom"
+  ],
+  "results": [
+    {
+      "id": "oth-01-workable",
+      "vendor": "Workable",
+      "url": "https://apply.workable.com/j/246B8AD369",
+      "startedAt": "2026-12-23T16:32:41.867Z",
+      "submitted": false,
+      "title": "Technical Knowledge Analyst- Fixed Term Contract - Civica",
+      "emails": [],
+      "openedFormAddress": true,
+      "finalUrl": "https://apply.workable.com/civica-uk-ltd-1/j/246B8AD369/apply/",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "workable",
+        "by": "page",
+        "mode": "automated",
+        "matchesExpected": true
+      },
+      "fields": 33,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "First name",
+        "Last name",
+        "Email",
+        "Phone",
+        "Do you currently work at Civica?",
+        "CA_18082",
+        "CA_15702",
+        "Current Notice Period",
+        "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally please note that Civ",
+        "Do you have hands-on experience creating, maintaining or improving technical knowledge bases or knowledge-management systems?",
+        "Which of the following platforms or tools have you worked with?",
+        "Have you been responsible for identifying and resolving issues related to knowledge accuracy, search results, outdated content or knowledge retrieval?",
+        "Are you comfortable working on an 8-month fixed-term contract, based in Vadodara, India, with hybrid working arrangements?"
+      ],
+      "submitButton": {
+        "text": "Submit application",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "steps": 1,
+      "stepStop": null,
+      "filled": [
+        {
+          "label": "First name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Last name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Email",
+          "key": "email",
+          "how": "rule"
+        },
+        {
+          "label": "Phone",
+          "key": "phone",
+          "how": "rule"
+        },
+        {
+          "label": "Salary Expectations",
+          "key": "expected_ctc",
+          "how": "rule"
+        },
+        {
+          "label": "Current Notice Period",
+          "key": "notice_period",
+          "how": "rule"
+        }
+      ],
+      "left": [
+        "Do you currently work at Civica?",
+        "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally please note that Civica employees are unable to apply on behalf of another person, to do so is a breach of data protection laws, anyone found to have applied on behalf of another person will be flagged by Workable and reported to Civica.",
+        "Do you have hands-on experience creating, maintaining or improving technical knowledge bases or knowledge-management systems?",
+        "Have you been responsible for identifying and resolving issues related to knowledge accuracy, search results, outdated content or knowledge retrieval?",
+        "Salesforce Knowledge / Service Cloud",
+        "ServiceNow",
+        "Microsoft Copilot / Copilot Studio",
+        "SharePoint / Knowledge Portals",
+        "Other knowledge-management platforms",
+        "None of the above",
+        "Headline",
+        "If yes, who referred you?",
+        "Search",
+        "Cover letter",
+        "Are you comfortable working on an 8-month fixed-term contract, based in Vadodara, India, with hybrid working arrangements?",
+        "Have you been referred to this role by a Civica employee?",
+        "Role Preference - Civica Job Family"
+      ],
+      "requiredLeft": [
+        "Do you currently work at Civica?",
+        "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally please note that Civica employees are unable to apply on behalf of another person, to do so is a breach of data protection laws, anyone found to have applied on behalf of another person will be flagged by Workable and reported to Civica.",
+        "Do you have hands-on experience creating, maintaining or improving technical knowledge bases or knowledge-management systems?",
+        "Have you been responsible for identifying and resolving issues related to knowledge accuracy, search results, outdated content or knowledge retrieval?",
+        "Salesforce Knowledge / Service Cloud",
+        "ServiceNow",
+        "Microsoft Copilot / Copilot Studio",
+        "SharePoint / Knowledge Portals",
+        "Other knowledge-management platforms",
+        "None of the above",
+        "Are you comfortable working on an 8-month fixed-term contract, based in Vadodara, India, with hybrid working arrangements?",
+        "Have you been referred to this role by a Civica employee?"
+      ],
+      "asks": [
+        {
+          "label": "Do you currently work at Civica?",
+          "kind": "choice"
+        },
+        {
+          "label": "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally ",
+          "kind": "consent"
+        },
+        {
+          "label": "Do you have hands-on experience creating, maintaining or improving technical knowledge bases or knowledge-management systems?",
+          "kind": "choice"
+        },
+        {
+          "label": "Have you been responsible for identifying and resolving issues related to knowledge accuracy, search results, outdated content or knowledge ",
+          "kind": "choice"
+        },
+        {
+          "label": "Salesforce Knowledge / Service Cloud",
+          "kind": "fact"
+        },
+        {
+          "label": "ServiceNow",
+          "kind": "fact"
+        },
+        {
+          "label": "Microsoft Copilot / Copilot Studio",
+          "kind": "fact"
+        },
+        {
+          "label": "SharePoint / Knowledge Portals",
+          "kind": "fact"
+        },
+        {
+          "label": "Other knowledge-management platforms",
+          "kind": "fact"
+        },
+        {
+          "label": "None of the above",
+          "kind": "fact"
+        },
+        {
+          "label": "Are you comfortable working on an 8-month fixed-term contract, based in Vadodara, India, with hybrid working arrangements?",
+          "kind": "long"
+        },
+        {
+          "label": "Have you been referred to this role by a Civica employee?",
+          "kind": "choice"
+        }
+      ],
+      "resume": {
+        "field": true,
+        "given": true,
+        "problem": null,
+        "verdict": "given, not confirmed"
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "required",
+          "consent"
+        ],
+        "submit": {
+          "text": "Submit application",
+          "disabled": false
+        }
+      },
+      "values": [
+        {
+          "label": "First name",
+          "type": "text",
+          "value": "Test"
+        },
+        {
+          "label": "Last name",
+          "type": "text",
+          "value": "Candidate"
+        },
+        {
+          "label": "Email",
+          "type": "email",
+          "value": "matrix.qa.candidate@example.com"
+        },
+        {
+          "label": "Phone",
+          "type": "tel",
+          "value": "90000 00001"
+        },
+        {
+          "label": "Salary Expectations",
+          "type": "text",
+          "value": "9"
+        },
+        {
+          "label": "Current Notice Period",
+          "type": "text",
+          "value": "30 days"
+        }
+      ],
+      "outcome": "not_ready: required,consent",
+      "ms": 44080
+    },
+    {
+      "id": "oth-02-workable",
+      "vendor": "Workable",
+      "url": "https://apply.workable.com/j/92F42906E7",
+      "startedAt": "2026-12-23T16:33:25.951Z",
+      "submitted": false,
+      "title": "Soc Team Leader - Civica",
+      "emails": [],
+      "openedFormAddress": true,
+      "finalUrl": "https://apply.workable.com/civica-uk-ltd-1/j/92F42906E7/apply/",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "workable",
+        "by": "page",
+        "mode": "automated",
+        "matchesExpected": true
+      },
+      "fields": 24,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "First name",
+        "Last name",
+        "Email",
+        "Phone",
+        "Do you currently work at Civica?",
+        "CA_18082",
+        "CA_15702",
+        "Current Notice Period",
+        "CA_40548",
+        "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally please note that Civ"
+      ],
+      "submitButton": {
+        "text": "Submit application",
+        "disabled": true
+      },
+      "networkCutBeforeFill": true,
+      "steps": 1,
+      "stepStop": null,
+      "filled": [
+        {
+          "label": "First name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Last name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Email",
+          "key": "email",
+          "how": "rule"
+        },
+        {
+          "label": "Phone",
+          "key": "phone",
+          "how": "rule"
+        },
+        {
+          "label": "Salary Expectations",
+          "key": "expected_ctc",
+          "how": "rule"
+        },
+        {
+          "label": "Current Notice Period",
+          "key": "notice_period",
+          "how": "rule"
+        }
+      ],
+      "left": [
+        "Do you currently work at Civica?",
+        "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally please note that Civica employees are unable to apply on behalf of another person, to do so is a breach of data protection laws, anyone found to have applied on behalf of another person will be flagged by Workable and reported to Civica.",
+        "Headline",
+        "If yes, who referred you?",
+        "Search",
+        "Cover letter",
+        "Have you been referred to this role by a Civica employee?",
+        "Role Preference - Civica Job Family",
+        "Do you currently have the right to work in the UK?"
+      ],
+      "requiredLeft": [
+        "Do you currently work at Civica?",
+        "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally please note that Civica employees are unable to apply on behalf of another person, to do so is a breach of data protection laws, anyone found to have applied on behalf of another person will be flagged by Workable and reported to Civica.",
+        "Have you been referred to this role by a Civica employee?",
+        "Do you currently have the right to work in the UK?"
+      ],
+      "asks": [
+        {
+          "label": "Do you currently work at Civica?",
+          "kind": "choice"
+        },
+        {
+          "label": "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally ",
+          "kind": "consent"
+        },
+        {
+          "label": "Have you been referred to this role by a Civica employee?",
+          "kind": "choice"
+        },
+        {
+          "label": "Do you currently have the right to work in the UK?",
+          "kind": "choice"
+        }
+      ],
+      "resume": {
+        "field": true,
+        "given": true,
+        "problem": null,
+        "verdict": "given, not confirmed"
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "required",
+          "consent"
+        ],
+        "submit": {
+          "text": "Submit application",
+          "disabled": false
+        }
+      },
+      "values": [
+        {
+          "label": "First name",
+          "type": "text",
+          "value": "Test"
+        },
+        {
+          "label": "Last name",
+          "type": "text",
+          "value": "Candidate"
+        },
+        {
+          "label": "Email",
+          "type": "email",
+          "value": "matrix.qa.candidate@example.com"
+        },
+        {
+          "label": "Phone",
+          "type": "tel",
+          "value": "90000 00001"
+        },
+        {
+          "label": "Salary Expectations",
+          "type": "text",
+          "value": "9"
+        },
+        {
+          "label": "Current Notice Period",
+          "type": "text",
+          "value": "30 days"
+        }
+      ],
+      "outcome": "not_ready: required,consent",
+      "ms": 11173
+    },
+    {
+      "id": "oth-03-keka",
+      "vendor": "Keka",
+      "url": "https://prakashsoftware.keka.com/careers/jobdetails/129686",
+      "startedAt": "2026-12-23T16:33:37.127Z",
+      "submitted": false,
+      "title": "",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://prakashsoftware.keka.com/careers/jobdetails/129686",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "keka",
+        "by": "page",
+        "mode": "automated",
+        "matchesExpected": true
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": {
+        "text": "Apply for this job",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 23494
+    },
+    {
+      "id": "oth-04-keka",
+      "vendor": "Keka",
+      "url": "https://ecosmob.keka.com/careers/jobdetails/65428",
+      "startedAt": "2026-12-23T16:34:00.631Z",
+      "submitted": false,
+      "title": "",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://ecosmob.keka.com/careers/jobdetails/65428",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "keka",
+        "by": "page",
+        "mode": "automated",
+        "matchesExpected": true
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": {
+        "text": "Apply for this job",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 22931
+    },
+    {
+      "id": "oth-05-teamtailor",
+      "vendor": "Teamtailor",
+      "url": "https://hiire.teamtailor.com/jobs/7637003-technical-operations-engineer",
+      "startedAt": "2026-12-23T16:34:23.565Z",
+      "submitted": false,
+      "outcome": "error",
+      "error": "page.goto: Timeout 30000ms exceeded.",
+      "ms": 33999
+    },
+    {
+      "id": "oth-06-teamtailor",
+      "vendor": "Teamtailor",
+      "url": "https://hollis.teamtailor.com/jobs/7738438-flood-risk-and-drainage-lead",
+      "startedAt": "2026-12-23T16:34:57.567Z",
+      "submitted": false,
+      "title": "Flood risk and Drainage Lead - Hollis",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://hollis.teamtailor.com/jobs/7738438-flood-risk-and-drainage-lead",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 24,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "Email address without domain"
+      ],
+      "submitButton": {
+        "text": "Apply for this job",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "steps": 1,
+      "stepStop": null,
+      "filled": [
+        {
+          "label": "What is your notice period?",
+          "key": "notice_period",
+          "how": "rule"
+        },
+        {
+          "label": "First name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Last name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Email",
+          "key": "email",
+          "how": "rule"
+        },
+        {
+          "label": "Phone number with country code",
+          "key": "phone",
+          "how": "rule"
+        }
+      ],
+      "left": [
+        "Please select which option best represents your current eligibility status:",
+        "Locations",
+        "Required.By submitting this application, I agree that I have read the Privacy Policy and confirm that Hollis store my personal details to be able to process my job application.",
+        "Yes, Hollis can contact me directly about specific future job opportunities.",
+        "If you are currently on a visa, please state what visa you are on:",
+        "Please provide details of your current or most recent salary and benefits package:",
+        "Please state your required salary and benefits package:",
+        "Cover letter",
+        "Email address without domain"
+      ],
+      "requiredLeft": [
+        "Please select which option best represents your current eligibility status:",
+        "Locations",
+        "Required.By submitting this application, I agree that I have read the Privacy Policy and confirm that Hollis store my personal details to be able to process my job application.",
+        "If you are currently on a visa, please state what visa you are on:",
+        "Please provide details of your current or most recent salary and benefits package:",
+        "Please state your required salary and benefits package:",
+        "Email address without domain"
+      ],
+      "asks": [
+        {
+          "label": "Please select which option best represents your current eligibility status:",
+          "kind": "choice"
+        },
+        {
+          "label": "Locations",
+          "kind": "multi"
+        },
+        {
+          "label": "Required.By submitting this application, I agree that I have read the Privacy Policy and confirm that Hollis store my personal details to be",
+          "kind": "consent"
+        },
+        {
+          "label": "If you are currently on a visa, please state what visa you are on:",
+          "kind": "text"
+        },
+        {
+          "label": "Please provide details of your current or most recent salary and benefits package:",
+          "kind": "text"
+        },
+        {
+          "label": "Please state your required salary and benefits package:",
+          "kind": "text"
+        },
+        {
+          "label": "Email address without domain",
+          "kind": "manual"
+        }
+      ],
+      "resume": {
+        "field": true,
+        "given": true,
+        "problem": null,
+        "verdict": "given, not confirmed"
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "required",
+          "consent"
+        ],
+        "submit": {
+          "text": "Submit application",
+          "disabled": false
+        }
+      },
+      "values": [
+        {
+          "label": "What is your notice period?*Required",
+          "type": "text",
+          "value": "30 days"
+        },
+        {
+          "label": "First name*Required",
+          "type": "text",
+          "value": "Test"
+        },
+        {
+          "label": "Last name*Required",
+          "type": "text",
+          "value": "Candidate"
+        },
+        {
+          "label": "Email*Required",
+          "type": "email",
+          "value": "matrix.qa.candidate@example.com"
+        },
+        {
+          "label": "Phone number with country code",
+          "type": "tel",
+          "value": ""
+        }
+      ],
+      "outcome": "not_ready: required,consent",
+      "ms": 21368
+    },
+    {
+      "id": "oth-07-breezyhr",
+      "vendor": "Breezy HR",
+      "url": "https://lava.breezy.hr/p/0c77e97d88ae-software-engineer",
+      "startedAt": "2026-12-23T16:35:18.942Z",
+      "submitted": false,
+      "title": "Software Engineer at Lava",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://lava.breezy.hr/p/0c77e97d88ae-software-engineer/apply",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": true
+      },
+      "fields": 13,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "Full Name",
+        "Email Address",
+        "Phone Number",
+        "Address",
+        "cSummary",
+        "section_1783378847273_question_0",
+        "section_1783378847273_question_1",
+        "section_1783378847273_question_2"
+      ],
+      "submitButton": {
+        "text": "Submit Application",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "steps": 1,
+      "stepStop": null,
+      "filled": [
+        {
+          "label": "Full Name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Email Address",
+          "key": "email",
+          "how": "rule"
+        },
+        {
+          "label": "Phone Number",
+          "key": "phone",
+          "how": "rule"
+        }
+      ],
+      "left": [
+        "Are you legally authorized to work in the United States for any employer?",
+        "At Lava, we're focused on building a strong, close-knit IRL culture. Are you willing to work onsite in New York City 4-5 days a week?",
+        "By providing your phone number you agree to receive informational text messages from Lava. Lava will send updates about your application via SMS. Message & data rates may apply, reply STOP to opt out at any time.",
+        "Address",
+        "Experience Summary",
+        "Cover Letter",
+        "What excites you about Lava?"
+      ],
+      "requiredLeft": [
+        "Are you legally authorized to work in the United States for any employer?",
+        "At Lava, we're focused on building a strong, close-knit IRL culture. Are you willing to work onsite in New York City 4-5 days a week?",
+        "Address",
+        "Experience Summary",
+        "What excites you about Lava?"
+      ],
+      "asks": [
+        {
+          "label": "Are you legally authorized to work in the United States for any employer?",
+          "kind": "multi"
+        },
+        {
+          "label": "At Lava, we're focused on building a strong, close-knit IRL culture. Are you willing to work onsite in New York City 4-5 days a week?",
+          "kind": "multi"
+        },
+        {
+          "label": "Address",
+          "kind": "text"
+        },
+        {
+          "label": "Experience Summary",
+          "kind": "long"
+        },
+        {
+          "label": "What excites you about Lava?",
+          "kind": "long"
+        }
+      ],
+      "resume": {
+        "field": true,
+        "given": true,
+        "problem": null,
+        "verdict": "given, not confirmed"
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "required"
+        ],
+        "submit": {
+          "text": "Submit Application",
+          "disabled": false
+        }
+      },
+      "values": [
+        {
+          "label": "cResume",
+          "type": "file",
+          "value": "test-candidate-resume.pdf"
+        },
+        {
+          "label": "Full Name",
+          "type": "text",
+          "value": "Test Candidate"
+        },
+        {
+          "label": "Email Address",
+          "type": "email",
+          "value": "matrix.qa.candidate@example.com"
+        },
+        {
+          "label": "Phone Number",
+          "type": "text",
+          "value": "9000000001"
+        }
+      ],
+      "outcome": "not_ready: required",
+      "ms": 64446
+    },
+    {
+      "id": "oth-08-breezyhr",
+      "vendor": "Breezy HR",
+      "url": "https://tristero.breezy.hr/p/026d43128c81-junior-software-engineer",
+      "startedAt": "2026-12-23T16:36:23.391Z",
+      "submitted": false,
+      "title": "Junior Software Engineer at Tristero",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://tristero.breezy.hr/p/026d43128c81-junior-software-engineer/apply",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": true
+      },
+      "fields": 10,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "Full Name",
+        "Email Address"
+      ],
+      "submitButton": {
+        "text": "Submit Application",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "steps": 1,
+      "stepStop": null,
+      "filled": [
+        {
+          "label": "Full Name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Email Address",
+          "key": "email",
+          "how": "rule"
+        },
+        {
+          "label": "Phone Number",
+          "key": "phone",
+          "how": "rule"
+        },
+        {
+          "label": "Desired Salary",
+          "key": "expected_ctc",
+          "how": "rule"
+        }
+      ],
+      "left": [
+        "By providing your phone number you agree to receive informational text messages from Tristero. Tristero will send updates about your application via SMS. Message & data rates may apply, reply STOP to opt out at any time.",
+        "Address",
+        "Experience Summary"
+      ],
+      "requiredLeft": [],
+      "asks": [],
+      "resume": {
+        "field": true,
+        "given": true,
+        "problem": null,
+        "verdict": "given, not confirmed"
+      },
+      "readiness": {
+        "ready": true,
+        "blockers": [],
+        "submit": {
+          "text": "Submit Application",
+          "disabled": false
+        }
+      },
+      "values": [
+        {
+          "label": "cResume",
+          "type": "file",
+          "value": "test-candidate-resume.pdf"
+        },
+        {
+          "label": "Full Name",
+          "type": "text",
+          "value": "Test Candidate"
+        },
+        {
+          "label": "Email Address",
+          "type": "email",
+          "value": "matrix.qa.candidate@example.com"
+        },
+        {
+          "label": "Phone Number",
+          "type": "text",
+          "value": "9000000001"
+        },
+        {
+          "label": "Desired Salary",
+          "type": "text",
+          "value": "900000"
+        }
+      ],
+      "outcome": "ready",
+      "ms": 108221
+    },
+    {
+      "id": "oth-09-jazzhr",
+      "vendor": "JazzHR",
+      "url": "https://nitkatechnologies.applytojob.com/apply/AmOSWyAgWY/Fullstack-Python-Developer",
+      "startedAt": "2026-12-23T16:38:11.614Z",
+      "submitted": false,
+      "title": "Fullstack Python Developer - Nitka Technologies - Career Page",
+      "emails": [],
+      "openedFormAddress": false,
+      "finalUrl": "https://nitkatechnologies.applytojob.com/apply/AmOSWyAgWY/Fullstack-Python-Developer",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 8,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": "recaptcha",
+      "requiredOnPage": [],
+      "submitButton": {
+        "text": "Dismiss",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "steps": 1,
+      "stepStop": null,
+      "filled": [
+        {
+          "label": "First Name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Last Name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Email Address",
+          "key": "email",
+          "how": "rule"
+        },
+        {
+          "label": "Phone",
+          "key": "phone",
+          "how": "rule"
+        },
+        {
+          "label": "City",
+          "key": "location",
+          "how": "rule"
+        }
+      ],
+      "left": [
+        "Address",
+        "State/Province",
+        "Postal"
+      ],
+      "requiredLeft": [],
+      "asks": [],
+      "resume": {
+        "field": true,
+        "given": true,
+        "problem": null,
+        "verdict": "given, not confirmed"
+      },
+      "readiness": {
+        "ready": true,
+        "blockers": [],
+        "submit": {
+          "text": "Submit Application",
+          "disabled": false
+        }
+      },
+      "values": [
+        {
+          "label": "First Name*",
+          "type": "text",
+          "value": "Test"
+        },
+        {
+          "label": "Last Name*",
+          "type": "text",
+          "value": "Candidate"
+        },
+        {
+          "label": "Email Address*",
+          "type": "email",
+          "value": "matrix.qa.candidate@example.com"
+        },
+        {
+          "label": "Phone*",
+          "type": "tel",
+          "value": "9000000001"
+        },
+        {
+          "label": "City",
+          "type": "text",
+          "value": "Vadodara"
+        },
+        {
+          "label": "Resume*",
+          "type": "file",
+          "value": "test-candidate-resume.pdf"
+        }
+      ],
+      "outcome": "ready_except_robot_check",
+      "ms": 8349
+    },
+    {
+      "id": "oth-10-jazzhr",
+      "vendor": "JazzHR",
+      "url": "https://sitecare.applytojob.com/apply/SXYlejR18d/WordPress-Developer",
+      "startedAt": "2026-12-23T16:38:19.966Z",
+      "submitted": false,
+      "title": "WordPress Developer - SiteCare - Career Page",
+      "emails": [],
+      "openedFormAddress": false,
+      "finalUrl": "https://sitecare.applytojob.com/apply/SXYlejR18d/WordPress-Developer",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 8,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": "recaptcha",
+      "requiredOnPage": [],
+      "submitButton": {
+        "text": "Dismiss",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "steps": 1,
+      "stepStop": null,
+      "filled": [
+        {
+          "label": "First Name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Last Name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Email Address",
+          "key": "email",
+          "how": "rule"
+        },
+        {
+          "label": "Phone",
+          "key": "phone",
+          "how": "rule"
+        },
+        {
+          "label": "Please share a link to your GitHub profile or online portfolio that showcases work you've done with the WordPress block editor (Gutenberg).",
+          "key": "portfolio_url",
+          "how": "rule"
+        },
+        {
+          "label": "What is your desired annual salary in USD?",
+          "key": "expected_ctc",
+          "how": "rule"
+        }
+      ],
+      "left": [
+        "What languages do you speak fluently?",
+        "Please describe your experience working in a team development environment. Please provide technical details, describing your Git workflows and deployment processes."
+      ],
+      "requiredLeft": [
+        "What languages do you speak fluently?",
+        "Please describe your experience working in a team development environment. Please provide technical details, describing your Git workflows and deployment processes."
+      ],
+      "asks": [
+        {
+          "label": "What languages do you speak fluently?",
+          "kind": "text"
+        },
+        {
+          "label": "Please describe your experience working in a team development environment. Please provide technical details, describing your Git workflows a",
+          "kind": "long"
+        }
+      ],
+      "resume": {
+        "field": true,
+        "given": true,
+        "problem": null,
+        "verdict": "given, not confirmed"
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "required"
+        ],
+        "submit": {
+          "text": "Submit Application",
+          "disabled": false
+        }
+      },
+      "values": [
+        {
+          "label": "First Name*",
+          "type": "text",
+          "value": "Test"
+        },
+        {
+          "label": "Last Name*",
+          "type": "text",
+          "value": "Candidate"
+        },
+        {
+          "label": "Email Address*",
+          "type": "email",
+          "value": "matrix.qa.candidate@example.com"
+        },
+        {
+          "label": "Phone*",
+          "type": "tel",
+          "value": "9000000001"
+        },
+        {
+          "label": "Resume*",
+          "type": "file",
+          "value": "test-candidate-resume.pdf"
+        },
+        {
+          "label": "Please share a link to your GitHub profile or online portfolio that showcases work you've done with the WordPress block editor (Gutenberg).*",
+          "type": "text",
+          "value": "https://example.com/portfolio"
+        },
+        {
+          "label": "What is your desired annual salary in USD?*",
+          "type": "text",
+          "value": "900000"
+        }
+      ],
+      "outcome": "not_ready: required",
+      "ms": 9334
+    },
+    {
+      "id": "oth-11-recruitee",
+      "vendor": "Recruitee",
+      "url": "https://basispathinc.recruitee.com/o/software-developer",
+      "startedAt": "2026-12-23T16:38:29.303Z",
+      "submitted": false,
+      "title": "BasisPath Inc - Software Developer",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://basispathinc.recruitee.com/o/software-developer/c/new",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 20,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [
+        "Full name",
+        "Email address",
+        "Are you a US citizen?",
+        "This is not a remote position. Can you commute to the physical job location?",
+        "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+        "What is your preferred work location?"
+      ],
+      "submitButton": {
+        "text": "Send",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "steps": 1,
+      "stepStop": null,
+      "filled": [
+        {
+          "label": "Full name",
+          "key": "full_name",
+          "how": "rule"
+        },
+        {
+          "label": "Email address",
+          "key": "email",
+          "how": "rule"
+        }
+      ],
+      "left": [
+        "Are you a US citizen?",
+        "This is not a remote position. Can you commute to the physical job location?",
+        "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+        "What is your preferred work location?"
+      ],
+      "requiredLeft": [
+        "Are you a US citizen?",
+        "This is not a remote position. Can you commute to the physical job location?",
+        "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+        "What is your preferred work location?"
+      ],
+      "asks": [
+        {
+          "label": "Are you a US citizen?",
+          "kind": "choice"
+        },
+        {
+          "label": "This is not a remote position. Can you commute to the physical job location?",
+          "kind": "choice"
+        },
+        {
+          "label": "This job requires a security clearance. What is the highest level clearance that you currently hold?",
+          "kind": "choice"
+        },
+        {
+          "label": "What is your preferred work location?",
+          "kind": "multi"
+        }
+      ],
+      "resume": {
+        "field": true,
+        "given": true,
+        "problem": null,
+        "verdict": "in the form's file box"
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "required"
+        ],
+        "submit": {
+          "text": "Send",
+          "disabled": false
+        }
+      },
+      "values": [
+        {
+          "label": "Full name *",
+          "type": "text",
+          "value": "Test Candidate"
+        },
+        {
+          "label": "Email address *",
+          "type": "email",
+          "value": "matrix.qa.candidate@example.com"
+        },
+        {
+          "label": "CV or resume *",
+          "type": "file",
+          "value": "test-candidate-resume.pdf"
+        }
+      ],
+      "outcome": "not_ready: required",
+      "ms": 10377
+    },
+    {
+      "id": "oth-12-smartrecruiters",
+      "vendor": "SmartRecruiters",
+      "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000168248530",
+      "startedAt": "2026-12-23T16:38:39.683Z",
+      "submitted": false,
+      "title": "Ubisoft Testeur.euse de développement | SmartRecruiters",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.smartrecruiters.com/oneclick-ui/company/Ubisoft2/publication/d8ef5a93-f229-4e78-b599-0164c01a6592",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "smartrecruiters",
+        "by": "page",
+        "mode": "safe_fill",
+        "matchesExpected": true
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 43308
+    },
+    {
+      "id": "oth-13-jobvite",
+      "vendor": "Jobvite",
+      "url": "https://jobs.jobvite.com/egnyte/job/o0n4AfwL",
+      "startedAt": "2026-12-23T16:39:22.994Z",
+      "submitted": false,
+      "title": "Egnyte Careers - Sr. Invoicing Analyst - US",
+      "emails": [
+        "hr@egnyte.com"
+      ],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://jobs.jobvite.com/egnyte/job/o0n4AfwL/apply",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "custom",
+        "by": "default",
+        "mode": "automated",
+        "matchesExpected": false
+      },
+      "fields": 1,
+      "wall": null,
+      "botBlock": null,
+      "gate": {
+        "country": true,
+        "consent": false,
+        "reason": "Before its application form, jobs.jobvite.com asks you to choose your country (“Data Consent”). That is your decision, so MATRIX stops here and nothing was submitted. Open the apply page, accept it if you agree, then fill the form with the MATRIX extension."
+      },
+      "captcha": null,
+      "requiredOnPage": [
+        "Location of Residence and Language:"
+      ],
+      "submitButton": null,
+      "networkCutBeforeFill": true,
+      "outcome": "consent_gate (the candidate's step: not answered, not filled)",
+      "ms": 42061
+    }
+  ]
+}
