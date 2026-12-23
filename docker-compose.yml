@@ -118,7 +118,7 @@ services:
       GOOGLE_TOKEN_URL: ${GOOGLE_TOKEN_URL:-}
       GOOGLE_USERINFO_URL: ${GOOGLE_USERINFO_URL:-}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${API_PORT:-8080}:8080"
     volumes:
       - uploads:/data/uploads
     networks: [default, browser]
