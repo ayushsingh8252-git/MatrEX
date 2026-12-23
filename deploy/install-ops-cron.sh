@@ -2,7 +2,8 @@
 # Installs MATRIX's scheduled operations in the current user's crontab, once:
 #   every 5 minutes   deploy/healthcheck.sh   (API, containers, disk, backup age)
 #   02:30 UTC nightly deploy/backup.sh        (database + uploads, local and S3)
-#   Sunday 03:30 UTC  deploy/verify-backup.sh (restores the newest stored backup)
+#   Sunday 03:30 UTC  deploy/verify-backup.sh (restores the newest local backup,
+#                                              then the newest S3 copy when BACKUP_BUCKET is set)
 # Logs go to ~/matrix-ops.log. Running it again changes nothing; --remove takes them out.
 #
 #   deploy/install-ops-cron.sh            # install (or keep) the entries

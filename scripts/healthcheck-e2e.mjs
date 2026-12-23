@@ -112,8 +112,19 @@ try {
   r = await runCheck();
   check("both resolved once fixed", r.sent.filter((t) => /RESOLVED: (backup|verify)/.test(t)).length === 2, JSON.stringify(r.sent));
 
+  // With an S3 bucket, its copy must have been fetched back and restored too.
+  writeFileSync(envFile, `DOMAIN=health-test.local\nALERT_WEBHOOK_URL=http://127.0.0.1:${port}/hook\nBACKUP_BUCKET=matrix-backups-test\n`);
+  r = await runCheck();
+  check("with S3: a copy never restore-checked is an alert", r.sent.length === 1 && /S3 copy .* wasn't fetched back and restore-checked/.test(r.sent[0]), JSON.stringify(r.sent));
+  writeFileSync(join(backups, "last-verified-s3"), `${now() - 9 * 86400}\n`);
+  r = await runCheck();
+  check("…and an old one stays open, not sent again before 6 hours", r.sent.length === 0, JSON.stringify(r.sent));
+  writeFileSync(join(backups, "last-verified-s3"), `${now() - 86400}\n`);
+  r = await runCheck();
+  check("…resolved once the S3 copy is restore-checked", r.sent.length === 1 && /RESOLVED: s3verify/.test(r.sent[0]), JSON.stringify(r.sent));
+
   const files = readdirSync(state);
-  check("no state left open when all is well", !files.some((f) => !f.endsWith(".seen") && ["api", "backup", "verify", "disk", "containers"].includes(f)), files.join(","));
+  check("no state left open when all is well", !files.some((f) => !f.endsWith(".seen") && ["api", "backup", "verify", "s3verify", "disk", "containers"].includes(f)), files.join(","));
 } catch (e) {
   check("health check e2e ran to the end", false, e.stack ?? String(e));
 } finally {

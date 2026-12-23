@@ -11,6 +11,7 @@
 #   disk      the root disk is under 85% full (HEALTH_DISK_PCT)
 #   backup    the last good backup is under 26 hours old (HEALTH_BACKUP_HOURS)
 #   verify    the last restore check of a stored backup passed, within 8 days
+#   s3verify  with BACKUP_BUCKET: the S3 copy was fetched back and restored, within 8 days
 #
 # A problem is sent when it starts, every 6 hours while it lasts, and once
 # when it is resolved. State lives in $HEALTH_STATE (default ~/.matrix-health).
@@ -101,5 +102,11 @@ fi
 if [ -f "$BACKUPS/last-verify-failed" ]; then problem verify "the last restore check of a stored backup failed: $(cut -d' ' -f2- "$BACKUPS/last-verify-failed"). Run deploy/verify-backup.sh"
 elif [ -f "$BACKUPS/last-verified" ] && [ $((now - $(cat "$BACKUPS/last-verified"))) -lt $((8 * 86400)) ]; then fine verify
 else problem verify "no stored backup was restore-checked in the last 8 days. Run deploy/verify-backup.sh"
+fi
+# the S3 copy, when there is one, must have been fetched back and restored too
+if [ -n "$(envv BACKUP_BUCKET)" ]; then
+  if [ -f "$BACKUPS/last-verified-s3" ] && [ $((now - $(cat "$BACKUPS/last-verified-s3"))) -lt $((8 * 86400)) ]; then fine s3verify
+  else problem s3verify "the S3 copy of the backups wasn't fetched back and restore-checked in the last 8 days. Run deploy/verify-backup.sh --from-s3"
+  fi
 fi
 exit 0
