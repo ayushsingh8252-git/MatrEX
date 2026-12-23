@@ -1,0 +1,108 @@
+{
+  "id": "gla2-07-ashby",
+  "vendor": "Ashby",
+  "url": "https://jobs.ashbyhq.com/sophos/b650d644-4363-4306-8bd8-8434f3d665db",
+  "startedAt": "2026-12-23T14:50:37.063Z",
+  "submitted": false,
+  "title": "Incident Response Analyst @ Sophos",
+  "emails": [],
+  "openedFormAddress": true,
+  "finalUrl": "https://jobs.ashbyhq.com/sophos/b650d644-4363-4306-8bd8-8434f3d665db/application",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "ashby",
+    "by": "page",
+    "mode": "safe_fill",
+    "matchesExpected": true
+  },
+  "fields": 12,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "Name",
+    "Email",
+    "Phone Number"
+  ],
+  "submitButton": {
+    "text": "Submit Application",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "Name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Email",
+      "key": "email",
+      "how": "rule"
+    },
+    {
+      "label": "Phone Number",
+      "key": "phone",
+      "how": "rule"
+    },
+    {
+      "label": "LinkedIn Profile URL",
+      "key": "linkedin_url",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "6d89647b-108c-41f7-803c-5bed25e682a6_385c647d-7e39-4c06-83e6-4e45113e001b",
+    "6d89647b-108c-41f7-803c-5bed25e682a6_67fb76d8-7328-4ab6-a061-ceeb3f2b0b17",
+    "I agree",
+    "Start typing..."
+  ],
+  "requiredLeft": [],
+  "asks": [],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "in the form's file box"
+  },
+  "readiness": {
+    "ready": true,
+    "blockers": [],
+    "submit": {
+      "text": "Submit Application",
+      "disabled": false
+    }
+  },
+  "values": [
+    {
+      "label": "Name",
+      "type": "text",
+      "value": "Test Candidate"
+    },
+    {
+      "label": "Email",
+      "type": "email",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "Phone Number",
+      "type": "tel",
+      "value": "9000000001"
+    },
+    {
+      "label": "LinkedIn Profile URL",
+      "type": "url",
+      "value": "https://www.linkedin.com/in/matrix-qa-test"
+    },
+    {
+      "label": "Resume",
+      "type": "file",
+      "value": "test-candidate-resume.pdf"
+    }
+  ],
+  "outcome": "ready",
+  "ms": 14003
+}

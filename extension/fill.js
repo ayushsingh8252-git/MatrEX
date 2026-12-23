@@ -234,12 +234,21 @@ export async function matrixFill(input) {
     if (/\b(total|overall)\b/.test(n)) return false;
     return [...n.matchAll(/\b(?:with|in|using|on|of)\s+([a-z0-9+#.]+)/g)].some((m) => !GENERAL.has(m[1]));
   }
+  // "Are you subject to any employment agreements with your current
+  // employer?", "Will you require sponsorship for a visa to remain in your
+  // current location?": a yes/no question is never answered with a fact such
+  // as the candidate's company or city (live, GitLab's Greenhouse form,
+  // 23 Dec 2026). Only keys whose answer is itself a yes or no may take one;
+  // the rest are the candidate's to answer.
+  const YES_NO = /^(are|is|will|would|do|does|did|have|has|had|can|could|were|was|should|may|must)\b/;
+  const YES_NO_KEYS = new Set(["work_authorization", "willing_to_relocate"]);
   function ruleKey(label) {
     const n = norm(label);
     if (!n || NEVER.test(n)) return undefined;
     if (byLabel.has(n)) return byLabel.get(n); // the same question as a saved answer
     if (otherPerson(n)) return undefined;
     for (const [key, re] of RULES) {
+      if (YES_NO.test(n) && !YES_NO_KEYS.has(key)) continue;
       if ((key === "experience" || key === "experience_months") && perSkill(n)) continue;
       if ((key === "work_authorization" || key === "willing_to_relocate") && abroad(label, n)) continue;
       if (re.test(n) && valueFor(key) !== undefined) return key;

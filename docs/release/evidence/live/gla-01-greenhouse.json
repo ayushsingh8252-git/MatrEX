@@ -1,0 +1,184 @@
+{
+  "id": "gla-01-greenhouse",
+  "vendor": "Greenhouse",
+  "url": "https://job-boards.greenhouse.io/gitlab/jobs/8955474002",
+  "startedAt": "2026-12-23T04:25:44.292Z",
+  "submitted": false,
+  "title": "Job Application for Associate Backend Engineer at GitLab",
+  "emails": [],
+  "openedFormAddress": false,
+  "finalUrl": "https://job-boards.greenhouse.io/gitlab/jobs/8955474002",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "greenhouse",
+    "by": "page",
+    "mode": "safe_fill",
+    "matchesExpected": true
+  },
+  "fields": 26,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "First Name",
+    "Last Name",
+    "Email",
+    "Country",
+    "",
+    "Phone",
+    "What is your current country of residence?",
+    "Are you located in the UK?",
+    "Are you subject to any employment agreements and/or post-employment restrictions with your current employer or a past employer?",
+    "Will you now or in the future require sponsorship for a visa to remain in your current location?",
+    "Have you previously worked at or consulted for GitLab?",
+    "Please share links of any open source projects you own or have made contributions to",
+    "What is your primary programming language and/or framework?"
+  ],
+  "submitButton": {
+    "text": "Submit application",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "First Name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Last Name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Email",
+      "key": "email",
+      "how": "rule"
+    },
+    {
+      "label": "Phone",
+      "key": "phone",
+      "how": "rule"
+    },
+    {
+      "label": "LinkedIn Profile",
+      "key": "linkedin_url",
+      "how": "rule"
+    },
+    {
+      "label": "Are you subject to any employment agreements and/or post-employment restrictions with your current employer or a past employer?",
+      "key": "current_company",
+      "how": "rule"
+    },
+    {
+      "label": "Will you now or in the future require sponsorship for a visa to remain in your current location?",
+      "key": "location",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "What's the name you'd prefer us to use throughout the interview process?",
+    "It is important to us to create an accessible and inclusive interview experience. Please let us know if there are any adjustments we can make to assist you during the hiring and interview process.",
+    "Please share links of any open source projects you own or have made contributions to",
+    "What is your primary programming language and/or framework?",
+    "Country",
+    "What is your current country of residence?",
+    "Are you located in the UK?",
+    "Have you previously worked at or consulted for GitLab?",
+    "Gender",
+    "Are you Hispanic/Latino?",
+    "Veteran Status"
+  ],
+  "requiredLeft": [
+    "Please share links of any open source projects you own or have made contributions to",
+    "What is your primary programming language and/or framework?",
+    "Country",
+    "What is your current country of residence?",
+    "Are you located in the UK?",
+    "Have you previously worked at or consulted for GitLab?"
+  ],
+  "asks": [
+    {
+      "label": "Please share links of any open source projects you own or have made contributions to",
+      "kind": "long"
+    },
+    {
+      "label": "What is your primary programming language and/or framework?",
+      "kind": "text"
+    },
+    {
+      "label": "Country",
+      "kind": "choice"
+    },
+    {
+      "label": "What is your current country of residence?",
+      "kind": "choice"
+    },
+    {
+      "label": "Are you located in the UK?",
+      "kind": "choice"
+    },
+    {
+      "label": "Have you previously worked at or consulted for GitLab?",
+      "kind": "choice"
+    }
+  ],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "given, not confirmed"
+  },
+  "readiness": {
+    "ready": false,
+    "blockers": [
+      "required"
+    ],
+    "submit": {
+      "text": "Submit application",
+      "disabled": false
+    }
+  },
+  "values": [
+    {
+      "label": "First Name",
+      "type": "text",
+      "value": "Test"
+    },
+    {
+      "label": "Last Name",
+      "type": "text",
+      "value": "Candidate"
+    },
+    {
+      "label": "Email",
+      "type": "text",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "Phone",
+      "type": "tel",
+      "value": "9000000001"
+    },
+    {
+      "label": "LinkedIn Profile",
+      "type": "text",
+      "value": "https://www.linkedin.com/in/matrix-qa-test"
+    },
+    {
+      "label": "Are you subject to any employment agreements and/or post-employment restrictions with your current employer or a past employer?*",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Will you now or in the future require sponsorship for a visa to remain in your current location?*",
+      "type": "text",
+      "value": ""
+    }
+  ],
+  "outcome": "not_ready: required",
+  "ms": 37369
+}

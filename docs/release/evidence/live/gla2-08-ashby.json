@@ -1,0 +1,109 @@
+{
+  "id": "gla2-08-ashby",
+  "vendor": "Ashby",
+  "url": "https://jobs.ashbyhq.com/sophos/cb9dafab-e014-4438-a98e-8709be28bfd2",
+  "startedAt": "2026-12-23T14:50:51.101Z",
+  "submitted": false,
+  "title": "Senior Threat Analyst @ Sophos",
+  "emails": [],
+  "openedFormAddress": true,
+  "finalUrl": "https://jobs.ashbyhq.com/sophos/cb9dafab-e014-4438-a98e-8709be28bfd2/application",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "ashby",
+    "by": "page",
+    "mode": "safe_fill",
+    "matchesExpected": true
+  },
+  "fields": 16,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "Name",
+    "Email",
+    "Phone Number"
+  ],
+  "submitButton": {
+    "text": "Submit Application",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "Name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Email",
+      "key": "email",
+      "how": "rule"
+    },
+    {
+      "label": "Phone Number",
+      "key": "phone",
+      "how": "rule"
+    },
+    {
+      "label": "LinkedIn Profile URL",
+      "key": "linkedin_url",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "379cc1aa-35e2-4674-b9ce-837cfa6c56b6_385c647d-7e39-4c06-83e6-4e45113e001b",
+    "379cc1aa-35e2-4674-b9ce-837cfa6c56b6_67fb76d8-7328-4ab6-a061-ceeb3f2b0b17",
+    "379cc1aa-35e2-4674-b9ce-837cfa6c56b6_9dc3238e-fa2c-4848-be69-bedf583fd5d4",
+    "I agree",
+    "Start typing..."
+  ],
+  "requiredLeft": [],
+  "asks": [],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "in the form's file box"
+  },
+  "readiness": {
+    "ready": true,
+    "blockers": [],
+    "submit": {
+      "text": "Submit Application",
+      "disabled": false
+    }
+  },
+  "values": [
+    {
+      "label": "Name",
+      "type": "text",
+      "value": "Test Candidate"
+    },
+    {
+      "label": "Email",
+      "type": "email",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "Phone Number",
+      "type": "tel",
+      "value": "9000000001"
+    },
+    {
+      "label": "LinkedIn Profile URL",
+      "type": "url",
+      "value": "https://www.linkedin.com/in/matrix-qa-test"
+    },
+    {
+      "label": "Resume",
+      "type": "file",
+      "value": "test-candidate-resume.pdf"
+    }
+  ],
+  "outcome": "ready",
+  "ms": 13358
+}

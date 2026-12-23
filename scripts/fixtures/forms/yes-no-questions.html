@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Yes/no questions that mention a fact (GitLab's Greenhouse form, live 23 Dec 2026)</title></head>
+<body>
+<form>
+  <div><label for="fn">First Name *</label><input id="fn" name="first_name" required></div>
+  <div><label for="ln">Last Name *</label><input id="ln" name="last_name" required></div>
+  <div><label for="em">Email *</label><input id="em" type="email" name="email" required></div>
+  <!-- the facts themselves: these are the candidate's company and city -->
+  <div><label for="co">Current employer</label><input id="co" name="current_employer"></div>
+  <div><label for="loc">What is your current location?</label><input id="loc" name="where"></div>
+  <!-- yes/no questions that only mention them: the candidate's to answer -->
+  <div><label for="agree">Are you subject to any employment agreements and/or post-employment restrictions with your current employer or a past employer? *</label>
+    <input id="agree" name="question_1" required></div>
+  <div><label for="visa">Will you now or in the future require sponsorship for a visa to remain in your current location? *</label>
+    <input id="visa" name="question_2" required></div>
+  <div><label for="visa-sel">Do you live in your current location permanently? *</label>
+    <select id="visa-sel" name="question_3" required><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div><label for="phone-q">Do you have a phone number we can call? *</label><input id="phone-q" name="question_4" required></div>
+  <input type="file" name="resume" aria-label="Resume/CV">
+  <button type="submit">Submit application</button>
+</form>
+</body>
+</html>

@@ -1,0 +1,203 @@
+{
+  "id": "gla2-05-lever",
+  "vendor": "Lever",
+  "url": "https://jobs.lever.co/Allata/dc3a98e8-c789-4363-b74d-69eab457f87f",
+  "startedAt": "2026-12-23T14:49:40.851Z",
+  "submitted": false,
+  "title": "Allata - Application Support Engineer (L2/L3) - .NET Fullstack",
+  "emails": [],
+  "openedFormAddress": true,
+  "finalUrl": "https://jobs.lever.co/Allata/dc3a98e8-c789-4363-b74d-69eab457f87f/apply",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "lever",
+    "by": "page",
+    "mode": "automated",
+    "matchesExpected": true
+  },
+  "fields": 30,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "Full name",
+    "Email",
+    "Current company",
+    "LinkedIn URL",
+    "Yes",
+    "Less Than 3 Years",
+    ".Net",
+    "Java",
+    "Python",
+    "Node.js",
+    "Type your response",
+    "Angular",
+    "React",
+    "Typescript"
+  ],
+  "submitButton": {
+    "text": "Submit application",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "Which programming languages you've worked with?",
+      "key": "skills",
+      "how": "rule"
+    },
+    {
+      "label": "Have you worked with Frontend technologies (Angular/React/Typescript) ? If Yes, how many years of hands on experience do you have?",
+      "key": "skills",
+      "how": "rule"
+    },
+    {
+      "label": "Full name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Email",
+      "key": "email",
+      "how": "rule"
+    },
+    {
+      "label": "Phone",
+      "key": "phone",
+      "how": "rule"
+    },
+    {
+      "label": "Current location No location found. Try entering a different locationLoading",
+      "key": "location",
+      "how": "rule"
+    },
+    {
+      "label": "Current company",
+      "key": "current_company",
+      "how": "rule"
+    },
+    {
+      "label": "LinkedIn URL",
+      "key": "linkedin_url",
+      "how": "rule"
+    },
+    {
+      "label": "Portfolio URL",
+      "key": "portfolio_url",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "Are you comfortable working from Pune and aligning with US working hours?",
+    "Total & Relevant Experience in Software Engineering?",
+    "Have you worked in a role, where you have provided Production Support of any application?",
+    "Have you worked in shifts?",
+    "Twitter URL",
+    "GitHub URL",
+    "Other website",
+    "How many years of hands on experience do you have with Web API?",
+    "Additional information"
+  ],
+  "requiredLeft": [
+    "Are you comfortable working from Pune and aligning with US working hours?",
+    "Total & Relevant Experience in Software Engineering?",
+    "Have you worked in a role, where you have provided Production Support of any application?",
+    "Have you worked in shifts?",
+    "How many years of hands on experience do you have with Web API?"
+  ],
+  "asks": [
+    {
+      "label": "Are you comfortable working from Pune and aligning with US working hours?",
+      "kind": "choice"
+    },
+    {
+      "label": "Total & Relevant Experience in Software Engineering?",
+      "kind": "choice"
+    },
+    {
+      "label": "Have you worked in a role, where you have provided Production Support of any application?",
+      "kind": "choice"
+    },
+    {
+      "label": "Have you worked in shifts?",
+      "kind": "choice"
+    },
+    {
+      "label": "How many years of hands on experience do you have with Web API?",
+      "kind": "text"
+    }
+  ],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "given, not confirmed"
+  },
+  "readiness": {
+    "ready": false,
+    "blockers": [
+      "required"
+    ],
+    "submit": {
+      "text": "Submit application",
+      "disabled": false
+    }
+  },
+  "values": [
+    {
+      "label": "Resume/CV ✱test-candidate-resume.pdfATTACH RESUME/CVCouldn't auto-read resume.Analyzing resume...Success!",
+      "type": "file",
+      "value": "test-candidate-resume.pdf"
+    },
+    {
+      "label": "Full name✱",
+      "type": "text",
+      "value": "Test Candidate"
+    },
+    {
+      "label": "Email✱",
+      "type": "email",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "Phone",
+      "type": "text",
+      "value": "9000000001"
+    },
+    {
+      "label": "Current location No location found. Try entering a different locationLoading",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Current company ✱",
+      "type": "text",
+      "value": "Example Labs"
+    },
+    {
+      "label": "LinkedIn URL✱",
+      "type": "text",
+      "value": "https://www.linkedin.com/in/matrix-qa-test"
+    },
+    {
+      "label": "Portfolio URL",
+      "type": "text",
+      "value": "https://example.com/portfolio"
+    },
+    {
+      "label": "Node.js",
+      "type": "checkbox",
+      "value": "checked"
+    },
+    {
+      "label": "React",
+      "type": "checkbox",
+      "value": "checked"
+    }
+  ],
+  "outcome": "not_ready: required",
+  "ms": 26107
+}

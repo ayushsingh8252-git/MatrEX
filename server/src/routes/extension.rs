@@ -404,9 +404,24 @@ fn topic_words(key: &str) -> Option<&'static [&'static str]> {
     })
 }
 
+/// "Are you…?", "Will you…?", "Have you…?": a question answered yes or no.
+fn yes_no_question(label: &str) -> bool {
+    let first = label.trim_start().split(|c: char| !c.is_alphanumeric()).next().unwrap_or("");
+    matches!(
+        first,
+        "are" | "is" | "will" | "would" | "do" | "does" | "did" | "have" | "has" | "had" | "can" | "could" | "were" | "was" | "should" | "may" | "must"
+    )
+}
+
 /// Whether a label about this topic may take this key.
 pub(crate) fn agrees(label: &str, key: &str) -> bool {
     let l = label.to_lowercase();
+    // A yes/no question that mentions a fact ("…agreements with your current
+    // employer?", "…a visa to remain in your current location?") is never
+    // answered with it (live, GitLab's Greenhouse form, 23 Dec 2026; as in fill.js).
+    if yes_no_question(&l) && !matches!(key, "work_authorization" | "willing_to_relocate") {
+        return false;
+    }
     // someone else's details: never the candidate's own (as in fill.js)
     const OTHER: &[&str] = &["emergency", "guardian", "father", "mother's", "mother ", "parent", "spouse", "husband", "wife", "relative", "nominee", "next of kin", "referee", "reference", "referr", "alternate", "alternative", "friend", "manager", "supervisor"];
     let own_contact = matches!(key, "phone" | "email" | "full_name" | "first_name" | "last_name" | "address" | "pin_code");
@@ -606,6 +621,17 @@ mod tests {
 
     #[test]
     fn a_label_takes_only_a_key_of_its_own_topic() {
+        // yes/no questions that mention a fact (live, GitLab, 23 Dec 2026)
+        assert!(!agrees(
+            "Are you subject to any employment agreements and/or post-employment restrictions with your current employer or a past employer?",
+            "current_company"
+        ));
+        assert!(!agrees("Will you now or in the future require sponsorship for a visa to remain in your current location?", "location"));
+        assert!(!agrees("Do you have a phone number we can call?", "phone"));
+        assert!(agrees("Will you require visa sponsorship?", "work_authorization"), "a yes/no key may answer one");
+        assert!(agrees("Are you willing to relocate?", "willing_to_relocate"));
+        assert!(agrees("What is your current location?", "location"), "a question about the fact itself");
+        assert!(agrees("Current employer", "current_company"));
         // what the AI-eval's lying model got through before (FX-17)
         assert!(!agrees("Previous employer (before your current one)", "current_company"));
         assert!(!agrees("GitHub username or link", "full_name"));
