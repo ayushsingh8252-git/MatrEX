@@ -226,6 +226,12 @@ impl Config {
         signup_allowed(&self.signup_allowed, email)
     }
 
+    /// A closed beta: only listed emails may create accounts, so sign-ups
+    /// without an email (Telegram's, by phone number) are closed too.
+    pub fn closed_beta(&self) -> bool {
+        !self.signup_allowed.is_empty()
+    }
+
     pub fn from_env() -> anyhow::Result<Self> {
         let var = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
         let flag = |k: &str, d: bool| {

@@ -110,7 +110,8 @@ impl FromRequestParts<AppState> for ExtUser {
             .filter(|t| t.len() == PREFIX.len() + 64 && t.starts_with(PREFIX))
             .ok_or(AppError::Unauthorized)?;
         let id: Option<Uuid> = sqlx::query_scalar(
-            "UPDATE extension_tokens SET last_used_at = now() WHERE token_hash = $1 RETURNING user_id",
+            "UPDATE extension_tokens t SET last_used_at = now() FROM users u \
+             WHERE t.token_hash = $1 AND u.id = t.user_id AND u.suspended_at IS NULL RETURNING t.user_id",
         )
         .bind(sha256(token.as_bytes()))
         .fetch_optional(&state.db)

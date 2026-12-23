@@ -378,3 +378,135 @@ pub async fn smtp_confirm(State(state): State<AppState>, headers: HeaderMap, Jso
     }
     Ok(Json(json!({ "SMTP_TEST_DELIVERY_SUCCESSFUL": true })))
 }
+
+/* ------------------------------------------------------- beta accounts */
+
+type UserRow = (
+    Uuid,
+    Option<String>,
+    String,
+    chrono::DateTime<chrono::Utc>,
+    Option<chrono::DateTime<chrono::Utc>>,
+    Option<String>,
+    Option<chrono::DateTime<chrono::Utc>>,
+    i64,
+    i64,
+);
+
+/// The beta's accounts: when each signed up and last signed in, how much it
+/// uses MATRIX, and whether it is paused. Only the sign-in email is shown;
+/// profiles, resumes and applications stay the students' own.
+pub async fn users(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    admin(&state, &headers)?;
+    let rows: Vec<UserRow> = sqlx::query_as(
+        "SELECT u.id, u.email::text, u.signup_source, u.created_at, u.suspended_at, u.suspended_reason, \
+           (SELECT max(a.at) FROM audit_log a WHERE a.user_id = u.id AND a.action IN ('login', 'signup', 'signup_telegram')), \
+           (SELECT count(*) FROM applications p WHERE p.user_id = u.id), \
+           (SELECT count(*) FROM agent_runs r WHERE r.user_id = u.id AND r.created_at > now() - interval '7 days') \
+         FROM users u ORDER BY u.created_at",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    let users: Vec<Value> = rows
+        .into_iter()
+        .map(|(id, email, source, created, suspended, reason, last, apps, runs)| {
+            json!({
+                "id": id, "email": email, "signupSource": source, "createdAt": created,
+                "lastSignInAt": last, "applications": apps, "runsLast7Days": runs,
+                "suspendedAt": suspended, "suspendedReason": reason,
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "total": users.len(), "users": users })))
+}
+
+#[derive(Deserialize, Default)]
+struct SuspendBody {
+    reason: Option<String>,
+}
+
+/// Pauses an account: every web session, the extension's connection, the
+/// Telegram link and any pending Telegram connect code end now, and no sign-in
+/// route works until it is resumed. Queued cloud-browser work isn't started;
+/// a browser already working on the form finishes, because stopping it
+/// part-way through Submit is how an outcome becomes unknown. Data is kept.
+/// Body (optional): `{"reason": "..."}`, for the operator's own record.
+pub async fn suspend_user(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    axum::extract::Path(id): axum::extract::Path<Uuid>,
+    body: axum::body::Bytes,
+) -> ApiResult<Json<Value>> {
+    admin(&state, &headers)?;
+    let body: SuspendBody = if body.is_empty() {
+        SuspendBody::default()
+    } else {
+        serde_json::from_slice(&body).map_err(|_| AppError::BadRequest("Send {\"reason\": \"...\"} or nothing.".into()))?
+    };
+    let reason = body.reason.map(|r| r.trim().chars().take(300).collect::<String>()).filter(|r| !r.is_empty());
+    let mut tx = state.db.begin().await?;
+    let found = sqlx::query(
+        "UPDATE users SET suspended_at = COALESCE(suspended_at, now()), suspended_reason = $2, updated_at = now() WHERE id = $1",
+    )
+    .bind(id)
+    .bind(&reason)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if found == 0 {
+        return Err(AppError::NotFound("No account with this id.".into()));
+    }
+    let sessions = sqlx::query("DELETE FROM sessions WHERE user_id = $1").bind(id).execute(&mut *tx).await?.rows_affected();
+    let extension = sqlx::query("DELETE FROM extension_tokens WHERE user_id = $1").bind(id).execute(&mut *tx).await?.rows_affected();
+    let telegram = sqlx::query("DELETE FROM telegram_links WHERE user_id = $1").bind(id).execute(&mut *tx).await?.rows_affected();
+    sqlx::query("DELETE FROM telegram_link_codes WHERE user_id = $1").bind(id).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO audit_log (user_id, action, detail) VALUES ($1, 'account_suspended', $2)")
+        .bind(id)
+        .bind(json!({ "by": "operator", "sessionsEnded": sessions }))
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let in_browser: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_runs WHERE user_id = $1 AND status = 'browser' AND browser_claimed_at IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
+    tracing::info!("operator paused account {id}: {sessions} sessions ended");
+    Ok(Json(json!({
+        "suspended": true,
+        "sessionsEnded": sessions,
+        "extensionDisconnected": extension > 0,
+        "telegramUnlinked": telegram > 0,
+        "browserTasksFinishing": in_browser,
+    })))
+}
+
+/// Resumes a paused account. The student signs in again and reconnects the
+/// extension and Telegram themselves; queued cloud-browser work goes on.
+pub async fn resume_user(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    axum::extract::Path(id): axum::extract::Path<Uuid>,
+) -> ApiResult<Json<Value>> {
+    admin(&state, &headers)?;
+    let was: Option<bool> = sqlx::query_scalar(
+        "UPDATE users u SET suspended_at = NULL, suspended_reason = NULL, updated_at = now() \
+         FROM users old WHERE u.id = $1 AND old.id = u.id RETURNING old.suspended_at IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some(was) = was else {
+        return Err(AppError::NotFound("No account with this id.".into()));
+    };
+    if was {
+        sqlx::query("INSERT INTO audit_log (user_id, action, detail) VALUES ($1, 'account_resumed', $2)")
+            .bind(id)
+            .bind(json!({ "by": "operator" }))
+            .execute(&state.db)
+            .await?;
+        tracing::info!("operator resumed account {id}");
+    }
+    Ok(Json(json!({ "resumed": was })))
+}

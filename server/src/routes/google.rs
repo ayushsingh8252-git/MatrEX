@@ -206,6 +206,7 @@ pub async fn callback(State(state): State<AppState>, headers: HeaderMap, Query(q
     match sign_in(&state, &info, &email, ua).await {
         Ok(SignedIn::Conflict) => to_login(&state, "google_conflict"),
         Ok(SignedIn::NotInvited) => to_login(&state, "not_invited"),
+        Ok(SignedIn::Suspended) => to_login(&state, "suspended"),
         Ok(SignedIn::Session { cookie, new, linked }) => {
             let to = match (&next, new) {
                 (Some(n), _) => n.clone(),
@@ -260,6 +261,8 @@ enum SignedIn {
     Conflict,
     /// No account yet, and SIGNUP_ALLOWED_EMAILS doesn't list this email.
     NotInvited,
+    /// The account is paused by the operator.
+    Suspended,
 }
 
 /// Signs in the account with this Google id; or links the account with
@@ -329,6 +332,11 @@ async fn sign_in(state: &AppState, info: &UserInfo, email: &str, ua: Option<&str
             }
         }
     };
+    // A paused account doesn't sign in; returning drops the transaction, so
+    // linking (above) is undone too.
+    if auth::suspended(&mut *tx, id).await? {
+        return Ok(SignedIn::Suspended);
+    }
     sqlx::query("INSERT INTO audit_log (user_id, action, detail) VALUES ($1, $2, $3)")
         .bind(id)
         .bind(if new { "signup" } else { "login" })

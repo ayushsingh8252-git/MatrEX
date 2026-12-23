@@ -4,12 +4,16 @@
  * and be followed by "resolved" when the problem goes away.
  *
  *   1. the test alert (POST /api/admin/alerts/test) is delivered
- *   2. beta feedback: the operator hears that it arrived, not what it says;
+ *   2. the closed beta: sign-ups off the list are refused, on the website and
+ *      on Telegram (a stand-in Bot API on port 8099); account controls: the
+ *      operator pauses a student (sessions, extension, Telegram end; no sign-in
+ *      by password or Telegram) and resumes them
+ *   3. beta feedback: the operator hears that it arrived, not what it says;
  *      the admin inbox shows it and a reply reaches the student
- *   3. the cloud browser stops polling (worker container stopped) → alert,
+ *   4. the cloud browser stops polling (worker container stopped) → alert,
  *      started again → resolved
- *   4. a submission whose outcome is unknown → one alert naming the run
- *   5. the database stops → alert from memory; back → resolved
+ *   5. a submission whose outcome is unknown → one alert naming the run
+ *   6. the database stops → alert from memory; back → resolved
  *
  * Needs a stack started with ALERT_WEBHOOK_URL=http://host.docker.internal:18095/hook,
  * ALERT_INTERVAL_SECS=5, ALERT_WORKER_OFFLINE_SECS=30, ADMIN_TOKEN, and the
@@ -48,6 +52,45 @@ const hook = createServer((req, res) => {
   });
 });
 await new Promise((r) => hook.listen(18095, "0.0.0.0", r));
+
+/* ---------------------------------------- stand-in Telegram Bot API (8099) */
+const tgSent = []; // what the bot sent: { method, chat_id, text, ... }
+const tgUpdates = [];
+let tgUpdateId = Math.floor(Date.now() / 1000); // the bot stores its offset: keep ids increasing
+let tgMessageId = 100;
+const tg = createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    const method = req.url.split("/").pop();
+    const payload = (req.headers["content-type"] ?? "").includes("json") && body ? JSON.parse(body) : {};
+    const reply = (result) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, result }));
+    if (method === "getUpdates") {
+      const ready = () => tgUpdates.filter((u) => u.update_id >= (payload.offset ?? 0));
+      return ready().length ? reply(ready()) : setTimeout(() => reply(ready()), 500);
+    }
+    if (method === "getMe") return reply({ id: 1, is_bot: true, first_name: "MATRIX", username: "matrix_test_bot" });
+    tgSent.push({ method, ...payload });
+    if (method === "sendMessage") return reply({ message_id: ++tgMessageId, date: 0, chat: { id: payload.chat_id, type: "private" }, text: payload.text });
+    return reply(true);
+  });
+});
+await new Promise((r) => tg.listen(8099, "0.0.0.0", r));
+/** A Telegram user writes to the bot; `extra` is the message's content. */
+function tgSay(chat, extra) {
+  const from = { id: chat, is_bot: false, first_name: "Tester", username: `t${chat}` };
+  tgUpdates.push({ update_id: tgUpdateId++, message: { message_id: ++tgMessageId, date: 0, chat: { id: chat, type: "private" }, from, ...extra } });
+}
+const tgContact = (chat, phone) => tgSay(chat, { contact: { phone_number: phone, first_name: "Tester", user_id: chat } });
+async function tgWait(chat, re, since, ms = 30_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const hit = tgSent.slice(since).find((s) => s.chat_id === chat && re.test(s.text ?? ""));
+    if (hit) return hit;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return null;
+}
 
 /** Waits for a webhook message matching `re` that arrived after `since`. */
 async function waitFor(re, since, ms) {
@@ -101,6 +144,75 @@ try {
   r = await call("POST", "/api/auth/signup", { json: { fullName: "Look Alike", email: `ops-${Date.now()}@evilexample.com`, password: "ops test password 1" } });
   check("…and so is a look-alike of a listed domain", r.status === 403, String(r.status));
   check("…and no account was made", psql(`SELECT count(*) FROM users WHERE email IN ('${outsider}') OR email LIKE '%@evilexample.com'`) === "0");
+
+  /* 2b. …and on Telegram, whose accounts are made from a phone number, with no email to be on the list */
+  const stranger = 880000 + Math.floor(Math.random() * 9999);
+  let tgMark = tgSent.length;
+  tgSay(stranger, { text: "/start" });
+  check("the bot's welcome says up front that it's a closed beta", !!(await tgWait(stranger, /Welcome to MATRIX[\s\S]*closed beta/, tgMark)), JSON.stringify(tgSent.slice(tgMark)).slice(0, 300));
+  tgMark = tgSent.length;
+  tgContact(stranger, "+91 99999 12345");
+  const shut = await tgWait(stranger, /closed beta/, tgMark);
+  check("a stranger sharing their number on Telegram is told it's a closed beta", !!shut && /sign up on the website with your invited email/.test(shut.text), JSON.stringify(tgSent.slice(tgMark)).slice(0, 300));
+  check("…and no account is made from that number", psql("SELECT count(*) FROM users WHERE phone = '+919999912345'") === "0");
+  // An account made on Telegram before the list was set still signs in there.
+  const tgUser = psql(
+    "WITH u AS (INSERT INTO users (id, phone, signup_source) VALUES (gen_random_uuid(), '+919999954321', 'telegram') RETURNING id), " +
+      "p AS (INSERT INTO candidate_profiles (user_id, full_name, phone) SELECT id, 'Telegram Student', '+919999954321' FROM u), " +
+      "s AS (INSERT INTO user_settings (user_id) SELECT id FROM u) SELECT id FROM u",
+  ).split("\n")[0];
+  const known = stranger + 1;
+  tgMark = tgSent.length;
+  tgContact(known, "+91 99999 54321");
+  check("an existing Telegram account is welcomed back during the closed beta", !!(await tgWait(known, /Welcome back/, tgMark)), JSON.stringify(tgSent.slice(tgMark)).slice(0, 300));
+
+  /* 2c. account controls: the operator pauses a student */
+  const paused = `ops-paused-${Date.now()}@example.com`;
+  r = await call("POST", "/api/auth/signup", { json: { fullName: "Paused Student", email: paused, password: "ops test password 2" } });
+  const pausedCookie = r.setCookie?.split(";")[0];
+  const pausedId = r.data?.user?.id;
+  r = await call("POST", "/api/me/extension/token", { cookie: pausedCookie });
+  const extToken = r.data?.token;
+  check("(setup) the student connects the extension", r.status === 200 && !!extToken, JSON.stringify(r.data));
+  r = await call("GET", "/api/admin/users");
+  check("the account list needs the admin token", r.status === 401, String(r.status));
+  r = await call("GET", "/api/admin/users", { admin: true });
+  const listed = r.data?.users?.find((u) => u.id === pausedId);
+  check("the operator sees the account, not paused", r.status === 200 && listed?.email === paused && listed.suspendedAt === null && listed.lastSignInAt, JSON.stringify(listed));
+  r = await call("POST", `/api/admin/users/${pausedId}/suspend`, { json: { reason: "left the beta" } });
+  check("pausing needs the admin token", r.status === 401, String(r.status));
+  r = await call("POST", `/api/admin/users/${pausedId}/suspend`, { json: { reason: "left the beta" }, admin: true });
+  check("the operator pauses it: its session ends, the extension is disconnected", r.status === 200 && r.data.suspended === true && r.data.sessionsEnded >= 1 && r.data.extensionDisconnected === true, JSON.stringify(r.data));
+  // /auth/me answers 200 {"user": null} when nobody is signed in; a page that
+  // needs a session refuses outright.
+  r = await call("GET", "/api/auth/me", { cookie: pausedCookie });
+  const me = await call("GET", "/api/me/profile", { cookie: pausedCookie });
+  check("…the old web session no longer works", r.status === 200 && r.data?.user === null && me.status === 401, `${r.status} ${JSON.stringify(r.data)}; profile ${me.status}`);
+  const ext = await fetch(`${BASE}/api/ext/me`, { headers: { authorization: `Bearer ${extToken}` } });
+  check("…nor the extension's token", ext.status === 401, String(ext.status));
+  r = await call("POST", "/api/auth/login", { json: { email: paused, password: "a wrong password" } });
+  check("a wrong password is told only that (the pause isn't revealed)", r.status === 401 && !/paused/.test(JSON.stringify(r.data)), `${r.status} ${JSON.stringify(r.data)}`);
+  r = await call("POST", "/api/auth/login", { json: { email: paused, password: "ops test password 2" } });
+  check("the right password is refused: the account is paused", r.status === 403 && /paused/.test(r.data?.error?.message ?? "") && !r.setCookie, `${r.status} ${JSON.stringify(r.data)}`);
+  r = await call("GET", "/api/admin/users", { admin: true });
+  check("the list shows it paused, with the reason", r.data.users.find((u) => u.id === pausedId)?.suspendedReason === "left the beta");
+  r = await call("POST", "/api/admin/users/00000000-0000-0000-0000-000000000000/suspend", { admin: true });
+  check("pausing an unknown account is 404", r.status === 404, String(r.status));
+  r = await call("POST", `/api/admin/users/${pausedId}/resume`, { admin: true });
+  check("the operator resumes it", r.status === 200 && r.data.resumed === true, JSON.stringify(r.data));
+  r = await call("POST", "/api/auth/login", { json: { email: paused, password: "ops test password 2" } });
+  check("…and the student signs in again", r.status === 200 && !!r.setCookie, String(r.status));
+  check(
+    "the audit log records the pause and the resume",
+    psql(`SELECT string_agg(action, ',' ORDER BY id) FROM audit_log WHERE user_id = '${pausedId}' AND action LIKE 'account_%'`) === "account_suspended,account_resumed",
+  );
+  // Paused on Telegram too: the link ends, and sharing the number again doesn't bring it back.
+  r = await call("POST", `/api/admin/users/${tgUser}/suspend`, { admin: true });
+  check("pausing a Telegram account unlinks its chat", r.status === 200 && r.data.telegramUnlinked === true, JSON.stringify(r.data));
+  tgMark = tgSent.length;
+  tgContact(known, "+91 99999 54321");
+  check("…and sharing the number again is refused: paused", !!(await tgWait(known, /paused/, tgMark)), JSON.stringify(tgSent.slice(tgMark)).slice(0, 300));
+  check("…with no chat linked", psql(`SELECT count(*) FROM telegram_links WHERE user_id = '${tgUser}'`) === "0");
 
   /* 3. feedback */
   const email = `ops-${Date.now()}@example.com`;
@@ -185,6 +297,7 @@ try {
   check("ops e2e ran to the end", false, e.stack ?? String(e));
 } finally {
   hook.close();
+  tg.close();
 }
 
 console.log(`\nwebhook messages:\n${received.map((x) => `  ${new Date(x.at).toISOString()}  ${x.text}`).join("\n")}`);

@@ -244,17 +244,19 @@ fn welcome_keyboard() -> Value {
 /// First contact from someone without an account.
 pub async fn welcome(state: &AppState, bot: &Bot, chat_id: i64) -> anyhow::Result<()> {
     save(&state.db, chat_id, "welcome", false, &json!({})).await?;
-    say(
-        bot,
-        chat_id,
+    let text = if state.config.closed_beta() {
+        "👋 <b>Welcome to MATRIX</b>\n\n\
+         MATRIX is in a closed beta for invited students. If you were invited, sign up on the website with \
+         your invited email, then tap <b>I already have a MATRIX account</b> to connect this chat.\n\n\
+         Made your account here on Telegram before? Tap <b>Share my phone number</b> to sign in."
+    } else {
         "👋 <b>Welcome to MATRIX</b>\n\n\
          I find new openings on company career pages and message you when one fits your profile. \
          Tap <b>Apply</b> and the job goes straight into your tracker.\n\n\
          To get started, tap <b>Share my phone number</b> below. Your number is only used to identify your account.\n\n\
-         Already use MATRIX on the website? Tap <b>I already have a MATRIX account</b>.",
-        Some(welcome_keyboard()),
-    )
-    .await
+         Already use MATRIX on the website? Tap <b>I already have a MATRIX account</b>."
+    };
+    say(bot, chat_id, text, Some(welcome_keyboard())).await
 }
 
 async fn existing_account_help(state: &AppState, bot: &Bot, chat_id: i64) -> anyhow::Result<()> {
@@ -332,6 +334,9 @@ pub async fn on_contact(
         .fetch_optional(&state.db)
         .await?;
     if let Some(user_id) = existing {
+        if crate::auth::suspended(&state.db, user_id).await? {
+            return say(bot, chat_id, &escape(crate::auth::SUSPENDED), Some(remove_keyboard())).await;
+        }
         let mut tx = state.db.begin().await?;
         link_chat(&mut tx, user_id, chat_id, username.as_deref()).await?;
         tx.commit().await?;
@@ -399,6 +404,28 @@ async fn create_account(
     name: &str,
     username: Option<&str>,
 ) -> anyhow::Result<()> {
+    // Closed beta (SIGNUP_ALLOWED_EMAILS set): an account made here has no
+    // email, so it can never be on the invitation list. Invited students sign
+    // up on the website and connect Telegram from Settings.
+    if state.config.closed_beta() {
+        tracing::info!("telegram: a new account was refused (closed beta)");
+        save(&state.db, chat_id, "welcome", false, &json!({})).await?;
+        let settings = format!("{}/settings", state.config.app_url);
+        let markup = super::public_url(state, "/settings")
+            .map(|url| inline(vec![json!([{ "text": "Open MATRIX Settings", "url": url }])]));
+        return say(
+            bot,
+            chat_id,
+            &format!(
+                "MATRIX is in a closed beta for invited students, so new accounts can't be made here.\n\n\
+                 If you were invited, sign up on the website with your invited email, then open <b>Settings</b> \
+                 and tap <b>Connect Telegram</b>:\n{}",
+                escape(&settings)
+            ),
+            markup.or_else(|| Some(remove_keyboard())),
+        )
+        .await;
+    }
     let id = Uuid::new_v4();
     let mut tx = state.db.begin().await?;
     let inserted = sqlx::query(

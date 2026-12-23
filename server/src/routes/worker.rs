@@ -125,6 +125,7 @@ pub async fn claim(State(state): State<AppState>, _w: Worker) -> ApiResult<Respo
          WHERE id = (SELECT id FROM agent_runs WHERE status = 'browser' AND browser_task IN ('fill', 'submit') \
                        AND browser_attempts < {MAX_ATTEMPTS} \
                        AND (browser_claimed_at IS NULL OR browser_claimed_at < now() - interval '{LEASE}') \
+                       AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = agent_runs.user_id AND u.suspended_at IS NOT NULL) \
                      ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED) \
          RETURNING id, user_id, application_id, browser_task, draft"
     ))

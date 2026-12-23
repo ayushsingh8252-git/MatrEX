@@ -171,6 +171,11 @@ pub async fn login(
         }));
     };
     state.limiter.reset(&email);
+    // Told only after the right password, so it says nothing about who has an account.
+    if auth::suspended(&state.db, id).await? {
+        audit(&state, Some(id), "login_refused_suspended").await?;
+        return Err(AppError::Forbidden(auth::SUSPENDED.into()));
+    }
     audit(&state, Some(id), "login").await?;
 
     let cookie = auth::create_session(&state, id, user_agent(&headers)).await?;
