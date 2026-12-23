@@ -424,6 +424,11 @@ await test("An anti-bot page is said to be one, never bypassed", async (ok, use)
   const { p: framed } = use(await jobPage("/bot-block-frame"));
   await framed.waitForTimeout(300);
   ok("also when the block is drawn in an iframe", /access is temporarily restricted/i.test((await findBlock(framed)) ?? ""));
+  // DataDome's page when its challenge doesn't draw (live, SmartRecruiters, 23 Dec)
+  const { p: nojs } = use(await jobPage("/bot-block-nojs"));
+  ok("DataDome's \"enable JS\" page is a block too", /enable js and disable any ad blocker/i.test((await findBlock(nojs)) ?? ""), await findBlock(nojs));
+  const r2 = await checkForm(browser, { url: at("jobs", "/bot-block-nojs") }, [], async (u) => /\.test/.test(u));
+  ok("…reported as blocked, not as no form", r2.status === "blocked" && r2.codes?.[0] === "bot_blocked", r2);
   const { p: form } = use(await jobPage("/breezy-job"));
   ok("a page with a form isn't a block", (await findBlock(form)) === null);
 });
