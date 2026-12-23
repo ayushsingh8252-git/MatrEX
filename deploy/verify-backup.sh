@@ -40,7 +40,7 @@ fail() {
   recorded=1
   exit 1
 }
-scratch="matrix-verify-backup-$"
+scratch="matrix-verify-backup-$$"
 fetched=""
 checking=""
 # Whatever stops the script early (a query on a backup that restored nothing,

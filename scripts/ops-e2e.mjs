@@ -296,13 +296,15 @@ try {
 } catch (e) {
   check("ops e2e ran to the end", false, e.stack ?? String(e));
 } finally {
-  hook.close();
-  tg.close();
+  // The API keeps its Telegram long-poll connection open: without ending it,
+  // close() waits for it forever and the script never exits.
+  for (const server of [hook, tg]) {
+    server.close();
+    server.closeAllConnections();
+  }
 }
 
 console.log(`\nwebhook messages:\n${received.map((x) => `  ${new Date(x.at).toISOString()}  ${x.text}`).join("\n")}`);
 console.log(`\n${passed}/${passed + failures.length} passed`);
-if (failures.length) {
-  console.log("\nFailures:\n- " + failures.join("\n- "));
-  process.exit(1);
-}
+if (failures.length) console.log("\nFailures:\n- " + failures.join("\n- "));
+process.exit(failures.length ? 1 : 0);
