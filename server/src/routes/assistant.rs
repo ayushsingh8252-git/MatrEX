@@ -198,11 +198,7 @@ pub async fn chat(
             }
             Err(e) => {
                 tracing::warn!("assistant for {user_id}: {e:#}");
-                let message = if e.to_string().contains("429") {
-                    "The AI has had a lot of questions this minute. Wait a few seconds and try again."
-                } else {
-                    "The AI is busy right now. Try again in a minute."
-                };
+                let message = crate::llm::student_message(&e);
                 Event::default().event("error").data(json!({ "message": message }).to_string())
             }
         };

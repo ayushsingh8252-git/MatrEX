@@ -80,6 +80,19 @@ fn ai_finding(calls: usize, failures: usize) -> Option<Finding> {
     })
 }
 
+/// The AI quota check: the text provider said its quota is used up, so AI
+/// help is paused (`llm::QuotaPaused`) until the time it gave.
+fn quota_finding(vendor: &str, paused_until: Option<i64>) -> Option<Finding> {
+    let until = paused_until?;
+    let at = chrono::DateTime::from_timestamp(until, 0).map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default();
+    Some(Finding::new(
+        "ai_quota",
+        "warning",
+        format!("{vendor}'s AI quota is used up (HTTP 429): AI help is paused until {at}. Students get templates and rules meanwhile and are told when AI help is back. A paid tier, or a second provider, removes this."),
+        true,
+    ))
+}
+
 /* --------------------------------------------------------------- checks */
 
 /// When this process started (unix seconds), so a worker that never polled
@@ -144,6 +157,9 @@ pub async fn check(state: &AppState) -> Vec<Finding> {
     }
     let (calls, failures) = ai_recent();
     found.extend(ai_finding(calls, failures));
+    if let Some(llm) = &state.llm {
+        found.extend(quota_finding(llm.vendor(), llm.paused_until()));
+    }
     found
 }
 
@@ -474,5 +490,14 @@ mod tests {
         assert!(ai_finding(10, 4).is_none(), "most calls work");
         assert!(ai_finding(10, 5).is_some());
         assert!(ai_finding(4, 4).is_some());
+    }
+
+    #[test]
+    fn a_used_up_ai_quota_is_an_alert_until_it_resets() {
+        assert!(quota_finding("Groq", None).is_none());
+        // 2026-12-23 14:24:00 UTC
+        let f = quota_finding("Groq", Some(1_798_035_840)).unwrap();
+        assert_eq!((f.key.as_str(), f.severity, f.repeat), ("ai_quota", "warning", true));
+        assert!(f.message.starts_with("Groq's AI quota is used up (HTTP 429): AI help is paused until 2026-12-23 14:24 UTC."), "{}", f.message);
     }
 }

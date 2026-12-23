@@ -150,7 +150,7 @@ pub async fn suggest(State(state): State<AppState>, user: AuthUser, Json(body): 
         .map_err(|e| {
             trace.finish("failed", "");
             tracing::warn!("resume review: AI failed: {e:#}");
-            AppError::Conflict("The AI is busy right now. Try again in a minute.".into())
+            AppError::Conflict(crate::llm::student_message(&e))
         })?;
     let Some(v) = crate::llm::parse_json_object(&reply.text).filter(|_| reply.stop_reason.as_deref() == Some("end_turn")) else {
         trace.finish("failed", "");
@@ -497,7 +497,7 @@ pub async fn propose_change(State(state): State<AppState>, user: AuthUser, Path(
     let reply = ai.stream(&trace, "generate-edits", change::SYSTEM, &change::prompt(&row.content.0, &instruction, &title, &job_skills), |_| {}).await.map_err(|e| {
         trace.finish("failed", "");
         tracing::warn!("tailor change: AI failed: {e:#}");
-        AppError::Conflict("The AI is busy right now. Try again in a minute.".into())
+        AppError::Conflict(crate::llm::student_message(&e))
     })?;
     let Some(v) = crate::llm::parse_json_object(&reply.text).filter(|_| reply.stop_reason.as_deref() == Some("end_turn")) else {
         trace.finish("failed", "");
