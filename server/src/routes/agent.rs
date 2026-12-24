@@ -1052,6 +1052,8 @@ fn page_draft(pack: &Pack) -> Value {
 /// `source` is "web" or "telegram" (Telegram runs are followed in the chat).
 /// Returns whether a new run was created.
 pub async fn start_run(state: &AppState, user_id: Uuid, application_id: Uuid, source: &str) -> ApiResult<(bool, Run)> {
+    // The operator's emergency stop: no new run from any channel.
+    state.switches.automation()?;
     // A job the candidate pasted (Apply Anywhere) is applied to on the page
     // they gave, even when MATRIX knows an email address for the company.
     let app: Option<(String, Option<String>)> = sqlx::query_as(&format!(
@@ -1309,6 +1311,7 @@ const DAILY_EMAIL: i64 = 10;
 /// The candidate taps Send it for me on an approved email: MATRIX sends
 /// exactly the approved text, to the company's published address only, once.
 pub async fn send_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    state.switches.automation()?;
     let run = load_run(state, user_id, run_id).await?;
     let Some(mailer) = state.mailer.clone() else {
         return Err(AppError::Conflict("MATRIX can't send email right now. Send it from your mail app.".into()));
@@ -1545,6 +1548,7 @@ async fn finish_confirmed(state: &AppState, user_id: Uuid, run: Run) -> ApiResul
 /// to MATRIX's cloud browser. It fills the form and stops for a second
 /// approval before anything is submitted.
 pub async fn browser_fill_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    state.switches.automation()?;
     let run = load_run(state, user_id, run_id).await?;
     if run.channel != "page" || run.status != "awaiting_approval" {
         return Err(AppError::Conflict("The agent isn't waiting for approval of form answers.".into()));
@@ -1579,6 +1583,7 @@ pub async fn browser_fill_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> 
 
 /// "Submit it": the candidate approved the screenshot of the filled form.
 pub async fn browser_submit_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    state.switches.automation()?;
     let run = load_run(state, user_id, run_id).await?;
     if run.status != "awaiting_submit" {
         return Err(AppError::Conflict("There's no filled form waiting for you.".into()));
@@ -1699,6 +1704,7 @@ fn about_this_job(question: &str) -> bool {
 }
 
 pub async fn retry_run(state: &AppState, user_id: Uuid, run_id: Uuid, answers: &[(String, String)]) -> ApiResult<Run> {
+    state.switches.automation()?;
     let run = load_run(state, user_id, run_id).await?;
     let asked = retry_questions(&run);
     if run.status != "handoff" || asked.is_empty() {

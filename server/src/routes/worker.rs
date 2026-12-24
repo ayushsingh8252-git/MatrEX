@@ -118,6 +118,10 @@ pub async fn claim(State(state): State<AppState>, _w: Worker) -> ApiResult<Respo
         add_over_to_you(&mut *tx, id, "Nothing was submitted. Open the apply page and fill it yourself; the extension can help.").await?;
     }
     tx.commit().await?;
+    // The operator's emergency stop: the sweeps above still run, but no new work.
+    if state.switches.is_off("automation") {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    }
 
     let row: Option<(Uuid, Uuid, Uuid, String, Option<Value>)> = sqlx::query_as(&format!(
         "UPDATE agent_runs SET browser_claimed_at = now(), browser_attempts = browser_attempts + 1, \
@@ -683,7 +687,10 @@ pub async fn submitting(State(state): State<AppState>, _w: Worker, Path(run_id):
     let browser = draft.map(|d| d["browser"].clone()).unwrap_or(Value::Null);
     let approved = &browser["resume"];
     let resume = if approved.is_object() { resume_on_form(&state, user_id, application_id, browser["resumeAlt"] == true).await? } else { None };
-    let refused = if approved.is_object() && resume.as_ref().map(|r| &r["sha256"]) != Some(&approved["sha256"]) {
+    let refused = if state.switches.is_off("automation") {
+        // The operator's emergency stop came while this run was in the browser.
+        Some(("stopped", AppError::Conflict(crate::switches::AUTOMATION_STOPPED.into())))
+    } else if approved.is_object() && resume.as_ref().map(|r| &r["sha256"]) != Some(&approved["sha256"]) {
         Some(("changed", AppError::Conflict("Your resume changed after you approved the form, so I didn't submit it. Start again to approve it with the new one.".into())))
     } else {
         let target = browser["page"].as_str().unwrap_or_default();
@@ -879,6 +886,7 @@ fn next_step(code: &str) -> &'static str {
         "captcha_timeout" => "Nothing was submitted. Open the apply page, fill it with the extension, do the robot check there and submit it yourself.",
         "bot_blocked" => "Nothing was submitted. The site turned MATRIX's browser away as automated. Open the apply page in your own browser and apply there; the MATRIX extension can fill the form.",
         "consent_gate" => "Nothing was submitted. Before its form, the company asks you to choose your country and agree to its data-privacy notice, which only you can decide. Open the apply page, accept it if you agree, then click the MATRIX extension to fill the form. Check it, submit it, and tell me it's done.",
+        "stopped" => "Nothing was submitted: the MATRIX team paused applying while this run was open. When it's back, start the application again, or apply yourself on the company's page with the extension.",
         "assisted_ats" | "step_saves_data" => "Nothing was submitted. Open the apply page and apply yourself; on each step, click the MATRIX extension to fill it, check it, and press Next and Submit yourself.",
         _ => "Nothing was submitted. Open the apply page and fill it yourself; the extension can help.",
     }

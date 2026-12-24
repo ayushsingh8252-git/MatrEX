@@ -6,6 +6,7 @@ pub(crate) mod answers;
 mod assistant;
 pub(crate) mod applications;
 mod auth;
+mod beta;
 mod catalog;
 mod google;
 mod memory;
@@ -52,6 +53,7 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/logout-all", post(auth::logout_all))
         .route("/auth/me", get(auth::me))
         .route("/auth/providers", get(auth::providers))
+        .route("/auth/invite", get(beta::lookup))
         .route("/auth/google", get(google::start))
         .route("/auth/google/callback", get(google::callback))
         .route("/stats", get(stats::public))
@@ -71,6 +73,12 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/users", get(admin::users))
         .route("/admin/users/{id}/suspend", post(admin::suspend_user))
         .route("/admin/users/{id}/resume", post(admin::resume_user))
+        .route("/admin/invites", get(beta::list).post(beta::create))
+        .route("/admin/invites/{id}/revoke", post(beta::revoke))
+        .route("/admin/switches", get(beta::switches))
+        .route("/admin/submissions", get(beta::submissions))
+        .route("/admin/switches/{name}/stop", post(beta::stop))
+        .route("/admin/switches/{name}/resume", post(beta::resume))
         .route("/admin/ats-analytics", get(admin::ats_analytics))
         .route("/admin/retention", post(admin::retention))
         .route("/admin/readiness", get(canary::readiness))
@@ -255,10 +263,23 @@ async fn health(State(state): State<AppState>) -> (axum::http::StatusCode, Json<
         (true, true) => "online",
         (true, false) => "offline",
     };
+    // For outside monitors: whether AI help works, and whether applying is on.
+    let now = chrono::Utc::now().timestamp();
+    let down = |l: &crate::llm::Llm| l.paused_until().is_some() || l.breaker_open_until().is_some();
+    let ai = match &state.llm {
+        None => "not configured",
+        Some(_) if state.switches.is_off("ai") => "stopped",
+        Some(l) if l.budget().is_some_and(|b| b.spent_until(now).is_some()) => "paused",
+        Some(l) if !down(l) => "ok",
+        Some(l) if l.fallback().is_some_and(|f| !down(f)) => "fallback",
+        Some(l) if l.paused_until().is_some() => "paused",
+        Some(_) => "failing",
+    };
+    let applying = if state.switches.is_off("automation") { "stopped" } else { "on" };
     match sqlx::query("SELECT 1").execute(&state.db).await {
         Ok(_) => (
             axum::http::StatusCode::OK,
-            Json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION"), "database": "ok", "cloudBrowser": worker })),
+            Json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION"), "database": "ok", "cloudBrowser": worker, "ai": ai, "applying": applying })),
         ),
         Err(e) => {
             tracing::error!("health: database unavailable: {e}");

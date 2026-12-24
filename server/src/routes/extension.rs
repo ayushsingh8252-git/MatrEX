@@ -221,6 +221,7 @@ pub struct FillField {
 
 /// What the extension fills in: the approved answers.
 pub async fn fill(State(state): State<AppState>, user: ExtUser, Path(run_id): Path<Uuid>) -> ApiResult<Json<Fill>> {
+    state.switches.automation()?;
     let run = approved_run(&state, user.id, run_id).await?;
     let pack = build_pack(&state, user.id, run.application_id).await?;
     // The tailored resume's name when the candidate chose it for this application.
@@ -286,6 +287,7 @@ pub async fn map(
     Path(run_id): Path<Uuid>,
     Json(body): Json<MapBody>,
 ) -> ApiResult<Json<Value>> {
+    state.switches.automation()?;
     let run = approved_run(&state, user.id, run_id).await?;
     let mapping = label_map(&state, user.id, run_id, run.application_id, &body.labels).await?;
     Ok(Json(json!({ "mapping": mapping })))

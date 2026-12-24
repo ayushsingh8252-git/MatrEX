@@ -29,10 +29,14 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [providers, setProviders] = useState<{ password: boolean; google: boolean }>();
+  // An invite link (closed beta): /login?mode=signup&invite=<token>
+  const invite = mode === "signup" ? params.get("invite") : null;
+  const [invited, setInvited] = useState<{ email: string; expiresAt: string } | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   // "?password=1" brings the email form back, for accounts made with a
   // password on an address that isn't a Google account.
   const google = providers?.google ?? false;
-  const passwordForm = params.get("password") === "1" || (providers ? providers.password : !apiAvailable);
+  const passwordForm = params.get("password") === "1" || !!invite || (providers ? providers.password : !apiAvailable);
   const stats = usePublicStats();
   const googleError = GOOGLE_ERRORS[params.get("error") ?? ""];
 
@@ -48,6 +52,23 @@ export default function Login() {
     };
   }, [apiAvailable]);
 
+  useEffect(() => {
+    if (!invite || !apiAvailable) return;
+    let live = true;
+    api
+      .invite(invite)
+      .then((r) => {
+        if (!live) return;
+        setInvited(r);
+        setInviteError(null);
+        setEmail(r.email);
+      })
+      .catch((err) => live && setInviteError(err instanceof Error ? err.message : "This invite link doesn't work."));
+    return () => {
+      live = false;
+    };
+  }, [invite, apiAvailable]);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -61,7 +82,7 @@ export default function Login() {
     setBusy(true);
     try {
       if (mode === "signup") {
-        await signup(name.trim(), email.trim(), password);
+        await signup(name.trim(), email.trim(), password, invite ?? undefined);
         notify({ tone: "success", title: "Welcome to MATRIX", description: "Complete your profile to get accurate match scores." });
         navigate(next ?? "/profile", { replace: true });
       } else {
@@ -85,6 +106,8 @@ export default function Login() {
     setFormError(null);
     // switching tabs also clears a Google error from the address
     const p: Record<string, string> = m === "signup" ? { mode: "signup" } : {};
+    const link = params.get("invite");
+    if (link) p.invite = link;
     if (next) p.next = next;
     setParams(p, { replace: true });
   };
@@ -170,13 +193,33 @@ export default function Login() {
 
           {passwordForm && (
           <form onSubmit={submit} className={cn("space-y-4", google ? "mt-5" : "mt-6")} noValidate>
+            {invite && (invited || inviteError) && (
+              <p
+                role={inviteError ? "alert" : "status"}
+                className={cn(
+                  "rounded-lg border px-3.5 py-2.5 text-[13px]",
+                  inviteError ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-800",
+                )}
+              >
+                {inviteError ??
+                  `You're invited as ${invited?.email}. This link works once, until ${new Date(invited?.expiresAt ?? "").toLocaleDateString()}.`}
+              </p>
+            )}
             {mode === "signup" && (
               <Field label="Full name" htmlFor="l-name" error={errors.name}>
                 <Input id="l-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
               </Field>
             )}
             <Field label="Email" htmlFor="l-email" error={errors.email}>
-              <Input id="l-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+              <Input
+                id="l-email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                readOnly={!!invited}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
             </Field>
             <Field label="Password" htmlFor="l-pass" error={errors.password}>
               <Input
@@ -256,7 +299,7 @@ export default function Login() {
 
 const GOOGLE_ERRORS: Record<string, string> = {
   google_off: "Google sign-in isn't set up on this server yet. Use your email instead.",
-  not_invited: "MATRIX is in a closed beta for invited students. Ask the MATRIX team to add your email, then sign in with Google again.",
+  not_invited: "MATRIX is in a closed beta for invited students. Ask the MATRIX team to invite this Google email, then sign in with Google again.",
   suspended: "This MATRIX account is paused by the MATRIX team. Contact them to resume it, or to get a copy of your data.",
   google_cancelled: "Google sign-in was cancelled.",
   google_expired: "That sign-in took too long or was started in another browser. Try again.",

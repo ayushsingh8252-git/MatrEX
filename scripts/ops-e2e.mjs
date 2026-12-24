@@ -8,8 +8,12 @@
  *      on Telegram (a stand-in Bot API on port 8099); account controls: the
  *      operator pauses a student (sessions, extension, Telegram end; no sign-in
  *      by password or Telegram) and resumes them
+ *   2d. invitations: a sign-up link for one email works once, until it
+ *      expires; revoked, replaced and expired links don't; tokens are stored hashed
  *   3. beta feedback: the operator hears that it arrived, not what it says;
  *      the admin inbox shows it and a reply reaches the student
+ *   3b. emergency stops: applying and AI are stopped and resumed by the
+ *      operator; students are refused and told why; the stop alerts and is audited
  *   4. the cloud browser stops polling (worker container stopped) → alert,
  *      started again → resolved
  *   5. a submission whose outcome is unknown → one alert naming the run
@@ -214,6 +218,61 @@ try {
   check("…and sharing the number again is refused: paused", !!(await tgWait(known, /paused/, tgMark)), JSON.stringify(tgSent.slice(tgMark)).slice(0, 300));
   check("…with no chat linked", psql(`SELECT count(*) FROM telegram_links WHERE user_id = '${tgUser}'`) === "0");
 
+  /* 2d. invitations: a link for one email, used once, until it expires */
+  const invitee = `ops-invited-${Date.now()}@college.test`; // not on the stack's list
+  r = await call("POST", "/api/admin/invites", { json: { email: invitee } });
+  check("making an invite needs the admin token", r.status === 401, String(r.status));
+  r = await call("POST", "/api/admin/invites", { json: { email: invitee.toUpperCase(), days: 3, note: "e2e" }, admin: true });
+  const inv = r.data;
+  const token = new URL(inv?.link ?? "http://x/").searchParams.get("invite") ?? "";
+  check(
+    "the operator makes an invite: a sign-up link for that email, 3 days",
+    r.status === 201 && inv.email === invitee && /\/login\?mode=signup&invite=[0-9a-f]{64}$/.test(inv.link) && Math.abs(new Date(inv.expiresAt) - Date.now() - 3 * 86_400_000) < 120_000,
+    JSON.stringify(inv),
+  );
+  check("…only the token's hash is stored", psql(`SELECT count(*) FROM beta_invites WHERE token_hash = encode(sha256('${token}'::bytea), 'hex')`) === "1" && psql(`SELECT count(*) FROM beta_invites WHERE token_hash = '${token}'`) === "0");
+  r = await call("GET", `/api/auth/invite?token=${token}`);
+  check("the link shows which email it is for", r.status === 200 && r.data.email === invitee, JSON.stringify(r.data));
+  r = await call("POST", "/api/auth/signup", { json: { fullName: "Invited Student", email: invitee, password: "ops test password 3" } });
+  check("the invited email without the link is still refused (no proof it's theirs)", r.status === 403, String(r.status));
+  r = await call("POST", "/api/auth/signup", { json: { fullName: "Someone Else", email: `ops-other-${Date.now()}@college.test`, password: "ops test password 3", invite: token } });
+  check("the link with another email is refused", r.status === 403 && /different email/.test(r.data?.error?.message ?? ""), `${r.status} ${JSON.stringify(r.data)}`);
+  r = await call("POST", "/api/auth/signup", { json: { fullName: "Invited Student", email: invitee, password: "ops test password 3", invite: token } });
+  const invitedId = r.data?.user?.id;
+  check("the invited student signs up from the link", r.status === 201 && !!r.setCookie && !!invitedId, `${r.status} ${JSON.stringify(r.data)}`);
+  r = await call("POST", "/api/auth/signup", { json: { fullName: "Again", email: `ops-again-${Date.now()}@college.test`, password: "ops test password 3", invite: token } });
+  check("…and the link works only once", r.status === 403 && /expired or was already used/.test(r.data?.error?.message ?? ""), `${r.status} ${JSON.stringify(r.data)}`);
+  check("…its lookup says so too", (await call("GET", `/api/auth/invite?token=${token}`)).status === 404);
+  r = await call("GET", "/api/admin/invites", { admin: true });
+  const usedRow = r.data?.invites?.find((i) => i.id === inv.id);
+  check("the operator sees it used, by that account, without its token", r.status === 200 && usedRow?.status === "used" && usedRow.usedBy === invitedId && !JSON.stringify(r.data).includes(token), JSON.stringify(usedRow));
+  r = await call("GET", "/api/admin/users", { admin: true });
+  const invitedRow = r.data?.users?.find((u) => u.id === invitedId);
+  check("the account list shows AI use and runs handed back per student", invitedRow?.aiUsesLast24h === 0 && invitedRow?.runsHandedBackLast7Days === 0, JSON.stringify(invitedRow));
+  // Revoked, replaced and expired links stop working.
+  const second = `ops-invited2-${Date.now()}@college.test`;
+  const first = (await call("POST", "/api/admin/invites", { json: { email: second }, admin: true })).data;
+  const again = (await call("POST", "/api/admin/invites", { json: { email: second }, admin: true })).data;
+  const tokenOf = (i) => new URL(i.link).searchParams.get("invite");
+  check("inviting the same email again replaces the old link", again.replaced === 1 && (await call("GET", `/api/auth/invite?token=${tokenOf(first)}`)).status === 404, JSON.stringify(again));
+  r = await call("POST", `/api/admin/invites/${again.id}/revoke`, { admin: true });
+  check("the operator revokes the new one", r.status === 200 && r.data.revoked === true && (await call("GET", `/api/auth/invite?token=${tokenOf(again)}`)).status === 404, JSON.stringify(r.data));
+  r = await call("POST", "/api/auth/signup", { json: { fullName: "Revoked", email: second, password: "ops test password 3", invite: tokenOf(again) } });
+  check("…and nobody signs up with it", r.status === 403, String(r.status));
+  r = await call("POST", `/api/admin/invites/${inv.id}/revoke`, { admin: true });
+  check("a used invite can't be revoked (pause the account instead)", r.status === 409, String(r.status));
+  const third = (await call("POST", "/api/admin/invites", { json: { email: `ops-invited3-${Date.now()}@college.test` }, admin: true })).data;
+  psql(`UPDATE beta_invites SET created_at = now() - interval '9 days', expires_at = now() - interval '1 day' WHERE id = '${third.id}'`);
+  check("an expired link stops working", (await call("GET", `/api/auth/invite?token=${tokenOf(third)}`)).status === 404);
+  r = await call("POST", "/api/admin/invites", { json: { email: "no-at-sign" }, admin: true });
+  const longer = await call("POST", "/api/admin/invites", { json: { email: second, days: 90 }, admin: true });
+  check("a bad email or more than 30 days is refused", r.status === 400 && longer.status === 400, `${r.status} ${longer.status}`);
+  check(
+    "the audit log records invites by id, never the student's email",
+    Number(psql("SELECT count(*) FROM audit_log WHERE action IN ('invite_created', 'invite_revoked', 'invite_used')")) >= 5 &&
+      psql("SELECT count(*) FROM audit_log WHERE action LIKE 'invite_%' AND detail::text LIKE '%college.test%'") === "0",
+  );
+
   /* 3. feedback */
   const email = `ops-${Date.now()}@example.com`;
   r = await call("POST", "/api/auth/signup", { json: { fullName: "Ops Student", email, password: "ops test password 1" } });
@@ -238,6 +297,46 @@ try {
   check("unknown feedback 404", r.status === 404);
   r = await call("GET", "/api/me/feedback", { cookie });
   check("the student sees the reply", r.data[0]?.status === "resolved" && r.data[0]?.reply === "Fixed, thanks!");
+
+  /* 3b. emergency stops: the operator stops applying, or AI, without a redeploy */
+  r = await call("GET", "/api/admin/switches");
+  check("the switches need the admin token", r.status === 401, String(r.status));
+  r = await call("GET", "/api/admin/switches", { admin: true });
+  check("nothing is stopped at first", r.status === 200 && r.data.automation?.stopped === false && r.data.ai?.stopped === false, JSON.stringify(r.data));
+  const openJobs = (await call("GET", "/api/jobs")).data.filter((j) => j.status === "open");
+  r = await call("POST", "/api/me/applications", { json: { jobId: openJobs[openJobs.length - 1].id }, cookie });
+  const stopApp = r.data;
+  t0 = Date.now();
+  r = await call("POST", "/api/admin/switches/automation/stop", { json: { reason: "e2e: checking the stop" }, admin: true });
+  check("the operator stops applying", r.status === 200 && r.data.automation?.stopped === true && r.data.automation.reason === "e2e: checking the stop", JSON.stringify(r.data));
+  r = await call("POST", `/api/me/applications/${stopApp.id}/agent`, { cookie });
+  check("…a student can't start an application meanwhile, and is told why", r.status === 503 && /paused applying/.test(r.data?.error?.message ?? ""), `${r.status} ${JSON.stringify(r.data)}`);
+  check("…the stop is kept in the database", psql("SELECT count(*) FROM ops_switches WHERE name = 'automation'") === "1");
+  m = await waitFor(/Applying is STOPPED/, t0, 20_000);
+  check("…and the operator's alerts say it's stopped", !!m, `${received.length} messages`);
+  docker("restart", `${PROJECT}-api-1`);
+  await waitHealthy(60_000);
+  r = await call("POST", `/api/me/applications/${stopApp.id}/agent`, { cookie });
+  check("…and an API restart doesn't undo it", r.status === 503 && /paused applying/.test(r.data?.error?.message ?? ""), `${r.status} ${JSON.stringify(r.data).slice(0, 200)}`);
+  r = await call("POST", "/api/admin/switches/automation/resume", { admin: true });
+  check("the operator resumes applying", r.status === 200 && r.data.automation?.stopped === false, JSON.stringify(r.data));
+  r = await call("POST", `/api/me/applications/${stopApp.id}/agent`, { cookie });
+  check("…and the application starts", r.status === 200 || r.status === 201, `${r.status} ${JSON.stringify(r.data).slice(0, 200)}`);
+  m = await waitFor(/RESOLVED: No longer seen: Applying is STOPPED/, t0, 20_000);
+  check("…and the alert resolves", !!m);
+  r = await call("POST", "/api/admin/switches/ai/stop", { admin: true });
+  let ai = await call("GET", "/api/me/assistant", { cookie });
+  check("stopping AI shows on the assistant page", r.status === 200 && ai.data?.switchedOff === true, `${r.status} ${JSON.stringify(ai.data)}`);
+  r = await call("POST", "/api/admin/switches/ai/resume", { admin: true });
+  ai = await call("GET", "/api/me/assistant", { cookie });
+  check("…and resuming clears it", r.status === 200 && ai.data?.switchedOff === false, JSON.stringify(ai.data));
+  r = await call("POST", "/api/admin/switches/everything/stop", { admin: true });
+  check("an unknown switch is 404", r.status === 404, String(r.status));
+  check(
+    "the audit log records each stop and resume",
+    psql("SELECT string_agg((detail->>'switch') || ':' || action, ',' ORDER BY id) FROM audit_log WHERE action LIKE 'switch_%'") ===
+      "automation:switch_stopped,automation:switch_resumed,ai:switch_stopped,ai:switch_resumed",
+  );
 
   /* 4. worker stops polling */
   r = await call("GET", "/api/admin/alerts", { admin: true });
@@ -274,6 +373,15 @@ try {
   check("…without the candidate's details", m && !m.text.includes(email) && !m.text.includes("Ops Student"));
   await new Promise((res) => setTimeout(res, 12_000));
   check("…sent once only", received.filter((x) => x.at >= t0 && /outcome is unknown/.test(x.text)).length === 1);
+  r = await call("GET", "/api/admin/submissions?days=1");
+  check("the application history needs the admin token", r.status === 401, String(r.status));
+  r = await call("GET", "/api/admin/submissions?days=1", { admin: true });
+  const sub = r.data?.submissions?.find((s) => s.runId === run);
+  check(
+    "the operator's application history shows it: who, where, the approval it rests on, the outcome",
+    r.status === 200 && sub?.email === email && sub.employer === "Ops Test Employer" && sub.status === "submitted_unverified" && sub.outcome === "unknown" && "approval" in sub,
+    JSON.stringify(sub),
+  );
 
   /* 6. database stops */
   t0 = Date.now();

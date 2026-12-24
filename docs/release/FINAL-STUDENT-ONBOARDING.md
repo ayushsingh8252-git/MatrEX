@@ -4,15 +4,15 @@ MATRIX helps you find tech jobs and prepare applications. It never sends an appl
 
 ## 1. Before you start
 
-- You need an invitation. During the beta only invited email addresses can create an account. If sign-up says "MATRIX is in a closed beta", ask the MATRIX team to add your email.
+- You need an invitation: a sign-up link from the MATRIX team, for your email address. It works once and expires (usually after 7 days). If it says the link "has expired or was already used", or sign-up says "MATRIX is in a closed beta", ask the team for a new link.
 - You must be 18 or over.
 - Use a desktop or laptop with Chrome for anything that fills forms. The rest works on a phone.
 - Read the privacy notice at `/privacy` (linked under the sign-in form). In short: your profile and resume are used only for your own applications, AI help is off until you turn it on, and you can download or delete everything at any time.
 
 ## 2. Create your account
 
-1. Open the MATRIX address the team gave you and choose **Sign up** (or **Sign up with Google**, if it's offered).
-2. Use the email address you were invited with. Choose a password of at least 8 characters.
+1. Open your invite link. The page says which email it is for, and fills it in.
+2. Choose a password of at least 8 characters and sign up. Or press **Sign up with Google**, if it's offered, with the Google account of that same email.
 3. You land on your **Resume** page.
 4. Optional: for job alerts on Telegram, open **Settings → Connect Telegram** after signing up. During the beta the Telegram bot doesn't create accounts by itself. Sign up on the website first, then connect.
 

@@ -34,6 +34,10 @@ pub(crate) fn admin(state: &AppState, headers: &HeaderMap) -> ApiResult<()> {
         Ok(())
     } else {
         state.limiter.ip_count("admin", &ip, crate::auth::ip_limits::ADMIN.1);
+        // A wrong token is a guess; no token at all is just a page asked for.
+        if !given.is_empty() {
+            crate::alerts::record_auth_failure(crate::alerts::AuthFailure::AdminToken);
+        }
         Err(AppError::Unauthorized)
     }
 }
@@ -391,6 +395,8 @@ type UserRow = (
     Option<chrono::DateTime<chrono::Utc>>,
     i64,
     i64,
+    i64,
+    i64,
 );
 
 /// The beta's accounts: when each signed up and last signed in, how much it
@@ -402,17 +408,23 @@ pub async fn users(State(state): State<AppState>, headers: HeaderMap) -> ApiResu
         "SELECT u.id, u.email::text, u.signup_source, u.created_at, u.suspended_at, u.suspended_reason, \
            (SELECT max(a.at) FROM audit_log a WHERE a.user_id = u.id AND a.action IN ('login', 'signup', 'signup_telegram')), \
            (SELECT count(*) FROM applications p WHERE p.user_id = u.id), \
-           (SELECT count(*) FROM agent_runs r WHERE r.user_id = u.id AND r.created_at > now() - interval '7 days') \
+           (SELECT count(*) FROM agent_runs r WHERE r.user_id = u.id AND r.created_at > now() - interval '7 days'), \
+           (SELECT count(*) FROM audit_log a WHERE a.user_id = u.id AND a.action LIKE 'ai\\_%' AND a.at > now() - interval '1 day'), \
+           (SELECT count(*) FROM agent_runs r WHERE r.user_id = u.id AND r.status = 'handoff' AND r.updated_at > now() - interval '7 days') \
          FROM users u ORDER BY u.created_at",
     )
     .fetch_all(&state.db)
     .await?;
     let users: Vec<Value> = rows
         .into_iter()
-        .map(|(id, email, source, created, suspended, reason, last, apps, runs)| {
+        .map(|(id, email, source, created, suspended, reason, last, apps, runs, ai_today, handed_back)| {
             json!({
                 "id": id, "email": email, "signupSource": source, "createdAt": created,
                 "lastSignInAt": last, "applications": apps, "runsLast7Days": runs,
+                // AI uses in the last 24 hours (one per assistant message, draft, label match, ...)
+                "aiUsesLast24h": ai_today,
+                // runs that stopped and went back to the student, last 7 days
+                "runsHandedBackLast7Days": handed_back,
                 "suspendedAt": suspended, "suspendedReason": reason,
             })
         })

@@ -33,6 +33,9 @@ pub struct SignupBody {
     full_name: String,
     email: String,
     password: String,
+    /// The token from an invite link (`/signup?invite=`), in a closed beta.
+    #[serde(default)]
+    invite: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -69,7 +72,7 @@ async fn audit(state: &AppState, user_id: Option<Uuid>, action: &str) -> ApiResu
 }
 
 /// What someone not on SIGNUP_ALLOWED_EMAILS is told.
-pub const NOT_INVITED: &str = "MATRIX is in a closed beta for invited students. Ask the MATRIX team to add your email, then sign up with that email.";
+pub const NOT_INVITED: &str = "MATRIX is in a closed beta for invited students. Ask the MATRIX team for an invite link, then sign up from it.";
 
 pub async fn signup(
     State(state): State<AppState>,
@@ -94,7 +97,13 @@ pub async fn signup(
             "Password is too long.",
         )
         .finish()?;
-    if !state.config.may_sign_up(&email) {
+    // A closed beta: an invite link for this email, or an email on
+    // SIGNUP_ALLOWED_EMAILS. Outside one, a link is simply not needed.
+    let invite = match body.invite.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        Some(token) if state.config.closed_beta() => Some(super::beta::invite_for_signup(&state.db, token, &email).await?),
+        _ => None,
+    };
+    if invite.is_none() && !state.config.may_sign_up(&email) {
         return Err(AppError::Forbidden(NOT_INVITED.into()));
     }
 
@@ -112,6 +121,10 @@ pub async fn signup(
             "An account with this email already exists. Try logging in.".into(),
         ));
     }
+    // Used once: a second sign-up racing this one with the same link fails here.
+    if let Some(invite) = invite {
+        super::beta::use_invite(&mut *tx, invite, id).await?;
+    }
     sqlx::query(
         "INSERT INTO candidate_profiles (user_id, full_name, contact_email) VALUES ($1, $2, $3)",
     )
@@ -125,6 +138,13 @@ pub async fn signup(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    if invite.is_some() {
+        sqlx::query("INSERT INTO audit_log (user_id, action, detail) VALUES ($1, 'invite_used', $2)")
+            .bind(id)
+            .bind(json!({ "inviteId": invite }))
+            .execute(&state.db)
+            .await?;
+    }
     audit(&state, Some(id), "signup").await?;
 
     let cookie = auth::create_session(&state, id, user_agent(&headers)).await?;
@@ -164,6 +184,7 @@ pub async fn login(
     let google_only = row.as_ref().is_some_and(|r| r.1.is_none() && r.3);
     let Some((id, _, created_at, google)) = row.filter(|_| ok) else {
         state.limiter.fail(&email);
+        crate::alerts::record_auth_failure(crate::alerts::AuthFailure::Password);
         return Err(AppError::InvalidCredentials(if google_only {
             "This account signs in with Google. Use Continue with Google.".into()
         } else {

@@ -81,6 +81,7 @@ pub struct SendBody {
 /// Sends the approved follow-up email, to the address the application went
 /// to and nowhere else.
 pub async fn send(State(state): State<AppState>, user: AuthUser, Path(id): Path<Uuid>, Json(b): Json<SendBody>) -> ApiResult<Json<Value>> {
+    state.switches.automation()?;
     let (_, app, _, _, _, _, _) = one(&state, user.id, id).await?;
     let subject = b.subject.trim().to_string();
     let body = b.body.trim().to_string();

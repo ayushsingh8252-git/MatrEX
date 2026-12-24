@@ -259,7 +259,8 @@ enum SignedIn {
     Session { cookie: HeaderValue, new: bool, linked: bool },
     /// The email belongs to an account linked to a different Google account.
     Conflict,
-    /// No account yet, and SIGNUP_ALLOWED_EMAILS doesn't list this email.
+    /// No account yet, SIGNUP_ALLOWED_EMAILS doesn't list this email and
+    /// there is no open invite for it.
     NotInvited,
     /// The account is paused by the operator.
     Suspended,
@@ -303,8 +304,12 @@ async fn sign_in(state: &AppState, info: &UserInfo, email: &str, ua: Option<&str
                     .await?;
                 (id, false, true)
             }
-            None if !state.config.may_sign_up(email) => return Ok(SignedIn::NotInvited),
             None => {
+                // Google verified this email, so an open invite for it is enough.
+                let invite = if state.config.closed_beta() { super::beta::open_invite_for(&mut *tx, email).await? } else { None };
+                if invite.is_none() && !state.config.may_sign_up(email) {
+                    return Ok(SignedIn::NotInvited);
+                }
                 let id = Uuid::new_v4();
                 let name = info
                     .name
@@ -328,6 +333,14 @@ async fn sign_in(state: &AppState, info: &UserInfo, email: &str, ua: Option<&str
                     .execute(&mut *tx)
                     .await?;
                 sqlx::query("INSERT INTO user_settings (user_id) VALUES ($1)").bind(id).execute(&mut *tx).await?;
+                if let Some(invite) = invite {
+                    super::beta::use_invite(&mut *tx, invite, id).await?;
+                    sqlx::query("INSERT INTO audit_log (user_id, action, detail) VALUES ($1, 'invite_used', $2)")
+                        .bind(id)
+                        .bind(json!({ "inviteId": invite, "method": "google" }))
+                        .execute(&mut *tx)
+                        .await?;
+                }
                 (id, true, false)
             }
         }
