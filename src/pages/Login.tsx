@@ -11,6 +11,7 @@ import { Field, Input } from "@/components/ui/Form";
 import { DisplayTitle, Kicker, PaperBackdrop } from "@/components/ui/Paper";
 import { Bolt, Eyeball, Sparkle } from "@/components/landing/doodles";
 import { cn } from "@/lib/cn";
+import { formatDate } from "@/lib/date";
 
 /** Sign in / sign up against the MATRIX API (session cookie). */
 export default function Login() {
@@ -202,7 +203,7 @@ export default function Login() {
                 )}
               >
                 {inviteError ??
-                  `You're invited as ${invited?.email}. This link works once, until ${new Date(invited?.expiresAt ?? "").toLocaleDateString()}.`}
+                  `You're invited as ${invited?.email}. This link works once, until ${formatDate(invited?.expiresAt ?? "")}.`}
               </p>
             )}
             {mode === "signup" && (
