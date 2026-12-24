@@ -1,0 +1,190 @@
+{
+  "id": "gla2-06-lever",
+  "vendor": "Lever",
+  "url": "https://jobs.lever.co/Allata/d4ca303e-69af-4c1c-a20e-d7e529bec86b",
+  "startedAt": "2026-12-23T14:50:06.986Z",
+  "submitted": false,
+  "title": "Allata - DevOps Engineer",
+  "emails": [],
+  "openedFormAddress": true,
+  "finalUrl": "https://jobs.lever.co/Allata/d4ca303e-69af-4c1c-a20e-d7e529bec86b/apply",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "lever",
+    "by": "page",
+    "mode": "automated",
+    "matchesExpected": true
+  },
+  "fields": 28,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "Full name",
+    "Email",
+    "Current company",
+    "LinkedIn URL",
+    "Primarily AWS (hands-on production)",
+    "Yes, I have production/hands-on experience with Bicep",
+    "Yes",
+    "cards[fbfbf133-a0e4-43ff-a484-2c3eeef0efc6][field0]",
+    "Type your response"
+  ],
+  "submitButton": {
+    "text": "Submit application",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "Full name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Email",
+      "key": "email",
+      "how": "rule"
+    },
+    {
+      "label": "Phone",
+      "key": "phone",
+      "how": "rule"
+    },
+    {
+      "label": "Current location No location found. Try entering a different locationLoading",
+      "key": "location",
+      "how": "rule"
+    },
+    {
+      "label": "Current company",
+      "key": "current_company",
+      "how": "rule"
+    },
+    {
+      "label": "LinkedIn URL",
+      "key": "linkedin_url",
+      "how": "rule"
+    },
+    {
+      "label": "Portfolio URL",
+      "key": "portfolio_url",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "Which option best describes your primary hands-on cloud platform?",
+    "Do you have hands-on experience working with Bicep?",
+    "Have you worked on Artificial Intelligence (AI) projects?",
+    "Do you have experience working in IT consulting firms?",
+    "Do you feel comfortable and confident keeping fluent conversations in English?",
+    "Twitter URL",
+    "GitHub URL",
+    "Other website",
+    "Where do you currently reside?",
+    "What is your target salary for your next role?",
+    "Additional information"
+  ],
+  "requiredLeft": [
+    "Which option best describes your primary hands-on cloud platform?",
+    "Do you have hands-on experience working with Bicep?",
+    "Have you worked on Artificial Intelligence (AI) projects?",
+    "Do you have experience working in IT consulting firms?",
+    "Do you feel comfortable and confident keeping fluent conversations in English?",
+    "Where do you currently reside?",
+    "What is your target salary for your next role?"
+  ],
+  "asks": [
+    {
+      "label": "Which option best describes your primary hands-on cloud platform?",
+      "kind": "choice"
+    },
+    {
+      "label": "Do you have hands-on experience working with Bicep?",
+      "kind": "choice"
+    },
+    {
+      "label": "Have you worked on Artificial Intelligence (AI) projects?",
+      "kind": "choice"
+    },
+    {
+      "label": "Do you have experience working in IT consulting firms?",
+      "kind": "choice"
+    },
+    {
+      "label": "Do you feel comfortable and confident keeping fluent conversations in English?",
+      "kind": "choice"
+    },
+    {
+      "label": "Where do you currently reside?",
+      "kind": "choice"
+    },
+    {
+      "label": "What is your target salary for your next role?",
+      "kind": "text"
+    }
+  ],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "given, not confirmed"
+  },
+  "readiness": {
+    "ready": false,
+    "blockers": [
+      "required"
+    ],
+    "submit": {
+      "text": "Submit application",
+      "disabled": false
+    }
+  },
+  "values": [
+    {
+      "label": "Resume/CV ✱test-candidate-resume.pdfATTACH RESUME/CVCouldn't auto-read resume.Analyzing resume...Success!",
+      "type": "file",
+      "value": "test-candidate-resume.pdf"
+    },
+    {
+      "label": "Full name✱",
+      "type": "text",
+      "value": "Test Candidate"
+    },
+    {
+      "label": "Email✱",
+      "type": "email",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "Phone",
+      "type": "text",
+      "value": "9000000001"
+    },
+    {
+      "label": "Current location No location found. Try entering a different locationLoading",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Current company ✱",
+      "type": "text",
+      "value": "Example Labs"
+    },
+    {
+      "label": "LinkedIn URL✱",
+      "type": "text",
+      "value": "https://www.linkedin.com/in/matrix-qa-test"
+    },
+    {
+      "label": "Portfolio URL",
+      "type": "text",
+      "value": "https://example.com/portfolio"
+    }
+  ],
+  "outcome": "not_ready: required",
+  "ms": 30048
+}

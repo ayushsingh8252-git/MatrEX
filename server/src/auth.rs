@@ -177,12 +177,26 @@ pub async fn current_user(state: &AppState, headers: &HeaderMap) -> ApiResult<Op
     };
     let row: Option<(Uuid, String)> = sqlx::query_as(
         "SELECT u.id, COALESCE(u.email::text, '') FROM sessions s JOIN users u ON u.id = s.user_id \
-         WHERE s.token_hash = $1 AND s.expires_at > now()",
+         WHERE s.token_hash = $1 AND s.expires_at > now() AND u.suspended_at IS NULL",
     )
     .bind(sha256(token.as_bytes()))
     .fetch_optional(&state.db)
     .await?;
     Ok(row.map(|(id, email)| AuthUser { id, email }))
+}
+
+/* ------------------------------------------------------------ suspension */
+
+/// What a paused account is told when it tries to sign in.
+pub const SUSPENDED: &str = "This MATRIX account is paused by the MATRIX team. Contact them to resume it, or to get a copy of your data.";
+
+/// Whether an operator paused this account (`POST /api/admin/users/{id}/suspend`).
+pub async fn suspended<'e>(db: impl sqlx::PgExecutor<'e>, user_id: Uuid) -> sqlx::Result<bool> {
+    Ok(sqlx::query_scalar::<_, bool>("SELECT suspended_at IS NOT NULL FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(db)
+        .await?
+        .unwrap_or(false))
 }
 
 /* ------------------------------------------------------- brute-force guard */

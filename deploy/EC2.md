@@ -173,8 +173,16 @@ Database changes (migrations) are applied automatically when the API starts.
 2. **IAM role.** Create a role for EC2 with this policy, then attach it to the
    instance (EC2 → Actions → Security → Modify IAM role):
    ```json
-   { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": "s3:PutObject", "Resource": "arn:aws:s3:::matrix-backups-<you>/*" }] }
+   { "Version": "2012-10-17", "Statement": [
+     { "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject"], "Resource": "arn:aws:s3:::matrix-backups-<you>/*" },
+     { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::matrix-backups-<you>" }
+   ] }
    ```
+   `backup.sh` reads each upload back to check its size (`s3:ListBucket`), and
+   `verify-backup.sh` downloads and restores the newest copy every week
+   (`s3:GetObject`). There is no `s3:DeleteObject`: the server can't delete
+   backups; the bucket's lifecycle rule does. Turn on **versioning** for the
+   bucket too, so an overwrite can't destroy a backup.
 3. **On the server:**
    ```bash
    sudo snap install aws-cli --classic

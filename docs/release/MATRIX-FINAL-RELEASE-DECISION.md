@@ -1,71 +1,76 @@
-# MATRIX final release decision, 23 December 2026
+# MATRIX release decision, 24 December 2026 (recovery and beta pass)
 
-## Verdict
+This replaces the decision of 23 December (verdict BLOCKED). It comes from the "end-to-end production recovery, release and student beta execution" pass. The evidence is in the nine companion documents in this folder.
 
-**2. DEMO READY** today.
+## Release level: **LEVEL 1, DEVELOPMENT ONLY**
 
-**3. CONTROLLED STUDENT BETA READY** once launch blockers 1–5 below are done. They need your authorization, credentials or decisions; no more engineering is required to start a supervised beta.
+> Local application works, but production is unavailable.
 
-Why not level 3 now:
-- Nothing from this release runs in production yet. The server has no CSRF guard, no script CSP and no closed-beta sign-up. It also has no backup schedule and no alerting.
-- The AI has not been measured with the real model: Groq's free quota ran out.
-- No application has been submitted to a real employer on any platform.
+**Why Level 1:**
+- MATRIX works on this machine's test stacks: 18 suites, 1,510 checks, 0 failed, and CI is green on PR #3 (`PRODUCTION-DEPLOYMENT-REPORT.md` §2).
+- Production (matrix.ayushships.in) hasn't answered since at least 04:00 UTC on 23 December, last re-checked 17:21 UTC on 24 December.
 
-The code on `final-release` meets every acceptance gate that the repository can meet (`FINAL-PRODUCTION-READINESS.md` §1).
+**Why not Level 2 (demo ready):** no production demo works, because nothing answers. A frontend-only copy does answer, on Vercel at `matr-ex-ayush.vercel.app`. It shows the landing page and says the server isn't connected, so nobody can sign in. That isn't a demo of MATRIX (`PRODUCTION-DEPLOYMENT-REPORT.md` §6).
 
-Why not level 4 or 5:
-- There are 0 confirmed real submissions, and no ATS is production-supported.
-- The security review is internal only, and the privacy notice has had no legal review.
-- Operations rely on a single server.
+**Why not Level 3 (controlled student beta ready):** every Level 3 condition is unmet in production:
+
+| Condition | In the code | Operational |
+|---|---|---|
+| Production | `final-release`, tested | **No**: unreachable; runs old code if it runs |
+| Security | Fixes through SA-08 | **No**: not deployed. The Groq key is being spent by something unknown |
+| Monitoring | Alerts, host checks, the uptime workflow | **No**: no outside monitor, no alert channel |
+| Invitations | Invite links, invite-only sign-up | **No**: not deployed, no students named |
+| Supervised workflows | Approval, Submit once, stops, history | **No**: 0 real submissions; needs consenting students |
 
 ## Scores (out of 10)
 
-| Area | Score | Evidence | Limits |
-|---|---|---|---|
-| Engineering completeness | **7** | Every repository task done; 22 defects fixed (FX-01 to FX-22, the P0 and P1 included). Every behavioural fix has a regression test except FX-06, checked by code review; copy fixes are checked by the build. Branches integrated; docs complete | Not deployed; live AI and real applications pending |
-| ATS compatibility | **5** | 9 platforms reach and fill live forms (Greenhouse, Lever, Ashby, Workable, Keka, Teamtailor, Breezy, JazzHR, Recruitee). Jobvite's consent step, SmartRecruiters' French Apply and Recruitee's late Apply were fixed and verified live. Honest hand-offs for the rest | 0 real submissions. Bot checks block SmartRecruiters, Workday and SuccessFactors. Forms behind Jobvite's consent and Taleo's sign-in never seen. BambooHR untested |
-| AI reliability | **5** | Guards held against a deliberately lying model (19/19); facts never drafted; planted instructions refused; label guard gap fixed; safe fallbacks when the provider fails | Real-model quality unmeasured (BLOCKED); a free quota of 100 requests a day would throttle a beta |
-| Application execution reliability | **7** | Approval enforced on the server; Submit at most once; unknown outcomes never retried; leases and stale-run recovery; atomic status. All tested end to end on fixtures | Never exercised against a real employer; one browser task at a time |
-| Security and privacy | **7** | CSRF, CSP, session revocation, closed-beta sign-up; isolation 65/65; SSRF egress 118/0; constant-time tokens; no student data in alerts | Internal review only; no email verification or MFA; data hosted outside India; privacy notice not legally reviewed; production lacks the fixes until deployed |
-| Testing | **8** | 17 suites in `test-all.sh` on the final code commit, 1,402 checks, 0 failed; fixtures built from live markup; fixes checked by reverting them; live tests kept separate and read-only | No live AI run, no real submission, no concurrent-browser test; a hung worker not injected |
-| Operations | **5** | Alerts, worker health check, memory caps, verified backups, host health check, cron installer: each tested by breaking things on a local stack | Nothing installed on the server; no real alert channel; single instance; S3 copy unverified |
-| Student client readiness | **6** | Onboarding guide, privacy page, in-app feedback with replies, clear outcome states, sign out everywhere, export and delete | Not deployed; the extension installs in Developer mode; email sending off; AI quota |
+The targets were 9 in each area. **None is met**, and none was assigned for appearance.
 
-## Answers
+| Area | 23 Dec | Now | Evidence | Gap to 9 |
+|---|---|---|---|---|
+| Engineering | 7 | **7** | Two more defects found and fixed with tests that fail without them: FX-31 (backups would fail every night on production's IAM role) and FX-32 (Keka pages half-loaded read as "no form"). Operator controls built with tests: Rust 234/234, ops-e2e 83/83, backups 23/23. Full suite 1,510 checks, 0 failed; CI green. The walkthrough found one inconsistency, the invite date, fixed in `c15e295` | Not deployed. Each pass still finds defects the last one missed (FX-31, FX-32) |
+| Security | 6 | **6** | Six findings fixed (`SECURITY-AUDIT.md` SA-03 to SA-08): invite links stored as hashes, emergency stops, a global AI cap, sign-in anomaly alerts. No secret in Git; 0 known vulnerable dependencies | **SA-01:** the Groq key keeps being spent outside this machine, about 48 requests overnight while it was off. **SA-02:** production runs code without CSRF, CSP or the closed beta. No outside penetration test, no legal review |
+| Reliability | 5 | **5** | Restore measured on test stacks: empty stack to a healthy MATRIX from a dump in 28.6 s, rows identical. Emergency stops survive a restart. The breaker stops calls to a failing provider | Production has been down for 37+ hours, with no one alerted and no proven backup. One instance |
+| AI | 4 | **4** | Controls complete: timeouts, one bounded retry, quota pause, breaker, daily allowance, stop, optional fallback, usage tracking, health. Guards hold against a lying model (`AI-PRODUCTION-READINESS.md` §4) | **The real model has never been measured**: the key is at 0 and the free tier can't carry a beta |
+| ATS | 5 | **5** | 9 platforms Partially supported, 5 Browser-assisted, 2 Blocked, 1 Untested (`ATS-COMPATIBILITY-REPORT.md`). Keka diagnosed (the test machine's network, likely) and fixed (FX-32): 4/4 live, read-only | **0 Verified**: no real submission, which needs your authorization and consenting students |
+| Student readiness | 4 | **4** | Invite links with clear messages on the sign-up page, an operator's guide (`STUDENT-BETA-OPERATIONS.md`), student guide updated | Nothing is running for students. No admin page (curl only). No in-app consent record for real submissions |
 
-| Question | Answer |
-|---|---|
-| Can students register and securely manage their profiles? | **Yes** (password or Google; Argon2; hashed sessions; CSRF guard; sign out everywhere; isolation tested). A closed-beta list limits sign-ups once set. Emails are not verified |
-| Can they discover jobs? | **Yes**: discovery from company pages and ATS boards, a directory covering six states, matching, Apply Anywhere for pasted links |
-| Can MATRIX read supported ATS listings? | **Yes, on 13 platforms**, verified live on 52 of 53 open postings (22 Dec); closed postings refused |
-| Can it prepare applications? | **Yes**: answers from the profile, questions for what it doesn't know, a cover letter or email, all held for approval |
-| Can it generate grounded answers? | **With the guards, yes against a lying model**: facts come only from the profile, invented skills and numbers are refused. **Real-model grounding is unmeasured** (BLOCKED) |
-| Can it detect and fill supported forms? | **Yes, partially**, on 9 platforms live (network cut before filling); employer-specific questions are left to the student |
-| Can it upload resumes? | **It gives the file to the form's file box** (3/3 live this pass, more on 22 Dec); whether the employer accepted it is known only on some forms |
-| Can it navigate multi-step forms? | **Fixture-tested only** (SmartRecruiters-style); no live multi-step form completed |
-| Can it pause for missing information? | **Yes**: missing answers, sign-ins, consent steps, captchas and robot checks all stop the run and hand over, tested on fixtures and live |
-| Can students approve submissions? | **Yes, and nothing is submitted without approval**: enforced on the server and tested |
-| Can it verify employer outcomes? | **Only from the employer's page or the student's confirmation**; tested on mock employers; never against a real one |
-| What ATS platforms are genuinely supported? | **Partially supported** (supervised, student approves, employer questions are theirs): Greenhouse, Lever, Ashby, Workable, Keka, Teamtailor, Breezy HR, JazzHR, Recruitee. **None production-supported** |
-| What still requires manual assistance? | Workday, iCIMS, Taleo, SuccessFactors and Google Forms (accounts), Jobvite (consent step), SmartRecruiters (bot check), every captcha and robot check, employer-specific questions, and confirming outcomes the page didn't confirm |
-| Is it safe to invite 5–10 real students? | **Not on today's production.** **Yes after blockers 1–5**, with you supervising the first applications |
-| Is a paid pilot justified? | **No.** It first needs confirmed real submissions, a measured AI, a legal review of the privacy notice and a hosting decision |
-| What exact actions remain for me? | Below |
+## Completion
 
-## Launch blockers and your actions
+**8.5 of 13 phases (65%).**
+- A phase counts 1 if everything it asks that doesn't need you is done.
+- It counts 0.5 if part is done and the rest is blocked on you.
+- It counts 0 if it couldn't start.
 
-1. **Authorize the production deployment** of `final-release` (merge to `main` via a pull request, then `FINAL-DEPLOYMENT-RUNBOOK.md`).
-2. **On the server, after deploying:** run `deploy/backup.sh`, `deploy/verify-backup.sh` and `deploy/install-ops-cron.sh`. Check the next morning's backup and its S3 copy (the IAM role for `BACKUP_BUCKET`).
-3. **Give an alert channel**: a webhook URL, or a Telegram chat id for the existing bot.
-4. **Give the invited students' emails** (or their college's domain) for `SIGNUP_ALLOWED_EMAILS`.
-5. **Decide the AI plan**: Groq's paid tier, or a beta with AI help off. Then the live AI evaluation can run.
-6. **Approve supervised real applications**: the plan in `FINAL-ATS-COMPATIBILITY.md` §5, starting with Greenhouse, Lever and Ashby, with each student's consent.
-7. Before a paid pilot:
-   - SMTP credentials for "Send it for me";
-   - a legal review of the privacy notice and a grievance contact;
-   - the hosting-region decision (Sydney or Mumbai);
-   - an independent penetration test.
+| Phase | Credit | |
+|---|---|---|
+| 1 Release audit and secret scan | 1 | `RELEASE-PREPARATION-REPORT.md` |
+| 2 Push, PR, tests, CI, advisories | 1 | PR #3; full suite; CI green; 0 vulnerabilities. The merge is yours |
+| 3 Production recovery | 0.5 | Diagnosed from outside; recovery needs AWS access |
+| 4 Groq security and AI | 0.5 | Architecture and evaluation suite done; key revocation needs your authorization; live evaluation blocked by quota |
+| 5 Security audit | 1 | `SECURITY-AUDIT.md` |
+| 6 Backup and DR | 0.5 | Measured on test stacks; production's backups unknown |
+| 7 External monitoring | 0.5 | Workflow and setup prepared; needs your account, alert channel and the merge |
+| 8 ATS verification | 0.5 | Classified; Keka fixed; real submission needs consent |
+| 9 Closed beta controls | 1 | Built and tested |
+| 10 UX walkthrough | 1 | The new screens checked in Chromium, 9/9, with one inconsistency found and fixed (`PRODUCTION-DEPLOYMENT-REPORT.md` §2.3); the operator's path in `STUDENT-BETA-OPERATIONS.md`. The rest of a student's path was walked only by the end-to-end suites, on mock employers |
+| 11 Deployment | 0 | Preconditions unmet (`PRODUCTION-DEPLOYMENT-REPORT.md` §3) |
+| 12 Controlled beta validation | 0 | Needs production and students |
+| 13 Final scoring | 1 | This document |
+
+## What only you can do, in order
+
+1. **Get production back.** AWS console (ap-southeast-2) → EC2: instance state, status checks, Elastic IP, security group. Or give this machine a working AWS profile (`PRODUCTION-RECOVERY-REPORT.md` §3).
+2. **Take a backup the moment you're in**, before anything else (`DISASTER-RECOVERY-REPORT.md` §4).
+3. **Decide on the Groq key:**
+   - check its usage in the Groq console;
+   - authorize a new production-only key;
+   - then revoke the old one (`SECURITY-AUDIT.md` §3). Revoking first would cut off production's AI help if production is the consumer;
+   - also decide: a paid tier, or the beta with AI help off.
+4. **Review and merge PR #3**, then authorize the deploy (`FINAL-DEPLOYMENT-RUNBOOK.md`). Update the backup role's S3 permissions first. The merge will probably also republish the frontend-only Vercel site. Check that project's production branch, and decide whether the site should stay (`PRODUCTION-DEPLOYMENT-REPORT.md` §6).
+5. **Give an alert channel** (a webhook or a Telegram chat id) and create the UptimeRobot monitor.
+6. **Name the 3–5 students**, with their written consent for supervised real applications. Then the beta validation (brief, Phase 12) can start.
 
 ## Deployment status
 
-Not deployed. Production was last inspected on 19 December 2026 (`3b40888`, migrations 1–30). Record the deployed commit here when it happens.
+Not deployed. Production was last inspected on 19 December 2026: commit `3b40888`, migrations 1–30. It has been unreachable since at least 04:00 UTC on 23 December 2026. Record the deployed commit and time here when it happens.

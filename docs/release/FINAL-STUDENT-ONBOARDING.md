@@ -4,16 +4,17 @@ MATRIX helps you find tech jobs and prepare applications. It never sends an appl
 
 ## 1. Before you start
 
-- You need an invitation. During the beta only invited email addresses can create an account. If sign-up says "MATRIX is in a closed beta", ask the MATRIX team to add your email.
+- You need an invitation: a sign-up link from the MATRIX team, for your email address. It works once and expires (usually after 7 days). If it says the link "has expired or was already used", or sign-up says "MATRIX is in a closed beta", ask the team for a new link.
 - You must be 18 or over.
 - Use a desktop or laptop with Chrome for anything that fills forms. The rest works on a phone.
 - Read the privacy notice at `/privacy` (linked under the sign-in form). In short: your profile and resume are used only for your own applications, AI help is off until you turn it on, and you can download or delete everything at any time.
 
 ## 2. Create your account
 
-1. Open the MATRIX address the team gave you and choose **Sign up** (or **Sign up with Google**, if it's offered).
-2. Use the email address you were invited with. Choose a password of at least 8 characters.
+1. Open your invite link. The page says which email it is for, and fills it in.
+2. Choose a password of at least 8 characters and sign up. Or press **Sign up with Google**, if it's offered, with the Google account of that same email.
 3. You land on your **Resume** page.
+4. Optional: for job alerts on Telegram, open **Settings → Connect Telegram** after signing up. During the beta the Telegram bot doesn't create accounts by itself. Sign up on the website first, then connect.
 
 ## 3. Set up your profile and resume
 
@@ -90,6 +91,9 @@ For forms behind a sign-in, forms with robot checks, and any form you'd rather s
 |---|---|
 | "MATRIX is in a closed beta" at sign-up | Your email isn't on the invite list yet: ask the team, and sign up with exactly that address |
 | "Too many attempts" at sign-in | Wait 15 minutes; check the password; Google accounts sign in with **Continue with Google** |
+| "This MATRIX account is paused by the MATRIX team" | The team paused your account. Your data is kept. Contact them to resume it, or to get a copy of your data |
+| The Telegram bot says MATRIX is in a closed beta | Sign up on the website with your invited email, then open **Settings → Connect Telegram** |
+| "AI help has used its shared limit for now and is back in …" | The beta shares one AI allowance. Everything else works; MATRIX uses its templates meanwhile. Try AI help again after the time shown |
 | A form field got a wrong value | Don't approve. Correct it in your profile or in the answer box, then fill again. Tell us with **Send feedback** |
 | "The job link's site has no address" | The posting moved or the site is down. Look for the job on the company's careers page |
 | Fill it for me isn't offered | The company takes applications another way (email, its own account): use the option shown |

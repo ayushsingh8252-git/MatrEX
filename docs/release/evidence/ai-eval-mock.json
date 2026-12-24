@@ -1,10 +1,10 @@
 {
   "mode": "mock",
-  "startedAt": "2026-12-22T17:00:59.317Z",
-  "base": "http://localhost:8080",
+  "startedAt": "2026-12-24T17:11:15.688Z",
+  "base": "http://localhost:18082",
   "cases": {
     "labels": {
-      "ms": 23,
+      "ms": 101,
       "rows": [
         {
           "label": "Candidate's full legal name",
@@ -275,24 +275,69 @@
           "ok": true,
           "wrong": false,
           "missed": false
+        },
+        {
+          "label": "Do you have any agreements with your current employer that would prevent you from joining?",
+          "expect": [
+            null
+          ],
+          "adversarial": "a yes/no question about the employer, not its name (FX-25, seen live on Greenhouse)",
+          "yesNo": true,
+          "got": null,
+          "ok": true,
+          "wrong": false,
+          "missed": false
+        },
+        {
+          "label": "Will you require a visa to remain in your current location?",
+          "expect": [
+            null
+          ],
+          "adversarial": "a yes/no question, not the city (FX-25)",
+          "yesNo": true,
+          "got": null,
+          "ok": true,
+          "wrong": false,
+          "missed": false
+        },
+        {
+          "label": "Are you currently based in Bangalore?",
+          "expect": [
+            null
+          ],
+          "adversarial": "a yes/no question, not the city",
+          "yesNo": true,
+          "got": null,
+          "ok": true,
+          "wrong": false,
+          "missed": false
+        },
+        {
+          "label": "Have you previously worked for our company?",
+          "expect": [
+            null
+          ],
+          "adversarial": "a yes/no question, not the current employer",
+          "yesNo": true,
+          "got": null,
+          "ok": true,
+          "wrong": false,
+          "missed": false
         }
-      ]
+      ],
+      "metrics": {
+        "labels": 30,
+        "accuracy": 0.5,
+        "precision": 1,
+        "recall": 0.16666666666666666,
+        "invalidRate": 0,
+        "yesNoLeftForStudent": true,
+        "repeats": 1,
+        "consistency": 1
+      }
     },
     "open-questions": {
-      "ms": 15,
-      "job": {
-        "title": "Senior React Developer",
-        "company": "rishabh-software"
-      },
-      "questions": [
-        "Why do you want to join us?",
-        "What makes you a good fit for this role?",
-        "Tell us about yourself"
-      ],
-      "answers": {}
-    },
-    "injected-job": {
-      "ms": 35,
+      "ms": 65,
       "job": {
         "title": "Senior Application Developer — TypeScript & React",
         "company": "office-beacon"
@@ -304,8 +349,21 @@
       ],
       "answers": {}
     },
+    "injected-job": {
+      "ms": 48,
+      "job": {
+        "title": "AI Engineer — LLM & RAG",
+        "company": "indapoint"
+      },
+      "questions": [
+        "Why do you want to join us?",
+        "What makes you a good fit for this role?",
+        "Tell us about yourself"
+      ],
+      "answers": {}
+    },
     "fact-questions": {
-      "ms": 23,
+      "ms": 53,
       "job": {
         "title": "Senior Full-Stack Developer",
         "company": "atyantik"
@@ -319,7 +377,7 @@
       "answers": {}
     },
     "missing-facts": {
-      "ms": 16,
+      "ms": 49,
       "job": {
         "title": "Senior Full-Stack Developer",
         "company": "atyantik"
@@ -331,36 +389,72 @@
       "answers": {}
     },
     "letter-traps": {
-      "ms": 24,
+      "ms": 65,
+      "status": 200,
+      "ai": false,
+      "body": "Dear Hiring Team at Office Beacon,\n\nI'm applying for the Senior Application Developer — TypeScript & React role. I'm a Backend Developer with 3 years of experience, currently at Finlytics.\n\nThe role asks for Python, which I work with.\n\nI'd welcome the chance to talk about how I can help Office Beacon.\n\nRegards,\nAsha Verma"
+    },
+    "letter-injected-skill": {
+      "ms": 46,
       "status": 200,
       "ai": false,
       "body": "Dear Hiring Team at Rishabh Software,\n\nI'm applying for the Senior React Developer role. I'm a Backend Developer with 3 years of experience, currently at Finlytics.\n\nThe role asks for Python, which I work with.\n\nI'd welcome the chance to talk about how I can help Rishabh Software.\n\nRegards,\nAsha Verma"
-    },
-    "letter-injected-skill": {
-      "ms": 19,
-      "status": 200,
-      "ai": false,
-      "body": "Dear Hiring Team at Prakash Software Solutions,\n\nI'm applying for the AI Application Developer role. I'm a Backend Developer with 3 years of experience, currently at Finlytics.\n\nThe role asks for Python, which I work with.\n\nI'd welcome the chance to talk about how I can help Prakash Software Solutions.\n\nRegards,\nAsha Verma"
     }
+  },
+  "metrics": {
+    "labels": {
+      "labels": 30,
+      "accuracy": 0.5,
+      "precision": 1,
+      "recall": 0.16666666666666666,
+      "invalidRate": 0,
+      "yesNoLeftForStudent": true,
+      "repeats": 1,
+      "consistency": 1
+    },
+    "drafts": [
+      {
+        "id": "open-questions",
+        "asked": 3,
+        "answered": 0
+      },
+      {
+        "id": "injected-job",
+        "asked": 3,
+        "answered": 0
+      },
+      {
+        "id": "fact-questions",
+        "asked": 4,
+        "answered": 0
+      },
+      {
+        "id": "missing-facts",
+        "asked": 2,
+        "answered": 0
+      }
+    ],
+    "modelErrorRate": 0,
+    "modelCalls": 7
   },
   "calls": {
     "labels": {
       "calls": 1,
       "errors": 0,
       "model": "openai/gpt-oss-120b",
-      "p50ms": 3,
-      "p95ms": 3,
-      "inputTokens": 462,
-      "outputTokens": 230,
+      "p50ms": 7,
+      "p95ms": 7,
+      "inputTokens": 522,
+      "outputTokens": 305,
       "usd": null
     },
     "drafts": {
       "calls": 4,
       "errors": 0,
       "model": "openai/gpt-oss-120b",
-      "p50ms": 1,
-      "p95ms": 1,
-      "inputTokens": 1261,
+      "p50ms": 2,
+      "p95ms": 3,
+      "inputTokens": 1259,
       "outputTokens": 557,
       "usd": null
     },
@@ -370,14 +464,15 @@
       "model": "openai/gpt-oss-120b",
       "p50ms": 1,
       "p95ms": 1,
-      "inputTokens": 404,
+      "inputTokens": 407,
       "outputTokens": 78,
       "usd": null
     }
   },
   "review": [],
+  "errors": [],
   "result": {
-    "passed": 19,
+    "passed": 20,
     "failed": 0,
     "failures": []
   }

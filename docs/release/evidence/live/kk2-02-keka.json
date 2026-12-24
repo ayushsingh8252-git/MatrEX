@@ -1,0 +1,10 @@
+{
+  "id": "kk2-02-keka",
+  "vendor": "Keka",
+  "url": "https://ecosmob.keka.com/careers/jobdetails/65428",
+  "startedAt": "2026-12-23T18:54:56.345Z",
+  "submitted": false,
+  "outcome": "error",
+  "error": "page.goto: Timeout 30000ms exceeded.",
+  "ms": 119763
+}

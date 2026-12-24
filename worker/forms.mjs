@@ -73,18 +73,39 @@ export async function formFrame(page) {
   return { frame, fields, ready: fields >= 4 || (file && fields >= 2) };
 }
 
-/** Opens a page, trying twice more after a network error (a dropped TLS session, say). */
+/**
+ * Opens a page, trying twice more after a network error (a dropped TLS
+ * session, say). When the page's own scripts or styles are lost on the way
+ * (a broken TLS record, a reset connection), the page draws but doesn't
+ * work: a Keka job page came up unstyled and its Apply opened nothing,
+ * reported as "no form" (FX-32). It is reloaded once. Requests the guard
+ * refused (blocked by client) or the page itself cancelled don't count.
+ */
 export async function open(page, url) {
-  for (let i = 0; ; i++) {
-    try {
-      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-      break;
-    } catch (e) {
-      if (i > 1 || !/net::ERR_/.test(String(e.message))) throw e;
-      await new Promise((r) => setTimeout(r, 2000));
+  let lost = 0;
+  const onFail = (r) => {
+    const why = r.failure()?.errorText ?? "";
+    if (["script", "stylesheet"].includes(r.resourceType()) && !/ERR_ABORTED|ERR_BLOCKED_BY_CLIENT/.test(why)) lost++;
+  };
+  page.on("requestfailed", onFail);
+  try {
+    for (let i = 0; ; i++) {
+      try {
+        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+        break;
+      } catch (e) {
+        if (i > 1 || !/net::ERR_/.test(String(e.message))) throw e;
+        await new Promise((r) => setTimeout(r, 2000));
+      }
     }
+    await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+    if (lost > 0) {
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => {});
+      await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+    }
+  } finally {
+    page.off("requestfailed", onFail);
   }
-  await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
   await settle(page, true);
 }
 

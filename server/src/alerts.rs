@@ -61,6 +61,61 @@ pub fn record_ai(ok: bool) {
     }
 }
 
+/* ------------------------------------------------- sign-in anomalies */
+
+/// Recent failed sign-ins (wrong password) and wrong admin tokens, newest
+/// last. Counts only: no email or address is kept here.
+static AUTH_FAILURES: LazyLock<Mutex<VecDeque<(Instant, AuthFailure)>>> = LazyLock::new(Default::default);
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum AuthFailure {
+    Password,
+    AdminToken,
+}
+
+pub fn record_auth_failure(kind: AuthFailure) {
+    let mut seen = AUTH_FAILURES.lock().unwrap_or_else(|e| e.into_inner());
+    seen.push_back((Instant::now(), kind));
+    while seen.len() > 5000 || seen.front().is_some_and(|(t, _)| t.elapsed() > AI_WINDOW) {
+        seen.pop_front();
+    }
+}
+
+/// (failed sign-ins, wrong admin tokens) in the last 15 minutes.
+fn auth_recent() -> (usize, usize) {
+    let seen = AUTH_FAILURES.lock().unwrap_or_else(|e| e.into_inner());
+    let recent = seen.iter().filter(|(t, _)| t.elapsed() <= AI_WINDOW);
+    let (mut password, mut admin) = (0, 0);
+    for (_, kind) in recent {
+        match kind {
+            AuthFailure::Password => password += 1,
+            AuthFailure::AdminToken => admin += 1,
+        }
+    }
+    (password, admin)
+}
+
+/// More failed sign-ins than a handful of students mistyping, or someone
+/// guessing the admin token. The per-account and per-address limits slow a
+/// guesser down; this tells the operator it is happening.
+fn auth_finding(password: usize, admin: usize) -> Option<Finding> {
+    let mut what = Vec::new();
+    if password >= 20 {
+        what.push(format!("{password} failed sign-ins"));
+    }
+    if admin >= 5 {
+        what.push(format!("{admin} wrong admin tokens"));
+    }
+    (!what.is_empty()).then(|| {
+        Finding::new(
+            "auth_anomaly",
+            "warning",
+            format!("{} in the last 15 minutes: someone may be guessing passwords or the admin token. The API slows them down by account and address; check the web server's log for the addresses.", what.join(" and ")),
+            true,
+        )
+    })
+}
+
 /// (calls, failures) in the last 15 minutes.
 fn ai_recent() -> (usize, usize) {
     let calls = AI_CALLS.lock().unwrap_or_else(|e| e.into_inner());
@@ -78,6 +133,54 @@ fn ai_finding(calls: usize, failures: usize) -> Option<Finding> {
             true,
         )
     })
+}
+
+/// The AI quota check: the text provider said its quota is used up, so AI
+/// help is paused (`llm::QuotaPaused`) until the time it gave.
+fn quota_finding(vendor: &str, paused_until: Option<i64>) -> Option<Finding> {
+    let until = paused_until?;
+    let at = chrono::DateTime::from_timestamp(until, 0).map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default();
+    Some(Finding::new(
+        "ai_quota",
+        "warning",
+        format!("{vendor}'s AI quota is used up (HTTP 429): AI help is paused until {at}. Students get templates and rules meanwhile and are told when AI help is back. A paid tier, or a second provider, removes this."),
+        true,
+    ))
+}
+
+/// MATRIX's own daily AI allowance (AI_DAILY_REQUESTS / AI_DAILY_TOKENS) is
+/// spent: AI help is off for everyone until midnight UTC.
+fn budget_finding(spent_until: Option<i64>) -> Option<Finding> {
+    let until = spent_until?;
+    let at = chrono::DateTime::from_timestamp(until, 0).map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default();
+    Some(Finding::new(
+        "ai_budget",
+        "warning",
+        format!("MATRIX's daily AI allowance (AI_DAILY_REQUESTS / AI_DAILY_TOKENS) is spent: AI help is off until {at}. Raise the allowance if students need more."),
+        true,
+    ))
+}
+
+/// An emergency stop in force is reported while it lasts, so it isn't forgotten.
+fn stop_findings(automation: bool, ai: bool) -> Vec<Finding> {
+    let mut found = Vec::new();
+    if automation {
+        found.push(Finding::new(
+            "stopped_automation",
+            "warning",
+            "Applying is STOPPED by the operator: no run starts, nothing is submitted or sent. POST /api/admin/switches/automation/resume to restart it.",
+            true,
+        ));
+    }
+    if ai {
+        found.push(Finding::new(
+            "stopped_ai",
+            "warning",
+            "AI is STOPPED by the operator: no request reaches an AI provider. POST /api/admin/switches/ai/resume to restart it.",
+            true,
+        ));
+    }
+    found
 }
 
 /* --------------------------------------------------------------- checks */
@@ -144,6 +247,18 @@ pub async fn check(state: &AppState) -> Vec<Finding> {
     }
     let (calls, failures) = ai_recent();
     found.extend(ai_finding(calls, failures));
+    let (password, admin) = auth_recent();
+    found.extend(auth_finding(password, admin));
+    if let Some(llm) = &state.llm {
+        found.extend(quota_finding(llm.vendor(), llm.paused_until()));
+        found.extend(budget_finding(llm.budget().and_then(|b| b.spent_until(now))));
+    }
+    let automation = state.switches.is_off("automation");
+    found.extend(stop_findings(automation, state.switches.is_off("ai")));
+    if automation {
+        // Runs queued before the stop wait on purpose: not a stuck worker.
+        found.retain(|f| f.key != "queue_stuck");
+    }
     found
 }
 
@@ -474,5 +589,35 @@ mod tests {
         assert!(ai_finding(10, 4).is_none(), "most calls work");
         assert!(ai_finding(10, 5).is_some());
         assert!(ai_finding(4, 4).is_some());
+    }
+
+    #[test]
+    fn many_failed_sign_ins_or_admin_tokens_are_an_anomaly() {
+        assert!(auth_finding(19, 4).is_none(), "a few students mistyping");
+        let f = auth_finding(20, 0).unwrap();
+        assert_eq!((f.key.as_str(), f.severity), ("auth_anomaly", "warning"));
+        assert!(f.message.starts_with("20 failed sign-ins in the last 15 minutes"), "{}", f.message);
+        assert!(auth_finding(0, 5).unwrap().message.starts_with("5 wrong admin tokens"));
+        assert!(auth_finding(25, 6).unwrap().message.contains("25 failed sign-ins and 6 wrong admin tokens"));
+    }
+
+    #[test]
+    fn a_spent_allowance_and_emergency_stops_are_reported_while_they_last() {
+        assert!(budget_finding(None).is_none());
+        let f = budget_finding(Some(1_798_070_400)).unwrap();
+        assert_eq!((f.key.as_str(), f.severity, f.repeat), ("ai_budget", "warning", true));
+        assert!(f.message.contains("until 2026-12-24 00:00 UTC"), "{}", f.message);
+        assert!(stop_findings(false, false).is_empty());
+        let keys: Vec<String> = stop_findings(true, true).into_iter().map(|f| f.key).collect();
+        assert_eq!(keys, ["stopped_automation", "stopped_ai"]);
+    }
+
+    #[test]
+    fn a_used_up_ai_quota_is_an_alert_until_it_resets() {
+        assert!(quota_finding("Groq", None).is_none());
+        // 2026-12-23 14:24:00 UTC
+        let f = quota_finding("Groq", Some(1_798_035_840)).unwrap();
+        assert_eq!((f.key.as_str(), f.severity, f.repeat), ("ai_quota", "warning", true));
+        assert!(f.message.starts_with("Groq's AI quota is used up (HTTP 429): AI help is paused until 2026-12-23 14:24 UTC."), "{}", f.message);
     }
 }

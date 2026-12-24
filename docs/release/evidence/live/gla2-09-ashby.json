@@ -1,0 +1,108 @@
+{
+  "id": "gla2-09-ashby",
+  "vendor": "Ashby",
+  "url": "https://jobs.ashbyhq.com/sophos/bc9d9ef1-8e26-4ba8-a977-1b3cd0cad314",
+  "startedAt": "2026-12-23T14:51:04.479Z",
+  "submitted": false,
+  "title": "Director, Mid-Market Sales @ Sophos",
+  "emails": [],
+  "openedFormAddress": true,
+  "finalUrl": "https://jobs.ashbyhq.com/sophos/bc9d9ef1-8e26-4ba8-a977-1b3cd0cad314/application",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "ashby",
+    "by": "page",
+    "mode": "safe_fill",
+    "matchesExpected": true
+  },
+  "fields": 12,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "Name",
+    "Email",
+    "Phone Number"
+  ],
+  "submitButton": {
+    "text": "Submit Application",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "Name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Email",
+      "key": "email",
+      "how": "rule"
+    },
+    {
+      "label": "Phone Number",
+      "key": "phone",
+      "how": "rule"
+    },
+    {
+      "label": "LinkedIn Profile URL",
+      "key": "linkedin_url",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "6e64586d-4729-41d0-bf7c-db5aacc63ae9_385c647d-7e39-4c06-83e6-4e45113e001b",
+    "6e64586d-4729-41d0-bf7c-db5aacc63ae9_67fb76d8-7328-4ab6-a061-ceeb3f2b0b17",
+    "I agree",
+    "Start typing..."
+  ],
+  "requiredLeft": [],
+  "asks": [],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "in the form's file box"
+  },
+  "readiness": {
+    "ready": true,
+    "blockers": [],
+    "submit": {
+      "text": "Submit Application",
+      "disabled": false
+    }
+  },
+  "values": [
+    {
+      "label": "Name",
+      "type": "text",
+      "value": "Test Candidate"
+    },
+    {
+      "label": "Email",
+      "type": "email",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "Phone Number",
+      "type": "tel",
+      "value": "9000000001"
+    },
+    {
+      "label": "LinkedIn Profile URL",
+      "type": "url",
+      "value": "https://www.linkedin.com/in/matrix-qa-test"
+    },
+    {
+      "label": "Resume",
+      "type": "file",
+      "value": "test-candidate-resume.pdf"
+    }
+  ],
+  "outcome": "ready",
+  "ms": 11458
+}

@@ -1,0 +1,211 @@
+{
+  "id": "oth-01-workable",
+  "vendor": "Workable",
+  "url": "https://apply.workable.com/j/246B8AD369",
+  "startedAt": "2026-12-23T16:32:41.867Z",
+  "submitted": false,
+  "title": "Technical Knowledge Analyst- Fixed Term Contract - Civica",
+  "emails": [],
+  "openedFormAddress": true,
+  "finalUrl": "https://apply.workable.com/civica-uk-ltd-1/j/246B8AD369/apply/",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "workable",
+    "by": "page",
+    "mode": "automated",
+    "matchesExpected": true
+  },
+  "fields": 33,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "First name",
+    "Last name",
+    "Email",
+    "Phone",
+    "Do you currently work at Civica?",
+    "CA_18082",
+    "CA_15702",
+    "Current Notice Period",
+    "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally please note that Civ",
+    "Do you have hands-on experience creating, maintaining or improving technical knowledge bases or knowledge-management systems?",
+    "Which of the following platforms or tools have you worked with?",
+    "Have you been responsible for identifying and resolving issues related to knowledge accuracy, search results, outdated content or knowledge retrieval?",
+    "Are you comfortable working on an 8-month fixed-term contract, based in Vadodara, India, with hybrid working arrangements?"
+  ],
+  "submitButton": {
+    "text": "Submit application",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "First name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Last name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Email",
+      "key": "email",
+      "how": "rule"
+    },
+    {
+      "label": "Phone",
+      "key": "phone",
+      "how": "rule"
+    },
+    {
+      "label": "Salary Expectations",
+      "key": "expected_ctc",
+      "how": "rule"
+    },
+    {
+      "label": "Current Notice Period",
+      "key": "notice_period",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "Do you currently work at Civica?",
+    "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally please note that Civica employees are unable to apply on behalf of another person, to do so is a breach of data protection laws, anyone found to have applied on behalf of another person will be flagged by Workable and reported to Civica.",
+    "Do you have hands-on experience creating, maintaining or improving technical knowledge bases or knowledge-management systems?",
+    "Have you been responsible for identifying and resolving issues related to knowledge accuracy, search results, outdated content or knowledge retrieval?",
+    "Salesforce Knowledge / Service Cloud",
+    "ServiceNow",
+    "Microsoft Copilot / Copilot Studio",
+    "SharePoint / Knowledge Portals",
+    "Other knowledge-management platforms",
+    "None of the above",
+    "Headline",
+    "If yes, who referred you?",
+    "Search",
+    "Cover letter",
+    "Are you comfortable working on an 8-month fixed-term contract, based in Vadodara, India, with hybrid working arrangements?",
+    "Have you been referred to this role by a Civica employee?",
+    "Role Preference - Civica Job Family"
+  ],
+  "requiredLeft": [
+    "Do you currently work at Civica?",
+    "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally please note that Civica employees are unable to apply on behalf of another person, to do so is a breach of data protection laws, anyone found to have applied on behalf of another person will be flagged by Workable and reported to Civica.",
+    "Do you have hands-on experience creating, maintaining or improving technical knowledge bases or knowledge-management systems?",
+    "Have you been responsible for identifying and resolving issues related to knowledge accuracy, search results, outdated content or knowledge retrieval?",
+    "Salesforce Knowledge / Service Cloud",
+    "ServiceNow",
+    "Microsoft Copilot / Copilot Studio",
+    "SharePoint / Knowledge Portals",
+    "Other knowledge-management platforms",
+    "None of the above",
+    "Are you comfortable working on an 8-month fixed-term contract, based in Vadodara, India, with hybrid working arrangements?",
+    "Have you been referred to this role by a Civica employee?"
+  ],
+  "asks": [
+    {
+      "label": "Do you currently work at Civica?",
+      "kind": "choice"
+    },
+    {
+      "label": "Please check this box to confirm that the details provided in this application are your own and that you consent to their use. Additionally ",
+      "kind": "consent"
+    },
+    {
+      "label": "Do you have hands-on experience creating, maintaining or improving technical knowledge bases or knowledge-management systems?",
+      "kind": "choice"
+    },
+    {
+      "label": "Have you been responsible for identifying and resolving issues related to knowledge accuracy, search results, outdated content or knowledge ",
+      "kind": "choice"
+    },
+    {
+      "label": "Salesforce Knowledge / Service Cloud",
+      "kind": "fact"
+    },
+    {
+      "label": "ServiceNow",
+      "kind": "fact"
+    },
+    {
+      "label": "Microsoft Copilot / Copilot Studio",
+      "kind": "fact"
+    },
+    {
+      "label": "SharePoint / Knowledge Portals",
+      "kind": "fact"
+    },
+    {
+      "label": "Other knowledge-management platforms",
+      "kind": "fact"
+    },
+    {
+      "label": "None of the above",
+      "kind": "fact"
+    },
+    {
+      "label": "Are you comfortable working on an 8-month fixed-term contract, based in Vadodara, India, with hybrid working arrangements?",
+      "kind": "long"
+    },
+    {
+      "label": "Have you been referred to this role by a Civica employee?",
+      "kind": "choice"
+    }
+  ],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "given, not confirmed"
+  },
+  "readiness": {
+    "ready": false,
+    "blockers": [
+      "required",
+      "consent"
+    ],
+    "submit": {
+      "text": "Submit application",
+      "disabled": false
+    }
+  },
+  "values": [
+    {
+      "label": "First name",
+      "type": "text",
+      "value": "Test"
+    },
+    {
+      "label": "Last name",
+      "type": "text",
+      "value": "Candidate"
+    },
+    {
+      "label": "Email",
+      "type": "email",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "Phone",
+      "type": "tel",
+      "value": "90000 00001"
+    },
+    {
+      "label": "Salary Expectations",
+      "type": "text",
+      "value": "9"
+    },
+    {
+      "label": "Current Notice Period",
+      "type": "text",
+      "value": "30 days"
+    }
+  ],
+  "outcome": "not_ready: required,consent",
+  "ms": 44080
+}

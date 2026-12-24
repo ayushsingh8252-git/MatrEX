@@ -1,0 +1,157 @@
+{
+  "id": "oth-06-teamtailor",
+  "vendor": "Teamtailor",
+  "url": "https://hollis.teamtailor.com/jobs/7738438-flood-risk-and-drainage-lead",
+  "startedAt": "2026-12-23T16:34:57.567Z",
+  "submitted": false,
+  "title": "Flood risk and Drainage Lead - Hollis",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": true,
+  "finalUrl": "https://hollis.teamtailor.com/jobs/7738438-flood-risk-and-drainage-lead",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "custom",
+    "by": "default",
+    "mode": "automated",
+    "matchesExpected": false
+  },
+  "fields": 24,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "Email address without domain"
+  ],
+  "submitButton": {
+    "text": "Apply for this job",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "What is your notice period?",
+      "key": "notice_period",
+      "how": "rule"
+    },
+    {
+      "label": "First name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Last name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Email",
+      "key": "email",
+      "how": "rule"
+    },
+    {
+      "label": "Phone number with country code",
+      "key": "phone",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "Please select which option best represents your current eligibility status:",
+    "Locations",
+    "Required.By submitting this application, I agree that I have read the Privacy Policy and confirm that Hollis store my personal details to be able to process my job application.",
+    "Yes, Hollis can contact me directly about specific future job opportunities.",
+    "If you are currently on a visa, please state what visa you are on:",
+    "Please provide details of your current or most recent salary and benefits package:",
+    "Please state your required salary and benefits package:",
+    "Cover letter",
+    "Email address without domain"
+  ],
+  "requiredLeft": [
+    "Please select which option best represents your current eligibility status:",
+    "Locations",
+    "Required.By submitting this application, I agree that I have read the Privacy Policy and confirm that Hollis store my personal details to be able to process my job application.",
+    "If you are currently on a visa, please state what visa you are on:",
+    "Please provide details of your current or most recent salary and benefits package:",
+    "Please state your required salary and benefits package:",
+    "Email address without domain"
+  ],
+  "asks": [
+    {
+      "label": "Please select which option best represents your current eligibility status:",
+      "kind": "choice"
+    },
+    {
+      "label": "Locations",
+      "kind": "multi"
+    },
+    {
+      "label": "Required.By submitting this application, I agree that I have read the Privacy Policy and confirm that Hollis store my personal details to be",
+      "kind": "consent"
+    },
+    {
+      "label": "If you are currently on a visa, please state what visa you are on:",
+      "kind": "text"
+    },
+    {
+      "label": "Please provide details of your current or most recent salary and benefits package:",
+      "kind": "text"
+    },
+    {
+      "label": "Please state your required salary and benefits package:",
+      "kind": "text"
+    },
+    {
+      "label": "Email address without domain",
+      "kind": "manual"
+    }
+  ],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "given, not confirmed"
+  },
+  "readiness": {
+    "ready": false,
+    "blockers": [
+      "required",
+      "consent"
+    ],
+    "submit": {
+      "text": "Submit application",
+      "disabled": false
+    }
+  },
+  "values": [
+    {
+      "label": "What is your notice period?*Required",
+      "type": "text",
+      "value": "30 days"
+    },
+    {
+      "label": "First name*Required",
+      "type": "text",
+      "value": "Test"
+    },
+    {
+      "label": "Last name*Required",
+      "type": "text",
+      "value": "Candidate"
+    },
+    {
+      "label": "Email*Required",
+      "type": "email",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "Phone number with country code",
+      "type": "tel",
+      "value": ""
+    }
+  ],
+  "outcome": "not_ready: required,consent",
+  "ms": 21368
+}

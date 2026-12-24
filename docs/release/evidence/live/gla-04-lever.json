@@ -1,0 +1,191 @@
+{
+  "id": "gla-04-lever",
+  "vendor": "Lever",
+  "url": "https://jobs.lever.co/Allata/cb0583f4-1c01-4ef3-a15c-caa11c86eb6b",
+  "startedAt": "2026-12-23T04:27:19.894Z",
+  "submitted": false,
+  "title": "Allata - Application Support Engineer",
+  "emails": [],
+  "openedFormAddress": true,
+  "finalUrl": "https://jobs.lever.co/Allata/cb0583f4-1c01-4ef3-a15c-caa11c86eb6b/apply",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "lever",
+    "by": "page",
+    "mode": "automated",
+    "matchesExpected": true
+  },
+  "fields": 33,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [
+    "Full name",
+    "Email",
+    "Current company",
+    "LinkedIn URL",
+    "Yes",
+    "Type your response",
+    "cards[fbfbf133-a0e4-43ff-a484-2c3eeef0efc6][field0]",
+    "Primarily AWS (hands-on production)",
+    "Harness builder — Designed or maintained the environment around AI agents for a team: repo rules and context (e.g., AGENTS.md / CLAUDE.md), tests and linters as",
+    "Less than 3 years of active, hands-on experience"
+  ],
+  "submitButton": {
+    "text": "Submit application",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "Full name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Email",
+      "key": "email",
+      "how": "rule"
+    },
+    {
+      "label": "Phone",
+      "key": "phone",
+      "how": "rule"
+    },
+    {
+      "label": "Current location No location found. Try entering a different locationLoading",
+      "key": "location",
+      "how": "rule"
+    },
+    {
+      "label": "Current company",
+      "key": "current_company",
+      "how": "rule"
+    },
+    {
+      "label": "LinkedIn URL",
+      "key": "linkedin_url",
+      "how": "rule"
+    },
+    {
+      "label": "Portfolio URL",
+      "key": "portfolio_url",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "Do you have experience working in IT consulting firms?",
+    "Do you feel comfortable and confident keeping fluent conversations in English?",
+    "Which option best describes your primary hands-on cloud platform?",
+    "Which statement best describes how you use AI coding agents and assistants in your development workflow?",
+    "Please indicate the duration of your active, hands-on experience working directly with .NET in a professional or project setting.",
+    "Twitter URL",
+    "GitHub URL",
+    "Other website",
+    "What is your target salary for your next role?",
+    "Where do you currently reside?",
+    "Additional information"
+  ],
+  "requiredLeft": [
+    "Do you have experience working in IT consulting firms?",
+    "Do you feel comfortable and confident keeping fluent conversations in English?",
+    "Which option best describes your primary hands-on cloud platform?",
+    "Which statement best describes how you use AI coding agents and assistants in your development workflow?",
+    "Please indicate the duration of your active, hands-on experience working directly with .NET in a professional or project setting.",
+    "What is your target salary for your next role?",
+    "Where do you currently reside?"
+  ],
+  "asks": [
+    {
+      "label": "Do you have experience working in IT consulting firms?",
+      "kind": "choice"
+    },
+    {
+      "label": "Do you feel comfortable and confident keeping fluent conversations in English?",
+      "kind": "choice"
+    },
+    {
+      "label": "Which option best describes your primary hands-on cloud platform?",
+      "kind": "choice"
+    },
+    {
+      "label": "Which statement best describes how you use AI coding agents and assistants in your development workflow?",
+      "kind": "choice"
+    },
+    {
+      "label": "Please indicate the duration of your active, hands-on experience working directly with .NET in a professional or project setting.",
+      "kind": "choice"
+    },
+    {
+      "label": "What is your target salary for your next role?",
+      "kind": "text"
+    },
+    {
+      "label": "Where do you currently reside?",
+      "kind": "choice"
+    }
+  ],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "given, not confirmed"
+  },
+  "readiness": {
+    "ready": false,
+    "blockers": [
+      "required"
+    ],
+    "submit": {
+      "text": "Submit application",
+      "disabled": false
+    }
+  },
+  "values": [
+    {
+      "label": "Resume/CV ✱test-candidate-resume.pdfATTACH RESUME/CVCouldn't auto-read resume.Analyzing resume...Success!",
+      "type": "file",
+      "value": "test-candidate-resume.pdf"
+    },
+    {
+      "label": "Full name✱",
+      "type": "text",
+      "value": "Test Candidate"
+    },
+    {
+      "label": "Email✱",
+      "type": "email",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "Phone",
+      "type": "text",
+      "value": "9000000001"
+    },
+    {
+      "label": "Current location No location found. Try entering a different locationLoading",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Current company ✱",
+      "type": "text",
+      "value": "Example Labs"
+    },
+    {
+      "label": "LinkedIn URL✱",
+      "type": "text",
+      "value": "https://www.linkedin.com/in/matrix-qa-test"
+    },
+    {
+      "label": "Portfolio URL",
+      "type": "text",
+      "value": "https://example.com/portfolio"
+    }
+  ],
+  "outcome": "not_ready: required",
+  "ms": 14437
+}

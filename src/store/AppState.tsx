@@ -28,7 +28,7 @@ interface AppState {
   /** False when no MATRIX API is reachable (accounts are unavailable). */
   apiAvailable: boolean;
   user: SessionUser | null;
-  signup: (fullName: string, email: string, password: string) => Promise<void>;
+  signup: (fullName: string, email: string, password: string, invite?: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   /**
    * Ends the session. `beforeClear` runs once the server confirms, before the
@@ -190,8 +190,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   );
 
   const signup = useCallback(
-    async (fullName: string, email: string, password: string) => {
-      const u = await api.signup(fullName, email, password);
+    async (fullName: string, email: string, password: string, invite?: string) => {
+      const u = await api.signup(fullName, email, password, invite);
       await hydrate(u);
     },
     [hydrate],

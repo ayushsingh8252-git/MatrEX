@@ -238,6 +238,9 @@ async fn start(
                 escape(&settings_url(state))
             ));
         };
+        if crate::auth::suspended(&state.db, user_id).await? {
+            return Ok(escape(crate::auth::SUSPENDED));
+        }
         let mut tx = state.db.begin().await?;
         // A chat belongs to one account: linking it here unlinks it elsewhere.
         sqlx::query("DELETE FROM telegram_links WHERE chat_id = $1 AND user_id <> $2")

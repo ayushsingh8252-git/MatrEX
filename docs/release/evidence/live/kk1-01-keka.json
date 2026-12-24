@@ -1,0 +1,209 @@
+{
+  "id": "kk1-01-keka",
+  "vendor": "Keka",
+  "url": "https://prakashsoftware.keka.com/careers/jobdetails/129686",
+  "startedAt": "2026-12-23T18:47:21.095Z",
+  "submitted": false,
+  "title": "",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": true,
+  "finalUrl": "https://prakashsoftware.keka.com/careers/applyjob/129686",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "keka",
+    "by": "page",
+    "mode": "automated",
+    "matchesExpected": true
+  },
+  "fields": 25,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": "text",
+  "requiredOnPage": [
+    "First Name",
+    "Last Name",
+    "Mobile Phone",
+    "Email",
+    "gender",
+    "Technology"
+  ],
+  "submitButton": {
+    "text": "Apply Now",
+    "disabled": true
+  },
+  "networkCutBeforeFill": true,
+  "steps": 1,
+  "stepStop": null,
+  "filled": [
+    {
+      "label": "First Name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "Last Name",
+      "key": "full_name",
+      "how": "rule"
+    },
+    {
+      "label": "mobile Phone country Code",
+      "key": "phone",
+      "how": "rule"
+    },
+    {
+      "label": "Mobile Phone",
+      "key": "phone",
+      "how": "rule"
+    },
+    {
+      "label": "Email",
+      "key": "email",
+      "how": "rule"
+    },
+    {
+      "label": "Experience (in years)",
+      "key": "experience_years",
+      "how": "rule"
+    },
+    {
+      "label": "Current Salary",
+      "key": "current_ctc_lpa",
+      "how": "rule"
+    },
+    {
+      "label": "Expected Salary",
+      "key": "expected_ctc",
+      "how": "rule"
+    },
+    {
+      "label": "Available To Join (in days)",
+      "key": "notice_days",
+      "how": "rule"
+    },
+    {
+      "label": "Current Location",
+      "key": "location",
+      "how": "rule"
+    },
+    {
+      "label": "Skills",
+      "key": "skills",
+      "how": "rule"
+    },
+    {
+      "label": "Technology",
+      "key": "skills",
+      "how": "rule"
+    }
+  ],
+  "left": [
+    "By applying, you hereby accept the data processing terms under the Privacy Policy and give consent to processing of the data as part of this job application.",
+    "Middle Name",
+    "gender",
+    "standard Fields nationality answer",
+    "Date of Birth",
+    "standard Fields location Preference answer"
+  ],
+  "requiredLeft": [
+    "By applying, you hereby accept the data processing terms under the Privacy Policy and give consent to processing of the data as part of this job application.",
+    "gender"
+  ],
+  "asks": [
+    {
+      "label": "By applying, you hereby accept the data processing terms under the Privacy Policy and give consent to processing of the data as part of this",
+      "kind": "consent"
+    },
+    {
+      "label": "gender",
+      "kind": "choice"
+    }
+  ],
+  "resume": {
+    "field": true,
+    "given": true,
+    "problem": null,
+    "verdict": "given, not confirmed"
+  },
+  "readiness": {
+    "ready": false,
+    "blockers": [
+      "required",
+      "consent"
+    ],
+    "submit": {
+      "text": "Apply Now",
+      "disabled": true
+    }
+  },
+  "values": [
+    {
+      "label": "resume-upload",
+      "type": "file",
+      "value": ""
+    },
+    {
+      "label": "First Name *",
+      "type": "text",
+      "value": "Test"
+    },
+    {
+      "label": "Last Name *",
+      "type": "text",
+      "value": "Candidate"
+    },
+    {
+      "label": "mobilePhone.countryCode",
+      "type": "select-one",
+      "value": "+91"
+    },
+    {
+      "label": "Mobile Phone",
+      "type": "text",
+      "value": "9000000001"
+    },
+    {
+      "label": "Email *",
+      "type": "email",
+      "value": "matrix.qa.candidate@example.com"
+    },
+    {
+      "label": "Experience (in years)",
+      "type": "text",
+      "value": "3"
+    },
+    {
+      "label": "Current Salary",
+      "type": "text",
+      "value": "6,00,000"
+    },
+    {
+      "label": "Expected Salary",
+      "type": "text",
+      "value": "9,00,000"
+    },
+    {
+      "label": "Available To Join (in days)",
+      "type": "number",
+      "value": "30"
+    },
+    {
+      "label": "Current Location",
+      "type": "text",
+      "value": "Vadodara"
+    },
+    {
+      "label": "Skills",
+      "type": "text",
+      "value": "JavaScript, React, Node.js"
+    },
+    {
+      "label": "Technology *",
+      "type": "textarea",
+      "value": "JavaScript, React, Node.js"
+    }
+  ],
+  "outcome": "not_ready: required,consent",
+  "ms": 86764
+}

@@ -181,7 +181,7 @@ export function botBlock() {
   if (fields >= 2) return null;
   const text = `${document.title} ${(document.body?.innerText || "").slice(0, 4000)}`.replace(/\s+/g, " ");
   return (
-    /\b(access (is )?(temporarily )?(restricted|denied|blocked)|unusual (activity|traffic) from your (device|network|computer)|automated \(bot\) activity|are you a (robot|human)\??|verify(ing)? (that )?you are (a )?human|just a moment\.\.\.|checking (if the site connection is secure|your browser)|attention required!? \| cloudflare|the request could not be satisfied|request (was )?blocked|pardon our interruption)/i.exec(text)?.[0] ?? null
+    /\b(access (is )?(temporarily )?(restricted|denied|blocked)|unusual (activity|traffic) from your (device|network|computer)|automated \(bot\) activity|are you a (robot|human)\??|verify(ing)? (that )?you are (a )?human|just a moment\.\.\.|checking (if the site connection is secure|your browser)|attention required!? \| cloudflare|the request could not be satisfied|request (was )?blocked|pardon our interruption|please enable js and disable any ad ?blocker)/i.exec(text)?.[0] ?? null
   );
 }
 

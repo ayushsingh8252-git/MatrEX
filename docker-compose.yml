@@ -40,6 +40,9 @@ services:
       # A closed beta: only these emails and "@domain" entries may create an
       # account (password or Google), comma-separated. Empty: anyone may.
       SIGNUP_ALLOWED_EMAILS: ${SIGNUP_ALLOWED_EMAILS:-}
+      # "true": only invite links from POST /api/admin/invites make accounts,
+      # whatever the list above says (docs/release/STUDENT-BETA-OPERATIONS.md).
+      SIGNUP_INVITE_ONLY: ${SIGNUP_INVITE_ONLY:-false}
       # Telegram job alerts (Phase 2d). Put the BotFather token in .env next to
       # this file; leave it empty to turn Telegram off.
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
@@ -60,6 +63,15 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
       ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
+      # All students' AI use together, per UTC day: requests and/or tokens.
+      # Spent: AI help pauses until midnight UTC and the operator is alerted.
+      # Empty: no cap but the provider's own.
+      AI_DAILY_REQUESTS: ${AI_DAILY_REQUESTS:-}
+      AI_DAILY_TOKENS: ${AI_DAILY_TOKENS:-}
+      # "anthropic": when Groq's quota is used up or it keeps failing, ask
+      # Claude instead (needs both keys). Off by default: it sends students'
+      # text to a second provider, which the privacy notice must name first.
+      AI_FALLBACK: ${AI_FALLBACK:-}
       # AI tracing in Langfuse (tokens, cost, timing, outcome of each AI call).
       # Set both keys to turn it on. Prompts and replies are sent only with
       # LANGFUSE_CAPTURE_CONTENT=true: read docs/DPDP-REVIEW.md first.
@@ -118,7 +130,7 @@ services:
       GOOGLE_TOKEN_URL: ${GOOGLE_TOKEN_URL:-}
       GOOGLE_USERINFO_URL: ${GOOGLE_USERINFO_URL:-}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${API_PORT:-8080}:8080"
     volumes:
       - uploads:/data/uploads
     networks: [default, browser]

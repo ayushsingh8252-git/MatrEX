@@ -1,0 +1,10 @@
+{
+  "id": "oth-05-teamtailor",
+  "vendor": "Teamtailor",
+  "url": "https://hiire.teamtailor.com/jobs/7637003-technical-operations-engineer",
+  "startedAt": "2026-12-23T16:34:23.565Z",
+  "submitted": false,
+  "outcome": "error",
+  "error": "page.goto: Timeout 30000ms exceeded.",
+  "ms": 33999
+}

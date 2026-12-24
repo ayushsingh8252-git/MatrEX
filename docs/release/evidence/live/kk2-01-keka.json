@@ -1,0 +1,32 @@
+{
+  "id": "kk2-01-keka",
+  "vendor": "Keka",
+  "url": "https://prakashsoftware.keka.com/careers/jobdetails/129686",
+  "startedAt": "2026-12-23T18:53:05.524Z",
+  "submitted": false,
+  "title": "",
+  "emails": [],
+  "openedFormAddress": false,
+  "clickedApply": true,
+  "finalUrl": "https://prakashsoftware.keka.com/careers/jobdetails/129686",
+  "formInFrame": null,
+  "detected": {
+    "adapter": "keka",
+    "by": "page",
+    "mode": "automated",
+    "matchesExpected": true
+  },
+  "fields": 0,
+  "wall": null,
+  "botBlock": null,
+  "gate": null,
+  "captcha": null,
+  "requiredOnPage": [],
+  "submitButton": {
+    "text": "Apply for this job",
+    "disabled": false
+  },
+  "networkCutBeforeFill": true,
+  "outcome": "no_form",
+  "ms": 110178
+}

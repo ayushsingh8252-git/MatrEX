@@ -384,8 +384,10 @@ export const api = {
   /* ---- auth ---- */
   /** The signed-in user, or null when signed out. */
   me: () => http<{ user: SessionUser | null }>("GET", "/auth/me").then((r) => r.user),
-  signup: (fullName: string, email: string, password: string) =>
-    http<{ user: SessionUser }>("POST", "/auth/signup", { fullName, email, password }).then((r) => r.user),
+  signup: (fullName: string, email: string, password: string, invite?: string) =>
+    http<{ user: SessionUser }>("POST", "/auth/signup", { fullName, email, password, ...(invite ? { invite } : {}) }).then((r) => r.user),
+  /** Which email an invite link is for, while the link still works. */
+  invite: (token: string) => http<{ email: string; expiresAt: string }>("GET", `/auth/invite?token=${encodeURIComponent(token)}`),
   login: (email: string, password: string) =>
     http<{ user: SessionUser }>("POST", "/auth/login", { email, password }).then((r) => r.user),
   logout: () => http<void>("POST", "/auth/logout"),
@@ -801,6 +803,8 @@ export interface MemoryState {
 }
 
 export interface AssistantStatus {
+  /** The MATRIX team switched AI help off for now. */
+  switchedOff?: boolean;
   /** A text AI is configured on the server. */
   available: boolean;
   /** The candidate turned on AI help. */

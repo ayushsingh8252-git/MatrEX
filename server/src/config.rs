@@ -61,6 +61,9 @@ pub struct Config {
     /// Who may create an account (SIGNUP_ALLOWED_EMAILS): emails and
     /// "@domain" entries, lowercase. Empty: anyone may sign up.
     pub signup_allowed: Vec<String>,
+    /// SIGNUP_INVITE_ONLY=true: only the operator's invite links (POST
+    /// /api/admin/invites) make accounts, whatever SIGNUP_ALLOWED_EMAILS says.
+    pub signup_invite_only: bool,
     /// Enables `POST /api/admin/crawl` when set (send it as `x-admin-token`).
     pub admin_token: Option<String>,
     /// Public address of the frontend, used in links sent to candidates.
@@ -90,6 +93,15 @@ pub struct Config {
     pub groq_base_url: String,
     /// GROQ_MODEL, default openai/gpt-oss-120b.
     pub groq_model: String,
+    /// AI_DAILY_REQUESTS / AI_DAILY_TOKENS: MATRIX's own daily allowance of
+    /// text-AI requests and tokens, shared by every student and provider.
+    /// Unset: no limit beyond the provider's.
+    pub ai_daily_requests: Option<u64>,
+    pub ai_daily_tokens: Option<u64>,
+    /// AI_FALLBACK=anthropic: with Groq as the provider and ANTHROPIC_API_KEY
+    /// set, Claude answers while Groq's quota is used up or it keeps failing.
+    /// Off unless set, because it sends students' text to a second company.
+    pub ai_fallback: bool,
     /// Screenshot reading (vision) on Google Gemini.
     pub gemini_api_key: Option<Secret>,
     /// GEMINI_BASE_URL, default https://generativelanguage.googleapis.com.
@@ -218,12 +230,24 @@ fn allowed_list(v: &str) -> Vec<String> {
         .collect()
 }
 
+/// Sign-up without an invite link: never with SIGNUP_INVITE_ONLY (whatever
+/// the list says); otherwise always when no list is set, else when the email
+/// or its domain ("@college.edu") is listed.
+pub fn may_sign_up(list: &[String], invite_only: bool, email: &str) -> bool {
+    !invite_only && (list.is_empty() || signup_allowed(list, email))
+}
+
 impl Config {
     /// Whether `email` (already trimmed and lowercased) may create an
-    /// account: always when no list is set, else when it is listed or its
-    /// domain is ("@college.edu"). For a beta with known students.
+    /// account without an invite link: see [`may_sign_up`].
     pub fn may_sign_up(&self, email: &str) -> bool {
-        signup_allowed(&self.signup_allowed, email)
+        may_sign_up(&self.signup_allowed, self.signup_invite_only, email)
+    }
+
+    /// A closed beta: only listed emails may create accounts, so sign-ups
+    /// without an email (Telegram's, by phone number) are closed too.
+    pub fn closed_beta(&self) -> bool {
+        !self.signup_allowed.is_empty() || self.signup_invite_only
     }
 
     pub fn from_env() -> anyhow::Result<Self> {
@@ -326,6 +350,12 @@ impl Config {
                 .filter(|h| !h.is_empty())
                 .collect(),
             signup_allowed: allowed_list(&std::env::var("SIGNUP_ALLOWED_EMAILS").unwrap_or_default()),
+            // A typo must not quietly open sign-up: anything unclear stops the API.
+            signup_invite_only: match text("SIGNUP_INVITE_ONLY").map(|v| v.to_lowercase()).as_deref() {
+                None | Some("false" | "0" | "no" | "off") => false,
+                Some("true" | "1" | "yes" | "on") => true,
+                Some(other) => anyhow::bail!("SIGNUP_INVITE_ONLY must be true or false, not {other}"),
+            },
             admin_token: std::env::var("ADMIN_TOKEN").ok().filter(|t| t.len() >= 16),
             telegram_bot_token: telegram_bot_token.map(Secret),
             telegram_bot_username,
@@ -349,6 +379,13 @@ impl Config {
             dns_over_https_url: text("DNS_OVER_HTTPS_URL").unwrap_or_else(|| "https://cloudflare-dns.com/dns-query".to_string()),
             groq_base_url: text("GROQ_BASE_URL").unwrap_or_else(|| "https://api.groq.com".to_string()),
             groq_model: text("GROQ_MODEL").unwrap_or_else(|| "openai/gpt-oss-120b".to_string()),
+            ai_daily_requests: text("AI_DAILY_REQUESTS").map(|v| v.parse::<u64>()).transpose().map_err(|_| anyhow::anyhow!("AI_DAILY_REQUESTS must be a whole number"))?,
+            ai_daily_tokens: text("AI_DAILY_TOKENS").map(|v| v.parse::<u64>()).transpose().map_err(|_| anyhow::anyhow!("AI_DAILY_TOKENS must be a whole number"))?,
+            ai_fallback: match text("AI_FALLBACK").map(|v| v.to_lowercase()).as_deref() {
+                None | Some("off" | "none" | "false") => false,
+                Some("anthropic" | "claude") => true,
+                Some(other) => anyhow::bail!("AI_FALLBACK must be anthropic or off, not {other}"),
+            },
             gemini_api_key: secret("GEMINI_API_KEY"),
             gemini_base_url: text("GEMINI_BASE_URL")
                 .unwrap_or_else(|| "https://generativelanguage.googleapis.com".to_string()),
@@ -400,7 +437,19 @@ fn signup_allowed(list: &[String], email: &str) -> bool {
 
 #[cfg(test)]
 mod signup_tests {
-    use super::{allowed_list, signup_allowed};
+    use super::{allowed_list, may_sign_up, signup_allowed};
+
+    #[test]
+    fn invite_only_closes_sign_up_without_a_link_even_for_listed_emails() {
+        let list = allowed_list("asha@example.com, @college.edu.in");
+        assert!(may_sign_up(&list, false, "asha@example.com"));
+        assert!(!may_sign_up(&list, false, "ravi@example.com"));
+        assert!(may_sign_up(&[], false, "anyone@example.com"), "no list, not invite-only: open");
+        for email in ["asha@example.com", "ravi@college.edu.in", "anyone@example.com"] {
+            assert!(!may_sign_up(&list, true, email));
+            assert!(!may_sign_up(&[], true, email));
+        }
+    }
 
     #[test]
     fn no_list_lets_anyone_sign_up() {

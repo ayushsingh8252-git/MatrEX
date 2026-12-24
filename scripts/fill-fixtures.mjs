@@ -159,6 +159,17 @@ const FIXTURES = {
     ["a question is shown without its “*Required”", (r) => r.requiredLeft.includes("Do you have experience working at a startup?"), (r) => r.requiredLeft],
     ["work authorisation is never ticked for the candidate", (r, d) => ![...d.querySelectorAll("[name=section_1_question_1]")].some((i) => i.checked)],
   ],
+  // live (GitLab's Greenhouse form, 23 Dec 2026): "current employer" and
+  // "current location" inside yes/no questions had taken the company and the city
+  "yes-no-questions.html": [
+    ["the candidate's company and city still answer the questions about them", (r, d) => value(d, "#co") === "Acme Labs" && value(d, "#loc") === "Ahmedabad"],
+    ["a yes/no question about an agreement with the current employer is left empty", (r, d) => value(d, "#agree") === ""],
+    ["a yes/no visa question that mentions the current location is left empty", (r, d) => value(d, "#visa") === ""],
+    ["…and a yes/no dropdown too", (r, d) => value(d, "#visa-sel") === ""],
+    ["…and the candidate's phone doesn't answer \"Do you have a phone number…?\"", (r, d) => value(d, "#phone-q") === ""],
+    ["all four are reported as required and unanswered", (r) => ["Are you subject", "Will you now or in the future", "Do you live in", "Do you have a phone"].every((q) => r.requiredLeft.some((l) => l.startsWith(q))), (r) => r.requiredLeft],
+    ["none is reported as filled", (r) => !r.filled.some((f) => /^(are|will|do) you/i.test(f.label)), (r) => r.filled.map((f) => f.label)],
+  ],
   "experience-months.html": [
     ["experience as whole years and months", (r, d) => value(d, "[name=expYears]") === "3" && value(d, "[name=expMonths]") === "0"],
     ["B.Tech picks Graduate, not Post Graduate", (r, d) => value(d, "#hq") === "Graduate"],

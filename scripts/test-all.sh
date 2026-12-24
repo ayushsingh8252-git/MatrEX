@@ -9,7 +9,8 @@
 #
 #   bash scripts/test-all.sh            # Git Bash on Windows works; MATRIX_ROOT=<repo> when run from a copy
 #
-# Needs Docker and Node. Stacks run one after another on port 8080; each is
+# Needs Docker and Node. Stacks run one after another on port 8080 (or
+# TEST_API_PORT, to run beside a development stack that has 8080); each is
 # removed with its database afterwards. A log goes to test-all.log.
 set -u
 cd "${MATRIX_ROOT:-$(dirname "$0")/..}"
@@ -22,6 +23,8 @@ mkdir -p "$TMP"
 export MSYS_NO_PATHCONV=1
 RESULTS=()
 FAILED=0
+PORT="${TEST_API_PORT:-8080}"
+API="http://localhost:$PORT"
 
 note() { printf '\n=== %s\n' "$*" | tee -a "$LOG"; }
 # run NAME COMMAND...: runs it, keeps its last lines, records pass/fail
@@ -42,8 +45,8 @@ run() {
 
 wait_api() {
   for _ in $(seq 1 90); do
-    curl -sf localhost:8080/api/health >/dev/null 2>&1 && return 0
-    curl -sf localhost:8080/health >/dev/null 2>&1 && return 0
+    curl -sf localhost:$PORT/api/health >/dev/null 2>&1 && return 0
+    curl -sf localhost:$PORT/health >/dev/null 2>&1 && return 0
     sleep 2
   done
   echo "the API didn't come up" | tee -a "$LOG"
@@ -65,7 +68,8 @@ stack_down() {
   docker compose -p "$1" --env-file "$2" --profile worker down -v >>"$LOG" 2>&1
 }
 
-COMMON="WORKER_TOKEN=e2e-worker-token-0123456789abcdefghij
+COMMON="API_PORT=$PORT
+WORKER_TOKEN=e2e-worker-token-0123456789abcdefghij
 WORKER_ALLOW_HOSTS=host.docker.internal
 INTAKE_ALLOW_HOSTS=host.docker.internal
 ADMIN_TOKEN=e2e-admin-token-0123456789
@@ -97,15 +101,15 @@ docker build -q -f deploy/web.Dockerfile -t matrix-web . >>"$LOG" 2>&1 || { RESU
 note "stack: mock Claude"
 if stack_up mxall-e2e "$TMP/claude.env"; then
   export COMPOSE_PROJECT_NAME=mxall-e2e
-  run "API smoke" node scripts/api-smoke.mjs
-  run "Student isolation" node scripts/isolation-e2e.mjs
+  run "API smoke" node scripts/api-smoke.mjs "$API"
+  run "Student isolation" node scripts/isolation-e2e.mjs "$API"
   run "Web headers and CSP (built app, Chromium)" node scripts/csp-e2e.mjs
-  run "Cloud browser end to end" node scripts/browser-e2e.mjs
-  run "AI email drafts end to end" node scripts/llm-e2e.mjs
-  run "Extension end to end" node scripts/extension-e2e.mjs
-  run "Limits end to end" node scripts/limits-e2e.mjs
+  run "Cloud browser end to end" node scripts/browser-e2e.mjs "$API"
+  run "AI email drafts end to end" node scripts/llm-e2e.mjs "$API"
+  run "Extension end to end" node scripts/extension-e2e.mjs "$API"
+  run "Limits end to end" node scripts/limits-e2e.mjs "$API"
   # last: it leaves candidates' own pasted jobs open
-  run "Apply Anywhere end to end" node scripts/apply-anywhere-e2e.mjs
+  run "Apply Anywhere end to end" node scripts/apply-anywhere-e2e.mjs "$API"
   unset COMPOSE_PROJECT_NAME
 else
   RESULTS+=("FAIL  stack with mock Claude didn't start"); FAILED=$((FAILED + 1))
@@ -115,7 +119,7 @@ stack_down mxall-e2e "$TMP/claude.env"
 # 3. honesty under failure: sign-ins, crashes, duplicates, readiness audit
 note "stack: reliability"
 if stack_up mxall-rel-e2e "$TMP/reliability.env"; then
-  COMPOSE_PROJECT_NAME=mxall-rel-e2e run "Reliability end to end" node scripts/reliability-e2e.mjs
+  COMPOSE_PROJECT_NAME=mxall-rel-e2e run "Reliability end to end" node scripts/reliability-e2e.mjs "$API"
 else
   RESULTS+=("FAIL  reliability stack didn't start"); FAILED=$((FAILED + 1))
 fi
@@ -126,7 +130,7 @@ note "stack: mock Groq"
 node scripts/mock-groq.mjs 18090 >"$TMP/mock-groq.out" 2>&1 &
 GROQ_PID=$!
 if stack_up mxall-groq-e2e "$TMP/groq.env"; then
-  COMPOSE_PROJECT_NAME=mxall-groq-e2e run "Feature smoke" node scripts/feature-smoke.mjs
+  COMPOSE_PROJECT_NAME=mxall-groq-e2e run "Feature smoke" node scripts/feature-smoke.mjs "$API"
 else
   RESULTS+=("FAIL  stack with mock Groq didn't start"); FAILED=$((FAILED + 1))
 fi
@@ -136,7 +140,9 @@ kill "$GROQ_PID" 2>/dev/null
 # 5. operations alerts: stops the worker and the database on purpose
 note "stack: operations alerts"
 if stack_up mxall-ops-e2e "$TMP/ops.env"; then
-  COMPOSE_PROJECT_NAME=mxall-ops-e2e run "Operations alerts end to end" node scripts/ops-e2e.mjs
+  COMPOSE_PROJECT_NAME=mxall-ops-e2e run "Operations alerts end to end" node scripts/ops-e2e.mjs "$API"
+  # after ops-e2e: it backs up and restores the students that suite created
+  COMPOSE_PROJECT_NAME=mxall-ops-e2e run "Backups: dump, S3 copy, restore checks" node scripts/backup-e2e.mjs
 else
   RESULTS+=("FAIL  operations stack didn't start"); FAILED=$((FAILED + 1))
 fi

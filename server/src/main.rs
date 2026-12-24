@@ -41,6 +41,7 @@ mod run_state;
 mod seed;
 mod skills;
 mod submissions;
+mod switches;
 mod tailor;
 mod telegram;
 
@@ -75,6 +76,8 @@ pub struct AppState {
     pub worker_seen: Arc<std::sync::atomic::AtomicI64>,
     /// Live views of the cloud browser during "I'm not a robot" checks.
     pub live: Arc<routes::LiveMap>,
+    /// The operator's emergency stops for automation and AI (migration 0039).
+    pub switches: Arc<switches::Switches>,
 }
 
 impl AppState {
@@ -106,6 +109,11 @@ async fn main() -> anyhow::Result<()> {
         0 => {}
         n => tracing::warn!("{n} application emails were cut off by the last restart; their candidates are asked whether they arrived"),
     }
+    // Emergency stops survive a restart: say so loudly if one is in force.
+    let switches = Arc::new(switches::Switches::load(&db).await?);
+    for name in switches::NAMES.iter().filter(|n| switches.is_off(n)) {
+        tracing::warn!("{name} is STOPPED by the operator (POST /api/admin/switches/{name}/resume to restart it)");
+    }
 
     let cors = CorsLayer::new()
         .allow_origin(config.cors_origin.parse::<HeaderValue>()?)
@@ -128,20 +136,50 @@ async fn main() -> anyhow::Result<()> {
         .as_ref()
         .map(|t| telegram::api::Bot::new(&config.telegram_api_base, t.expose()).map(Arc::new))
         .transpose()?;
+    let budget = llm::Budget::new(config.ai_daily_requests, config.ai_daily_tokens).map(Arc::new);
+    let ready = |c: llm::Llm| {
+        let c = c.switched_by(switches.ai_off.clone());
+        match &budget {
+            Some(b) => c.with_budget(b.clone()),
+            None => c,
+        }
+    };
     let llm = match (&config.groq_api_key, &config.anthropic_api_key) {
-        (Some(k), _) => Some(llm::Llm::groq(k.clone(), &config.groq_base_url, &config.groq_model)?),
-        (None, Some(k)) => Some(llm::Llm::anthropic(k.clone(), &config.anthropic_base_url, &config.anthropic_model)?),
+        (Some(k), claude) => {
+            let groq = ready(llm::Llm::groq(k.clone(), &config.groq_base_url, &config.groq_model)?);
+            match claude.as_ref().filter(|_| config.ai_fallback) {
+                Some(c) => Some(groq.with_fallback(ready(llm::Llm::anthropic(c.clone(), &config.anthropic_base_url, &config.anthropic_model)?))),
+                None => Some(groq),
+            }
+        }
+        (None, Some(k)) => Some(ready(llm::Llm::anthropic(k.clone(), &config.anthropic_base_url, &config.anthropic_model)?)),
         (None, None) => None,
     }
     .map(Arc::new);
     match &llm {
-        Some(c) => tracing::info!("AI text on ({}, {})", c.vendor(), c.model),
+        Some(c) => tracing::info!(
+            "AI text on ({}, {}{}{})",
+            c.vendor(),
+            c.model,
+            c.fallback().map(|f| format!("; fallback {} {}", f.vendor(), f.model)).unwrap_or_default(),
+            match (config.ai_daily_requests, config.ai_daily_tokens) {
+                (None, None) => String::new(),
+                (r, t) => format!(
+                    "; daily allowance {} requests, {} tokens",
+                    r.map_or("unlimited".into(), |n| n.to_string()),
+                    t.map_or("unlimited".into(), |n| n.to_string())
+                ),
+            }
+        ),
         None => tracing::info!("AI text off (no GROQ_API_KEY or ANTHROPIC_API_KEY); the agent uses its template"),
+    }
+    if config.ai_fallback && !(config.groq_api_key.is_some() && config.anthropic_api_key.is_some()) {
+        tracing::warn!("AI_FALLBACK is set but needs both GROQ_API_KEY and ANTHROPIC_API_KEY: no fallback");
     }
     let vision = config
         .gemini_api_key
         .clone()
-        .map(|k| llm::Vision::gemini(k, &config.gemini_base_url, config.gemini_models.clone()).map(Arc::new))
+        .map(|k| llm::Vision::gemini(k, &config.gemini_base_url, config.gemini_models.clone()).map(|v| Arc::new(v.switched_by(switches.ai_off.clone()))))
         .transpose()?;
     match &vision {
         Some(v) => tracing::info!("AI vision on (Gemini: {})", v.models.join(", ")),
@@ -180,6 +218,7 @@ async fn main() -> anyhow::Result<()> {
         mailer,
         worker_seen: Arc::new(std::sync::atomic::AtomicI64::new(0)),
         live: Arc::default(),
+        switches,
     };
     if state.config.worker_token.is_some() {
         tracing::info!("cloud browser worker API on");

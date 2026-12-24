@@ -1,0 +1,84 @@
+# Outside uptime check (docs/release/MONITORING-AND-ALERTING.md). The checks
+# on the server (deploy/healthcheck.sh, the API's alerts) can't report the
+# server itself being down, which is how the outage of 23 December 2026 went
+# unnoticed. This one runs on GitHub's machines.
+#
+# - Scheduled workflows run from the default branch only: this starts once
+#   merged to main. "Run workflow" (workflow_dispatch) tests it by hand.
+# - Alerts go to MONITOR_WEBHOOK_URL (Slack, Discord or ntfy) and/or Telegram
+#   (MONITOR_TELEGRAM_BOT_TOKEN + MONITOR_TELEGRAM_CHAT_ID), set as repository
+#   secrets. With neither, GitHub still emails a failed run to the owner.
+# - GitHub may delay or skip scheduled runs when it is busy, so this is a
+#   second opinion beside a monitoring service, not a replacement for one.
+# - The site is MONITOR_URL (repository variable), else matrix.ayushships.in.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URL: ${{ vars.MONITOR_URL || 'https://matrix.ayushships.in' }}
+      WEBHOOK: ${{ secrets.MONITOR_WEBHOOK_URL }}
+      TG_TOKEN: ${{ secrets.MONITOR_TELEGRAM_BOT_TOKEN }}
+      TG_CHAT: ${{ secrets.MONITOR_TELEGRAM_CHAT_ID }}
+    steps:
+      - name: Health, response time, home page and certificate
+        run: |
+          set -u
+          problems=()
+          host=$(printf '%s' "$URL" | sed -E 's#^https?://([^/:]+).*#\1#')
+
+          # 1. The API's health: 200, database ok, cloud browser and AI working.
+          if out=$(curl -sS -m 20 -o health.json -w '%{http_code} %{time_total}' "$URL/api/health" 2>&1); then
+            read -r code secs <<<"$out"
+            [ "$code" = 200 ] || problems+=("health answered HTTP $code: $(head -c 200 health.json)")
+            if [ "$code" = 200 ]; then
+              [ "$(jq -r .database health.json)" = ok ] || problems+=("database: $(jq -r .database health.json)")
+              cb=$(jq -r .cloudBrowser health.json)
+              [ "$cb" = offline ] && problems+=("the cloud browser is offline")
+              ai=$(jq -r '.ai // "unknown"' health.json)
+              case "$ai" in paused | failing) problems+=("AI help is $ai") ;; esac
+              awk -v s="$secs" 'BEGIN { exit !(s > 3) }' && problems+=("health took ${secs}s (over 3 s)")
+            fi
+          else
+            problems+=("no answer from $URL/api/health ($(printf '%s' "$out" | grep -o 'curl: .*' | head -1))")
+          fi
+
+          # 2. The website itself.
+          page=$(curl -sS -m 20 -o index.html -w '%{http_code}' "$URL/" 2>&1) || page="no answer"
+          if [ "$page" != 200 ] || ! grep -q 'id="root"' index.html; then problems+=("home page: $page"); fi
+
+          # 3. The HTTPS certificate: more than 14 days left.
+          end=$(echo | timeout 15 openssl s_client -servername "$host" -connect "$host:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+          if [ -z "$end" ]; then
+            problems+=("couldn't read the HTTPS certificate")
+          else
+            days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+            [ "$days" -ge 14 ] || problems+=("the HTTPS certificate expires in $days days ($end)")
+          fi
+
+          if [ ${#problems[@]} -eq 0 ]; then
+            echo "ok: $(cat health.json)"
+            exit 0
+          fi
+          msg="[MATRIX uptime] $URL: $(printf '%s; ' "${problems[@]}" | sed 's/; $//')"
+          echo "$msg"
+          if [ -n "$WEBHOOK" ]; then
+            jq -n --arg t "$msg" '{text: $t, content: $t}' | curl -sS -m 15 -H 'content-type: application/json' -d @- "$WEBHOOK" >/dev/null || echo "webhook failed"
+          fi
+          if [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
+            curl -sS -m 15 "https://api.telegram.org/bot$TG_TOKEN/sendMessage" --data-urlencode "chat_id=$TG_CHAT" --data-urlencode "text=$msg" >/dev/null || echo "telegram failed"
+          fi
+          exit 1

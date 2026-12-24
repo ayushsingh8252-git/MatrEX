@@ -74,6 +74,8 @@ under 180 words unless the candidate asks for more.\n\
 pub struct Status {
     /// A text AI is configured on this server.
     available: bool,
+    /// The MATRIX team switched AI off (emergency stop).
+    switched_off: bool,
     /// The candidate turned on AI help.
     consent: bool,
     vendor: Option<&'static str>,
@@ -84,6 +86,7 @@ pub struct Status {
 pub async fn status(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<Status>> {
     Ok(Json(Status {
         available: state.llm.is_some(),
+        switched_off: state.switches.is_off("ai"),
         consent: super::agent::ai_consent(&state, user.id).await?,
         vendor: state.llm.as_ref().map(|l| l.vendor()),
         used_today: crate::audit::count_today(&state.db, user.id, "ai_assistant").await?,
@@ -198,11 +201,7 @@ pub async fn chat(
             }
             Err(e) => {
                 tracing::warn!("assistant for {user_id}: {e:#}");
-                let message = if e.to_string().contains("429") {
-                    "The AI has had a lot of questions this minute. Wait a few seconds and try again."
-                } else {
-                    "The AI is busy right now. Try again in a minute."
-                };
+                let message = crate::llm::student_message(&e);
                 Event::default().event("error").data(json!({ "message": message }).to_string())
             }
         };

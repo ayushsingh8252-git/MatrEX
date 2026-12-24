@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use super::applications::{build_pack, record_status, Pack};
+use super::applications::{build_pack, record_status, record_status_in, Pack};
 use crate::{
     auth::AuthUser,
     error::{ApiResult, AppError, Validator},
@@ -1052,6 +1052,8 @@ fn page_draft(pack: &Pack) -> Value {
 /// `source` is "web" or "telegram" (Telegram runs are followed in the chat).
 /// Returns whether a new run was created.
 pub async fn start_run(state: &AppState, user_id: Uuid, application_id: Uuid, source: &str) -> ApiResult<(bool, Run)> {
+    // The operator's emergency stop: no new run from any channel.
+    state.switches.automation()?;
     // A job the candidate pasted (Apply Anywhere) is applied to on the page
     // they gave, even when MATRIX knows an email address for the company.
     let app: Option<(String, Option<String>)> = sqlx::query_as(&format!(
@@ -1309,6 +1311,7 @@ const DAILY_EMAIL: i64 = 10;
 /// The candidate taps Send it for me on an approved email: MATRIX sends
 /// exactly the approved text, to the company's published address only, once.
 pub async fn send_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    state.switches.automation()?;
     let run = load_run(state, user_id, run_id).await?;
     let Some(mailer) = state.mailer.clone() else {
         return Err(AppError::Conflict("MATRIX can't send email right now. Send it from your mail app.".into()));
@@ -1420,10 +1423,14 @@ pub async fn send_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResul
         .bind(run_id)
         .execute(&state.db)
         .await?;
-    transition(&state.db, run_id, "handoff", "done").await?;
     let note = format!("MATRIX emailed your approved application to {to} with your resume, from “{} via MATRIX”, with you in Cc and replies going to you.", name.trim());
-    add_step(&state.db, run_id, "done", "Application sent", Some(&note), None).await?;
-    record_status(&state.db, run.application_id, "Submitted", &note).await?;
+    // The application's status, the run's and its step commit together.
+    let mut tx = state.db.begin().await?;
+    record_status_in(&mut tx, run.application_id, "Submitted", &note).await?;
+    transition(&mut *tx, run_id, "handoff", "done").await?;
+    add_step(&mut *tx, run_id, "done", "Application sent", Some(&note), None).await?;
+    tx.commit().await?;
+    crate::followups::ensure(&state.db, Some(run.application_id)).await?;
     crate::audit::record(
         &state.db,
         user_id,
@@ -1508,9 +1515,6 @@ pub async fn reconcile_run(state: &AppState, user_id: Uuid, run_id: Uuid, receiv
 /// The end of a run the candidate confirmed.
 async fn finish_confirmed(state: &AppState, user_id: Uuid, run: Run) -> ApiResult<Run> {
     let run_id = run.id;
-    if !transition(&state.db, run_id, "handoff", "done").await? {
-        return Err(AppError::Conflict("Approve the application first.".into()));
-    }
     let note = if run.channel == "email" {
         format!(
             "You sent the application email to {} (prepared by the MATRIX agent).",
@@ -1519,8 +1523,16 @@ async fn finish_confirmed(state: &AppState, user_id: Uuid, run: Run) -> ApiResul
     } else {
         "You submitted the application on the company's page (answers prepared by the MATRIX agent).".to_string()
     };
-    add_step(&state.db, run_id, "done", "Application sent", Some(&note), None).await?;
-    record_status(&state.db, run.application_id, "Submitted", &note).await?;
+    // The application's status, the run's and its step commit together; a run
+    // that isn't waiting for this changes nothing (the transaction is dropped).
+    let mut tx = state.db.begin().await?;
+    record_status_in(&mut tx, run.application_id, "Submitted", &note).await?;
+    if !transition(&mut *tx, run_id, "handoff", "done").await? {
+        return Err(AppError::Conflict("Approve the application first.".into()));
+    }
+    add_step(&mut *tx, run_id, "done", "Application sent", Some(&note), None).await?;
+    tx.commit().await?;
+    crate::followups::ensure(&state.db, Some(run.application_id)).await?;
     let draft = run.draft.clone().unwrap_or(Value::Null);
     crate::audit::record(
         &state.db,
@@ -1536,6 +1548,7 @@ async fn finish_confirmed(state: &AppState, user_id: Uuid, run: Run) -> ApiResul
 /// to MATRIX's cloud browser. It fills the form and stops for a second
 /// approval before anything is submitted.
 pub async fn browser_fill_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    state.switches.automation()?;
     let run = load_run(state, user_id, run_id).await?;
     if run.channel != "page" || run.status != "awaiting_approval" {
         return Err(AppError::Conflict("The agent isn't waiting for approval of form answers.".into()));
@@ -1570,6 +1583,7 @@ pub async fn browser_fill_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> 
 
 /// "Submit it": the candidate approved the screenshot of the filled form.
 pub async fn browser_submit_run(state: &AppState, user_id: Uuid, run_id: Uuid) -> ApiResult<Run> {
+    state.switches.automation()?;
     let run = load_run(state, user_id, run_id).await?;
     if run.status != "awaiting_submit" {
         return Err(AppError::Conflict("There's no filled form waiting for you.".into()));
@@ -1690,6 +1704,7 @@ fn about_this_job(question: &str) -> bool {
 }
 
 pub async fn retry_run(state: &AppState, user_id: Uuid, run_id: Uuid, answers: &[(String, String)]) -> ApiResult<Run> {
+    state.switches.automation()?;
     let run = load_run(state, user_id, run_id).await?;
     let asked = retry_questions(&run);
     if run.status != "handoff" || asked.is_empty() {

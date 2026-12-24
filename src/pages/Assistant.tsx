@@ -84,7 +84,7 @@ export default function Assistant() {
   }, [location, navigate]);
 
   const s = status.data;
-  const ready = !!s?.available && !!s.consent;
+  const ready = !!s?.available && !!s.consent && !s.switchedOff;
   const topSkill = candidate.skills[0];
   const suggestions = [
     "Show my best-matching roles",
@@ -209,7 +209,12 @@ export default function Assistant() {
                 without it.
               </Notice>
             )}
-            {s?.available && !s.consent && <ConsentCard vendor={s.vendor ?? "the AI provider"} busy={enabling} onEnable={enable} />}
+            {s?.available && s.switchedOff && (
+              <Notice icon={<Info className="size-4" />}>
+                The MATRIX team has turned AI help off for now. Everything else in MATRIX works, with templates and your own answers.
+              </Notice>
+            )}
+            {s?.available && !s.switchedOff && !s.consent && <ConsentCard vendor={s.vendor ?? "the AI provider"} busy={enabling} onEnable={enable} />}
 
             {ready && messages.length === 0 && (
               <Welcome name={candidate.fullName.split(" ")[0]} suggestions={suggestions} onPick={(q) => void send(q)} />
