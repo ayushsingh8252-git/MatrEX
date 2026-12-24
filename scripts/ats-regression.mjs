@@ -47,6 +47,8 @@ const KEKA = {
 const sent = []; // applications the "employers" received
 let refuseUpload = false;
 let stepPosts = 0; // answers a step tried to send before approval
+let dropScripts = 0; // assets-lost.js requests to cut off mid-way (FX-32)
+let scriptAsks = 0;
 const server = http.createServer((req, res) => {
   const host = (req.headers.host ?? "").split(":")[0];
   const path = req.url.split("?")[0];
@@ -68,6 +70,20 @@ const server = http.createServer((req, res) => {
       return json(right ? { ok: true } : { ok: false, error: "Captcha does not match" });
     }
     if (path.startsWith("/careers/success/")) return html("<title>Careers</title><h1>All done</h1>");
+    if (path === "/assets-lost.js") {
+      scriptAsks++;
+      if (dropScripts > 0) {
+        // Lost on the way, after its first bytes (so the browser can't quietly
+        // retry it): a failed request, as a broken TLS record gives.
+        dropScripts--;
+        res.writeHead(200, { "content-type": "text/javascript", "content-length": "4000" });
+        res.write("// the rest never arrives");
+        return setTimeout(() => res.socket?.destroy(), 50);
+      }
+      return res.writeHead(200, { "content-type": "text/javascript" }).end(
+        `document.getElementById("apply").addEventListener("click", () => { document.getElementById("application").hidden = false; document.title = "Apply - Lost Ltd"; });`,
+      );
+    }
     if (host.endsWith(".keka.test")) return html(page("keka.html").replace("{{FIELDS}}", KEKA[host.split(".")[0]]));
     const f = `${path.slice(1)}.html`;
     if (existsSync(join(root, "scripts/fixtures/ats", f))) return html(page(f));
@@ -500,6 +516,27 @@ await test("An Apply button that listens late still opens the form; one that wor
   const g = once ? await formFrame(once) : { fields: 0, ready: false };
   ok("a button that works is clicked once, and its form stays open", g.ready && /Apply \(1\)/.test(await now.title()), { fields: g.fields, title: await now.title() });
   ok("without the second try's wait", Date.now() - t0 < 9000, `${Date.now() - t0} ms`);
+  ok("nothing was sent to the employer", sent.length === before);
+});
+
+await test("A job page whose script was lost on the way is reloaded once, and its Apply works (FX-32)", async (ok, use) => {
+  const before = sent.length;
+  dropScripts = 1;
+  scriptAsks = 0;
+  const { ctx, p } = use(await jobPage("/assets-lost"));
+  ok("the page was loaded again after its script failed", scriptAsks === 2, scriptAsks);
+  const opened = await clickApply(ctx, p);
+  const f = opened ? await formFrame(opened) : { fields: 0, ready: false };
+  ok("Apply opens the form (it was 'no form' live)", f.ready, f.fields);
+  scriptAsks = 0;
+  use(await jobPage("/assets-lost"));
+  ok("a page that loaded whole isn't loaded again", scriptAsks === 1, scriptAsks);
+  dropScripts = 5;
+  scriptAsks = 0;
+  const t0 = Date.now();
+  use(await jobPage("/assets-lost"));
+  dropScripts = 0;
+  ok("a script that never arrives: one reload only, then on", scriptAsks === 2 && Date.now() - t0 < 20_000, { asks: scriptAsks, ms: Date.now() - t0 });
   ok("nothing was sent to the employer", sent.length === before);
 });
 

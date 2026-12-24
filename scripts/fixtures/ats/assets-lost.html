@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- A job page whose own script wires its Apply button (as Keka's does,
+     from cdn.keka.com). Live on 23 Dec 2026 the page's scripts and styles
+     were lost on the way twice in four loads (a broken TLS record): it drew
+     unstyled, Apply opened nothing, and MATRIX said "no form" (FX-32). The
+     test server cuts off the first request for the script. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Business Analyst - Lost Ltd</title></head>
+<body>
+  <h1>Business Analyst</h1>
+  <p>Ahmedabad · Full-time</p>
+  <button type="button" id="apply">Apply for this job</button>
+  <form id="application" hidden action="/submit" method="post">
+    <label>First Name <input name="first" required></label>
+    <label>Last Name <input name="last" required></label>
+    <label>Email <input type="email" name="email" required></label>
+    <label>Mobile Phone <input type="tel" name="phone" required></label>
+    <label>Resume <input type="file" name="resume" accept=".pdf"></label>
+    <button type="submit">Apply Now</button>
+  </form>
+  <script src="/assets-lost.js"></script>
+</body>
+</html>

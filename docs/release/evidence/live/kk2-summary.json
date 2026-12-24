@@ -1,0 +1,53 @@
+{
+  "at": "2026-12-23T18:56:56.915Z",
+  "profile": "synthetic (example.com)",
+  "submitted": 0,
+  "adapters": [
+    "keka",
+    null
+  ],
+  "results": [
+    {
+      "id": "kk2-01-keka",
+      "vendor": "Keka",
+      "url": "https://prakashsoftware.keka.com/careers/jobdetails/129686",
+      "startedAt": "2026-12-23T18:53:05.524Z",
+      "submitted": false,
+      "title": "",
+      "emails": [],
+      "openedFormAddress": false,
+      "clickedApply": true,
+      "finalUrl": "https://prakashsoftware.keka.com/careers/jobdetails/129686",
+      "formInFrame": null,
+      "detected": {
+        "adapter": "keka",
+        "by": "page",
+        "mode": "automated",
+        "matchesExpected": true
+      },
+      "fields": 0,
+      "wall": null,
+      "botBlock": null,
+      "gate": null,
+      "captcha": null,
+      "requiredOnPage": [],
+      "submitButton": {
+        "text": "Apply for this job",
+        "disabled": false
+      },
+      "networkCutBeforeFill": true,
+      "outcome": "no_form",
+      "ms": 110178
+    },
+    {
+      "id": "kk2-02-keka",
+      "vendor": "Keka",
+      "url": "https://ecosmob.keka.com/careers/jobdetails/65428",
+      "startedAt": "2026-12-23T18:54:56.345Z",
+      "submitted": false,
+      "outcome": "error",
+      "error": "page.goto: Timeout 30000ms exceeded.",
+      "ms": 119763
+    }
+  ]
+}
