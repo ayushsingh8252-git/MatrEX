@@ -66,7 +66,7 @@ The suite ran from a clean detached worktree of `d192d87`, 16:27:22–17:00:08 U
 
 That is **1,510 counted checks**, plus the build and the isolation check.
 
-**One honest caveat.** An earlier full run, on `75a9602` on 23 December, failed 2 of 75 reliability checks: "every company checked, each job counted once" and "ready forms are ready". The machine was running cargo builds and live ATS probes at the same time. The readiness audit left one company `not_checked` inside its 180-second window. The same checks passed 75/75 on the idle run above. That points to load, not a bug, but the check is timing-sensitive, and on a loaded production server the readiness audit could also take longer than 180 seconds. Watch it in the beta (`STUDENT-BETA-OPERATIONS.md`).
+**One honest caveat.** An earlier full run, on `75a9602` on 23 December, failed 2 of 75 reliability checks: "every company checked, each job counted once" and "ready forms are ready". The machine was running cargo builds and live ATS probes at the same time. The readiness audit left one company `not_checked` inside its 180-second window. The same checks passed 75/75 on the idle run above. That points to load, not a bug, but the check is timing-sensitive, and on a loaded production server the readiness audit could also take longer than 180 seconds. In the beta, watch for companies left `not_checked` in the readiness report.
 
 ### 2.2 CI (GitHub Actions) on `d192d87`
 
@@ -87,18 +87,20 @@ All five jobs succeeded:
 
 The new uptime workflow (`.github/workflows/uptime.yml`) has not run: GitHub only runs scheduled workflows from the default branch, so it starts once PR #3 is merged.
 
+CI runs again on every push. The later pushes (`c15e295` and the documents) change no code that CI tests beyond that one line, and their results are on PR #3.
+
 Earlier scans on this branch: gitleaks found no real secrets; `npm audit` found 0 vulnerabilities; `cargo audit` 0.23.0 found 0 vulnerabilities and 5 warnings (`RELEASE-PREPARATION-REPORT.md`).
 
 ### 2.3 Walkthrough and AI evaluation on a test stack
 
 **UX walkthrough (brief, Phase 10): 9/9 checks passed on `c15e295`.** The run used `scripts/ux-beta-e2e.mjs`: the built web app in Chromium against an invite-only API with a test admin token, at 1280 px and on a 375 px phone. Screenshots were checked by eye as well as by the script. They are kept, untracked, in `docs/release/evidence/ux/`.
 
-The first run, on `d192d87`, passed its 8 checks. The screenshots, though, showed the invite ending "until 12/31/2026": the browser's US date format, while every other date in MATRIX reads "31 Dec 2026". A student in India could read 01/02/2027 as 1 February. `c15e295` fixed it, and check 1b now fails on a numeric date.
+The first run, on `d192d87`, passed its 8 checks. The screenshots, though, showed the invite ending "until 12/31/2026": the browser's US date format, while every other date in MATRIX reads "31 Dec 2026". A student in India could read 01/02/2027 as 1 February. `c15e295` fixed it. Check 1b, added then, rejects a numeric date.
 
 | # | Check | Result |
 |---|---|---|
-| 1 | The invite link says whom it is for and when it ends ("You're invited as … This link works once, until 12/31/2026.") | Pass |
-| 1b | The date is written out ("until 31 Dec 2026"), as elsewhere in MATRIX | Pass (failed on `d192d87`, fixed) |
+| 1 | The invite link says whom it is for and when it ends ("You're invited as … This link works once, until 31 Dec 2026.") | Pass |
+| 1b | The date is written out ("until 31 Dec 2026"), as elsewhere in MATRIX | Pass. Added after the first run, whose screenshots showed "12/31/2026" |
 | 2 | The email is filled in from the link and locked | Pass |
 | 3 | Signing up from the link lands in the app | Pass |
 | 4 | With the AI stop on, the assistant shows "Off" and says the team has turned AI help off and everything else works | Pass |
@@ -106,6 +108,8 @@ The first run, on `d192d87`, passed its 8 checks. The screenshots, though, showe
 | 6 | Sign-up without a link explains the closed beta and how to get a link | Pass |
 | 7 | On a 375 px phone the invite page fits with no sideways scrolling | Pass |
 | 8 | No uncaught script errors on any of these pages | Pass |
+
+The "Demo mode" badge in the screenshots is expected on a test stack: it shows when the job catalog has no crawled jobs, and the test stack doesn't crawl.
 
 The walkthrough covers the new beta screens only. The rest of a student's path (profile, resume, discovery, preparing and approving an application, history) is covered by the end-to-end suites in §2.1 on mock employers, not by a person. Phase 12 is the real check of that path, and it hasn't happened.
 
@@ -136,3 +140,14 @@ None of the 16 steps (brief, Phase 11) was performed: step 1 needs the merge dec
 | `/api/health` | No connection |
 | Deployed version | Unknown. Last seen `3b40888` on 19 December |
 | External monitoring | Not active (`MONITORING-AND-ALERTING.md`). The uptime workflow starts once merged |
+
+## 6. The Vercel frontend: deployed automatically on every push
+
+This was found late in the pass, through the Vercel bot's comment on PR #3. None of the other documents covered it before.
+
+- **What it is.** A Vercel project, `matr-ex-ayush`, connected to the repository. `vercel.json` (commit `00a35ef`, 5 December: "Prepare frontend for Vercel deploy without the API") builds the web app alone, with no API.
+- **Every push builds a preview.** That includes this pass's pushes to `final-release`; `03815ee` was built at 17:24 UTC on 24 December. The previews redirect to Vercel's sign-in, so they aren't public. I didn't set this up and didn't change it. It is the repository's existing integration.
+- **The public site** is `https://matr-ex-ayush.vercel.app` (checked 17:25 UTC on 24 December, read-only). It answers 200 with MATRIX's landing page. `/api/*` gives 404. The login page says "Accounts aren't live on this preview yet. The MATRIX server isn't connected, so sign-up and login are unavailable for now." Nobody can sign in, so it isn't a working demo of MATRIX.
+- **Merging PR #3 will very likely publish this branch's frontend there**, if `main` is the project's production branch, as it is by default. I can't see the project's settings. That should be harmless without an API. With no server connected, the login page skips the invite lookup (`src/pages/Login.tsx`), so an invite link opened there shows only "the MATRIX server isn't connected". But it is a second public deployment that the merge changes. Decide whether that site should stay up.
+- **It isn't in the rollback plan or the monitoring.** Roll it back from Vercel's dashboard (promote the previous deployment) if needed.
+

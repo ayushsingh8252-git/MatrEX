@@ -42,6 +42,7 @@ Layers B and C send to `ALERT_WEBHOOK_URL` (Slack, Discord or ntfy) and/or `ALER
 | Brief item | Covered by | Status |
 |---|---|---|
 | Frontend availability | A (home page) | Prepared |
+| The Vercel frontend copy (`matr-ex-ayush.vercel.app`) | — | Not monitored. It isn't part of production: it has no API (`PRODUCTION-DEPLOYMENT-REPORT.md` §6) |
 | Backend health | A (`/api/health`), C (local) | Prepared / not installed |
 | HTTPS certificate | A (14 days) | Prepared |
 | API response time | A (> 3 s) | Prepared |

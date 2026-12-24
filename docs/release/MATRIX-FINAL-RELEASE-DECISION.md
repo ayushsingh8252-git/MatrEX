@@ -10,7 +10,7 @@ This replaces the decision of 23 December (verdict BLOCKED). It comes from the "
 - MATRIX works on this machine's test stacks: 18 suites, 1,510 checks, 0 failed, and CI is green on PR #3 (`PRODUCTION-DEPLOYMENT-REPORT.md` §2).
 - Production (matrix.ayushships.in) hasn't answered since at least 04:00 UTC on 23 December, last re-checked 17:21 UTC on 24 December.
 
-**Why not Level 2 (demo ready):** no production demo works, because nothing answers.
+**Why not Level 2 (demo ready):** no production demo works, because nothing answers. A frontend-only copy does answer, on Vercel at `matr-ex-ayush.vercel.app`. It shows the landing page and says the server isn't connected, so nobody can sign in. That isn't a demo of MATRIX (`PRODUCTION-DEPLOYMENT-REPORT.md` §6).
 
 **Why not Level 3 (controlled student beta ready):** every Level 3 condition is unmet in production:
 
@@ -67,7 +67,7 @@ The targets were 9 in each area. **None is met**, and none was assigned for appe
    - authorize a new production-only key;
    - then revoke the old one (`SECURITY-AUDIT.md` §3). Revoking first would cut off production's AI help if production is the consumer;
    - also decide: a paid tier, or the beta with AI help off.
-4. **Review and merge PR #3**, then authorize the deploy (`FINAL-DEPLOYMENT-RUNBOOK.md`). Update the backup role's S3 permissions first.
+4. **Review and merge PR #3**, then authorize the deploy (`FINAL-DEPLOYMENT-RUNBOOK.md`). Update the backup role's S3 permissions first. The merge will probably also republish the frontend-only Vercel site. Check that project's production branch, and decide whether the site should stay (`PRODUCTION-DEPLOYMENT-REPORT.md` §6).
 5. **Give an alert channel** (a webhook or a Telegram chat id) and create the UptimeRobot monitor.
 6. **Name the 3–5 students**, with their written consent for supervised real applications. Then the beta validation (brief, Phase 12) can start.
 

@@ -46,6 +46,7 @@ Severity is the impact if exploited in a 5–10 student closed beta, given the c
 | SA-14 | Low | Keys | The developer `.env` holds spare keys MATRIX doesn't read (`GROQ_API_KEY1..4`, `GOOGLE_API_KEY1..3`). Untracked harness scripts from 22 December (`harness/keys.py`, `keys2.py`) call Groq with them. | Open. Delete the scripts; keep `.env` out of images and backups |
 | SA-15 | Info | Repository | The repository is **public**. No secret is in it (§1). The release documents describe open items without exploit steps. | Accepted |
 | SA-16 | Info | Dependencies | `cargo audit` warnings: `chrono` and `ttf-parser` unmaintained; `serde` 1.0.229 yanked. | Update with the next dependency bump |
+| SA-17 | Info | Hosting | A Vercel project (`matr-ex-ayush`, `vercel.json`, since 5 December) builds the frontend on every push. Its public site, `matr-ex-ayush.vercel.app`, is the frontend alone: no API (`/api/*` gives 404), and the login page says the server isn't connected. Branch previews sit behind Vercel's sign-in (302 to `vercel.com/sso-api`). The public bundle was scanned on 24 December: no key patterns, no API address. | Accepted. Know that merging changes that public site (`PRODUCTION-DEPLOYMENT-REPORT.md` §6) |
 
 ### 2.1 Invitations (SA-03)
 
