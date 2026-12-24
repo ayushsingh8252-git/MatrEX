@@ -44,7 +44,8 @@ mkdirSync(bin, { recursive: true });
 mkdirSync(scratch, { recursive: true });
 mkdirSync(s3, { recursive: true });
 // The AWS CLI's `s3 cp` and `s3 ls`, on $FAKE_S3 (s3://bucket/key → $FAKE_S3/bucket/key).
-// FAKE_S3_TRUNCATE=1 stores only the first 100 bytes of an upload.
+// FAKE_S3_TRUNCATE=1 stores only the first 100 bytes of an upload;
+// FAKE_S3_NO_LIST=1 refuses `ls` as an IAM role without s3:ListBucket would.
 writeFileSync(
   join(bin, "aws"),
   `#!/usr/bin/env bash
@@ -65,6 +66,7 @@ case "$cmd" in
       if [ -n "\${FAKE_S3_TRUNCATE:-}" ]; then head -c 100 "$src" > "$d"; else cp "$src" "$d"; fi
     fi ;;
   ls)
+    [ -z "\${FAKE_S3_NO_LIST:-}" ] || { echo "An error occurred (AccessDenied) when calling the ListObjectsV2 operation: Access Denied" >&2; exit 1; }
     p="$(at "$1")"
     if [[ "$1" == */ ]]; then dir="$p"; pre=""; else dir="$(dirname "$p")"; pre="$(basename "$p")"; fi
     [ -d "$dir" ] || exit 1
@@ -166,6 +168,12 @@ try {
   r = await script("backup.sh", [], { FAKE_S3_TRUNCATE: "1" });
   check("a truncated S3 copy fails the backup", r.code !== 0 && /FAILED: the S3 copy of db-\d{8}-\d{6}\.dump is 100, not \d+ bytes/.test(r.out), r.out.slice(-400));
   check("…and no last-success is written (the health check alerts)", !existsSync(join(backups, "last-success")));
+
+  // 6. a role that may upload but not list (the policy deploy/EC2.md gave before FX-31)
+  await new Promise((res) => setTimeout(res, 1100));
+  r = await script("backup.sh", [], { FAKE_S3_NO_LIST: "1" });
+  check("an S3 copy that can't be read back fails the backup, naming the missing permission", r.code !== 0 && /FAILED: couldn't read the S3 copy of db-\d{8}-\d{6}\.dump back: .*s3:ListBucket.*AccessDenied/.test(r.out), r.out.slice(-500));
+  check("…and still no last-success", !existsSync(join(backups, "last-success")));
 } catch (e) {
   check("backup e2e ran to the end", false, e.stack ?? String(e));
 } finally {
