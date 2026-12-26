@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
-import { Bell, BellRing, Briefcase, Building2, Menu, Search, Send, UserRound } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router";
+import { Bell, BellRing, Briefcase, Building2, Search, Send, UserRound } from "lucide-react";
 import type { Activity } from "@/types";
 import { api } from "@/services/api";
 import { useAsync } from "@/hooks/useAsync";
@@ -19,19 +19,30 @@ const ICONS: Record<Activity["kind"], typeof Bell> = {
   company_checked: Building2,
 };
 
-export function Topbar({ onMenu }: { onMenu: () => void }) {
+export function Topbar() {
   const navigate = useNavigate();
+  // Discover jobs has its own search box with filters; a second one above it only confuses
+  const onJobs = useLocation().pathname === "/jobs";
   const { candidate, applications } = useAppState();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
-  const [readAt, setReadAt] = useState<number>(() => Number(localStorage.getItem("matrix.notif.readAt") ?? 0));
+  // A first visit starts with nothing unread: history isn't news.
+  const [readAt, setReadAt] = useState<number>(() => {
+    const saved = localStorage.getItem("matrix.notif.readAt");
+    if (saved) return Number(saved);
+    const now = Date.now();
+    localStorage.setItem("matrix.notif.readAt", String(now));
+    return now;
+  });
   const { data: activities = [] } = useAsync(api.listActivities, [applications]);
   const alertsState = useAsync(api.listNotifications, [applications]);
   const alerts = alertsState.data ?? [];
   const { catalog } = useCatalog();
   const ref = useRef<HTMLDivElement>(null);
-  const unread =
-    alerts.filter((n) => !n.read).length + activities.filter((a) => new Date(a.at).getTime() > readAt).length;
+  // New roles live in Discover Jobs; the bell is for news about the student.
+  const personal = activities.filter((a) => a.kind !== "job_discovered");
+  // the count is for news only: alerts MATRIX raised. Your own steps are listed, not counted as unread.
+  const unread = alerts.filter((n) => !n.read).length;
 
   useEffect(() => {
     if (!open) return;
@@ -60,24 +71,22 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   return (
     <header className="sticky top-0 z-30 px-3 pt-3 sm:px-5">
       <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-3 rounded-2xl border border-ink-200/80 bg-white/75 pr-2 pl-3 shadow-lift backdrop-blur-xl sm:pl-4">
-      <button onClick={onMenu} className="rounded-lg p-2 text-ink-600 hover:bg-ink-100 lg:hidden" aria-label="Open navigation">
-        <Menu className="size-5" />
-      </button>
-
+      {!onJobs && (
       <form onSubmit={submit} className="relative max-w-md flex-1" role="search">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-400" />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search roles, companies, skills…"
+          placeholder="Search jobs"
           aria-label="Search jobs"
-          className="h-10 w-full rounded-xl border border-ink-200 bg-ink-50/70 pr-3 pl-9 text-[13.5px] transition placeholder:text-ink-400 focus:border-ink-400 focus:bg-white focus:ring-4 focus:ring-signal-100 focus:outline-none"
+          className="h-10 w-full rounded-xl border border-ink-200 bg-ink-50/70 pr-3 pl-9 text-[14px] transition placeholder:text-ink-400 focus:border-ink-400 focus:bg-white focus:ring-4 focus:ring-signal-100 focus:outline-none"
         />
       </form>
+      )}
 
       <div className="ml-auto flex items-center gap-1.5">
         {catalog && !catalog.hasLive && (
-          <span className="hidden items-center gap-1.5 rounded-md border border-dashed border-amber-300 bg-amber-50 px-2 py-1 font-mono text-[10.5px] font-medium tracking-wide text-amber-800 uppercase sm:inline-flex">
+          <span className="hidden items-center gap-1.5 rounded-md border border-dashed border-amber-300 bg-amber-50 px-2 py-1 font-mono text-[12px] font-medium tracking-wide text-amber-800 uppercase sm:inline-flex">
             Demo mode
           </span>
         )}
@@ -93,7 +102,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           >
             <Bell className="size-[18px]" />
             {unread > 0 && (
-              <span className="absolute top-1 right-1 grid min-w-4 place-items-center rounded-full bg-signal-500 px-1 text-[9.5px] font-bold text-ink-950">
+              <span className="absolute top-1 right-1 grid min-w-4 place-items-center rounded-full bg-signal-500 px-1 text-[12px] font-bold text-ink-950">
                 {unread}
               </span>
             )}
@@ -108,7 +117,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
               </div>
               <ul className="max-h-96 overflow-y-auto scrollbar-thin">
                 {alerts.length > 0 && (
-                  <li className="bg-ink-50/70 px-4 pt-2.5 pb-1.5 font-mono text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">
+                  <li className="bg-ink-50/70 px-4 pt-2.5 pb-1.5 font-mono text-[12px] font-semibold tracking-wider text-ink-500 uppercase">
                     Job alerts
                   </li>
                 )}
@@ -124,18 +133,21 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-medium text-ink-900">{n.title}</span>
-                        <span className="block truncate text-[12.5px] text-ink-500">{n.body}</span>
+                        <span className="block truncate text-[13px] text-ink-500">{n.body}</span>
                       </span>
-                      <span className="shrink-0 text-[11px] text-ink-400">{formatRelative(n.createdAt)}</span>
+                      <span className="shrink-0 text-[12px] text-ink-400">{formatRelative(n.createdAt)}</span>
                     </Link>
                   </li>
                 ))}
-                {alerts.length > 0 && activities.length > 0 && (
-                  <li className="bg-ink-50/70 px-4 pt-2.5 pb-1.5 font-mono text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">
+                {alerts.length === 0 && personal.length === 0 && (
+                  <li className="px-4 py-8 text-center text-[13px] text-ink-500">Nothing new. Job alerts and updates on your applications show up here.</li>
+                )}
+                {alerts.length > 0 && personal.length > 0 && (
+                  <li className="bg-ink-50/70 px-4 pt-2.5 pb-1.5 font-mono text-[12px] font-semibold tracking-wider text-ink-500 uppercase">
                     Recent activity
                   </li>
                 )}
-                {activities.map((a) => {
+                {personal.map((a) => {
                   const Icon = ICONS[a.kind];
                   const fresh = new Date(a.at).getTime() > readAt;
                   const to = a.jobId ? `/jobs/${a.jobId}` : a.companyId ? `/companies/${a.companyId}` : "/profile";
@@ -151,9 +163,9 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-[13px] font-medium text-ink-900">{a.title}</span>
-                          <span className="block truncate text-[12.5px] text-ink-500">{a.description}</span>
+                          <span className="block truncate text-[13px] text-ink-500">{a.description}</span>
                         </span>
-                        <span className="shrink-0 text-[11px] text-ink-400">{formatRelative(a.at)}</span>
+                        <span className="shrink-0 text-[12px] text-ink-400">{formatRelative(a.at)}</span>
                       </Link>
                     </li>
                   );
@@ -165,14 +177,14 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
 
         <Link
           to="/assistant"
-          className="ml-1 hidden h-10 items-center gap-2 rounded-xl bg-ink-950 pr-3.5 pl-1.5 text-[13.5px] font-medium text-white shadow-[0_0_0_1px_#0a0d12,0_8px_18px_-6px_rgb(10_13_18/0.65),inset_0_1px_0_rgb(255_255_255/0.2)] transition hover:-translate-y-px hover:bg-ink-800 sm:inline-flex"
+          className="ml-1 hidden h-10 items-center gap-2 rounded-xl bg-ink-950 pr-3.5 pl-1.5 text-[14px] font-medium text-white shadow-[0_0_0_1px_#0a0d12,0_8px_18px_-6px_rgb(10_13_18/0.65),inset_0_1px_0_rgb(255_255_255/0.2)] transition hover:-translate-y-px hover:bg-ink-800 sm:inline-flex"
         >
           <Eyeball size={26} blinkDelay={3} />
           Ask MATRIX
         </Link>
         <Link
           to="/profile"
-          className="ml-1 grid size-9 place-items-center rounded-full bg-ink-950 text-[11px] font-semibold text-white ring-2 ring-white transition hover:ring-signal-300"
+          className="ml-1 grid size-9 place-items-center rounded-full bg-ink-950 text-[12px] font-semibold text-white ring-2 ring-white transition hover:ring-signal-300"
           aria-label="Your profile"
         >
           {initials(candidate.fullName)}
