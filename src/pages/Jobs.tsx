@@ -26,6 +26,9 @@ import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useImpressions } from "@/hooks/useImpressions";
 
+/** Cards shown at a time: enough to compare, not a twenty-screen scroll on a phone. */
+const PAGE = 20;
+
 export default function Jobs() {
   useDocumentTitle("Discover jobs");
   const { catalog, loading, error, reload } = useCatalog();
@@ -35,23 +38,29 @@ export default function Jobs() {
     q: params.get("q") ?? "",
     companyId: params.get("company") ?? "",
   }));
-  const [sort, setSort] = useState<SortKey>((params.get("sort") as SortKey) || "match");
-  const [showAllJobs, setShowAllJobs] = useState(() => params.get("fit") === "all");
+  const [sort, setSort] = useState<SortKey>(() => {
+    const asked = params.get("sort");
+    return SORT_OPTIONS.some((o) => o.value === asked) ? (asked as SortKey) : "match";
+  });
+  // every job, best match first; "Good matches" narrows to the same line the dashboard and alerts use
+  const [showAllJobs, setShowAllJobs] = useState(() => params.get("view") !== "good");
   const [showFilters, setShowFilters] = useState(false);
   const [drawer, setDrawer] = useState(false);
   // live listings first; the labelled demo listings only on request
   const [includeDemo, setIncludeDemo] = useState(false);
   // jobs marked "not interested" stay out of the list unless asked for
-  const { hiddenJobIds } = useAppState();
+  const { hiddenJobIds, settings } = useAppState();
+  const good = settings.minMatchForAlerts;
   const [showHidden, setShowHidden] = useState(false);
+  const [shown, setShown] = useState(PAGE);
 
   // keep URL in sync with search / company / sort so results are shareable
   useEffect(() => {
     const next = new URLSearchParams();
     if (filters.q) next.set("q", filters.q);
     if (filters.companyId) next.set("company", filters.companyId);
-    if (sort !== "latest") next.set("sort", sort);
-    if (showAllJobs) next.set("fit", "all");
+    if (sort !== "match") next.set("sort", sort);
+    if (!showAllJobs) next.set("view", "good");
     setParams(next, { replace: true });
   }, [filters.q, filters.companyId, sort, showAllJobs, setParams]);
 
@@ -72,14 +81,22 @@ export default function Jobs() {
     const pool = showHidden ? all : all.filter((j) => !hidden.has(j.id));
     const hiddenCount = all.length - all.filter((j) => !hidden.has(j.id)).length;
     const matchingJobs = sortJobs(applyFilters(pool, filters, catalog.companyMap), sort, catalog.matches);
-    const strongMatches = matchingJobs.filter((j) => (catalog.matches.get(j.id)?.score ?? 0) > 75);
+    const strongMatches = matchingJobs.filter((j) => (catalog.matches.get(j.id)?.score ?? 0) >= good);
     const bestAvailableScore = matchingJobs.reduce((best, job) => Math.max(best, catalog.matches.get(job.id)?.score ?? 0), 0);
     const results = showAllJobs ? matchingJobs : strongMatches;
     const locations = [...new Set(pool.map(jobLocationKey))].filter((l) => l !== "Remote").sort();
     return { results, matchingJobs, bestAvailableScore, skills: topSkills(pool, 30), locations, hiddenCount };
-  }, [catalog, filters, sort, includeDemo, hiddenJobIds, showHidden, showAllJobs]);
+  }, [catalog, filters, sort, includeDemo, hiddenJobIds, showHidden, showAllJobs, good]);
   const demoCount = catalog ? catalog.allOpenJobs.length - catalog.jobs.length : 0;
   useImpressions((derived?.results ?? []).slice(0, 20).map((j) => j.id), "jobs");
+
+  // a new search, filter or view starts again from the top of the list
+  const listKey = JSON.stringify([filters, sort, showAllJobs, includeDemo, showHidden]);
+  const [lastKey, setLastKey] = useState(listKey);
+  if (lastKey !== listKey) {
+    setLastKey(listKey);
+    setShown(PAGE);
+  }
 
   const active = countActive(filters);
   const activeChips = useMemo(() => chipsFor(filters, catalog?.companyMap), [filters, catalog]);
@@ -88,24 +105,22 @@ export default function Jobs() {
     <>
       <PageHeader
         title="Discover jobs"
-        description="Start with roles scoring above 75% for your profile. Switch to all jobs whenever you want to explore more."
+        description="Every open role, scored against your profile. Best matches come first."
         actions={
-          <ButtonLink to="/apply-anywhere" variant="secondary" size="sm">
-            Found a job elsewhere? Paste its link
+          <ButtonLink to="/apply-anywhere" variant="secondary" size="sm" className="max-sm:hidden">
+            Paste a job link
           </ButtonLink>
         }
       />
 
       {catalog && !catalog.hasLive && (
         <Notice className="mb-5" icon={<Info className="size-4" />}>
-          All listings on this page are <strong className="font-semibold">simulated demo records</strong> — not verified live
-          vacancies. Each card's source link points to the company's real, verified career page.
+          These are <strong className="font-semibold">demo listings</strong>, not live vacancies. Each links to the company's real careers page.
         </Notice>
       )}
       {catalog?.hasLive && includeDemo && (
         <Notice className="mb-5" icon={<Info className="size-4" />}>
-          Demo listings are included. They're labelled <strong className="font-semibold">Demo</strong> and aren't real
-          vacancies.
+          Demo listings are included and labelled <strong className="font-semibold">Demo</strong>. They aren't real vacancies.
         </Notice>
       )}
 
@@ -130,7 +145,7 @@ export default function Jobs() {
           <Button variant="secondary" className="lg:hidden" onClick={() => setDrawer(true)} leftIcon={<SlidersHorizontal className="size-4" />}>
             Filters{active ? ` · ${active}` : ""}
           </Button>
-          <Button variant="secondary" className="hidden lg:inline-flex" onClick={() => setShowFilters((shown) => !shown)} leftIcon={<SlidersHorizontal className="size-4" />} aria-expanded={showFilters}>
+          <Button variant="secondary" className="max-lg:hidden" onClick={() => setShowFilters((shown) => !shown)} leftIcon={<SlidersHorizontal className="size-4" />} aria-expanded={showFilters}>
             {showFilters ? "Hide filters" : "Filters"}{active ? ` · ${active}` : ""}
           </Button>
         </div>
@@ -142,7 +157,7 @@ export default function Jobs() {
             <div className="mb-4 flex items-center justify-between">
               <p className="text-[13px] font-semibold text-ink-900">Filters</p>
               {active > 0 && (
-                <button onClick={clearAll} className="text-[12.5px] font-medium text-ink-500 hover:text-ink-900">
+                <button onClick={clearAll} className="text-[13px] font-medium text-ink-500 hover:text-ink-900">
                   Clear all
                 </button>
               )}
@@ -158,22 +173,22 @@ export default function Jobs() {
             <div className="mr-2 inline-flex rounded-lg border border-ink-200 bg-white p-1" role="group" aria-label="Job match filter">
               <button
                 type="button"
-                aria-pressed={!showAllJobs}
-                onClick={() => setShowAllJobs(false)}
-                className={cn("rounded-md px-3 py-1.5 text-[12.5px] font-medium transition", !showAllJobs ? "bg-ink-950 text-white" : "text-ink-600 hover:bg-ink-50")}
-              >
-                Strong matches <span className="ml-1 opacity-75">76%+</span>
-              </button>
-              <button
-                type="button"
                 aria-pressed={showAllJobs}
                 onClick={() => setShowAllJobs(true)}
-                className={cn("rounded-md px-3 py-1.5 text-[12.5px] font-medium transition", showAllJobs ? "bg-ink-950 text-white" : "text-ink-600 hover:bg-ink-50")}
+                className={cn("min-h-9 rounded-md px-3 py-1.5 text-[13px] font-medium transition", showAllJobs ? "bg-ink-950 text-white" : "text-ink-600 hover:bg-ink-50")}
               >
                 All jobs
               </button>
+              <button
+                type="button"
+                aria-pressed={!showAllJobs}
+                onClick={() => setShowAllJobs(false)}
+                className={cn("min-h-9 rounded-md px-3 py-1.5 text-[13px] font-medium transition", !showAllJobs ? "bg-ink-950 text-white" : "text-ink-600 hover:bg-ink-50")}
+              >
+                Good matches <span className="ml-1 opacity-75">{good}%+</span>
+              </button>
             </div>
-            <p className="mr-1 text-[13.5px] text-ink-600">
+            <p className="mr-1 text-[14px] text-ink-600">
               {derived ? (
                 <>
                   <span className="font-semibold text-ink-950 tabular-nums">{derived.results.length}</span>{" "}
@@ -194,7 +209,7 @@ export default function Jobs() {
               </button>
             ))}
             {derived && derived.hiddenCount > 0 && (
-              <label className="ml-auto inline-flex cursor-pointer items-center gap-2 text-[12.5px] text-ink-600">
+              <label className="ml-auto inline-flex cursor-pointer items-center gap-2 text-[13px] text-ink-600">
                 <input
                   type="checkbox"
                   className="size-3.5 accent-ink-900"
@@ -207,7 +222,7 @@ export default function Jobs() {
             {catalog?.hasLive && demoCount > 0 && (
               <label
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-2 text-[12.5px] text-ink-600",
+                  "inline-flex cursor-pointer items-center gap-2 text-[13px] text-ink-600",
                   !(derived && derived.hiddenCount > 0) && "ml-auto",
                 )}
               >
@@ -233,7 +248,7 @@ export default function Jobs() {
           ) : derived.results.length === 0 && !showAllJobs && derived.matchingJobs.length > 0 ? (
             <EmptyState
               icon={<Sparkles className="size-5" />}
-              title="No strong matches right now"
+              title="No good matches right now"
               description={`Your closest role is ${derived.bestAvailableScore}%. Add relevant skills or experience to your profile, or browse all ${derived.matchingJobs.length} available ${derived.matchingJobs.length === 1 ? "role" : "roles"}.`}
               action={
                 <div className="flex flex-wrap justify-center gap-2">
@@ -248,17 +263,27 @@ export default function Jobs() {
               title="No openings match these filters"
               description="Try removing a filter or broadening your search. New openings are added as company career pages are checked."
               action={
-                <Button variant="secondary" onClick={() => { setFilters(DEFAULT_FILTERS); setSort("match"); setShowAllJobs(false); }}>
+                <Button variant="secondary" onClick={() => { setFilters(DEFAULT_FILTERS); setSort("match"); setShowAllJobs(true); }}>
                   Reset search & filters
                 </Button>
               }
             />
           ) : (
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              {derived.results.map((j) => (
-                <JobCard key={j.id} job={j} company={catalog.companyMap.get(j.companyId)!} match={catalog.matches.get(j.id)} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                {derived.results.slice(0, shown).map((j) => (
+                  <JobCard key={j.id} job={j} company={catalog.companyMap.get(j.companyId)!} match={catalog.matches.get(j.id)} headingLevel={2} />
+                ))}
+              </div>
+              {derived.results.length > shown && (
+                <div className="mt-6 flex justify-center">
+                  <Button variant="secondary" onClick={() => setShown((n) => n + PAGE)}>
+                    Show {Math.min(PAGE, derived.results.length - shown)} more
+                    <span className="text-ink-500"> · {derived.results.length - shown} left</span>
+                  </Button>
+                </div>
+              )}
+            </>
           )}
         </section>
       </div>

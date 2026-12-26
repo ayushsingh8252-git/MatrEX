@@ -10,6 +10,7 @@ import { useAppState } from "@/store/AppState";
 import { PageHeader } from "@/components/layout/AppLayout";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
+import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState, Notice, Skeleton } from "@/components/ui/Feedback";
 import { ContactList } from "@/components/contacts/ContactList";
 import { formatRelative } from "@/lib/date";
@@ -82,12 +83,14 @@ export default function ReachOut() {
             Reach <span className="text-signal-600 italic">out.</span>
           </>
         }
-        description="Companies whose open roles match you, and the people they list on their own websites to contact about jobs. Every contact shows where it was found and when it was last checked."
+        description="The people companies list on their own websites to contact about jobs, at companies whose open roles match you."
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">
         <div className="min-w-0 space-y-4">
-          {/* summary */}
+          {/* summary and filters only once there is something to count or narrow */}
+          {(!data || companies.length > 0) && (
+          <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat icon={Building2} label="Companies to reach" value={data ? data.totalCompanies : undefined} hint="open roles match you" />
             <Stat icon={UserRound} label="With an HR contact" value={data ? withHr : undefined} hint={data && !all && data.totalCompanies > companies.length ? `of today's ${companies.length}` : "HR or careers"} />
@@ -116,18 +119,20 @@ export default function ReachOut() {
               ]}
             />
             {cities.length > 1 && (
-              <select value={city} onChange={(e) => setCity(e.target.value)} className="h-8 rounded-lg border border-ink-200 bg-white px-2 text-[12.5px] text-ink-700" aria-label="City">
+              <select value={city} onChange={(e) => setCity(e.target.value)} className="h-10 rounded-lg border border-ink-200 bg-white px-2 text-[13px] text-ink-700 sm:h-8" aria-label="City">
                 <option value="">All cities</option>
                 {cities.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </select>
             )}
-            <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-ink-200 px-2.5">
+            <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-ink-200 px-2.5 sm:h-8">
               <Search className="size-3.5 text-ink-400" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Company or role" className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Company or role" aria-label="Search companies or roles" className="min-w-0 flex-1 bg-transparent text-[13px] outline-none" />
             </label>
           </div>
+          </>
+          )}
 
           {error && <Notice icon={<Info className="size-4" />}>Couldn't load contacts. Refresh to try again.</Notice>}
           {!data && !error && [0, 1, 2].map((i) => <Skeleton key={i} className="h-40 w-full rounded-xl" />)}
@@ -135,7 +140,8 @@ export default function ReachOut() {
             <EmptyState
               icon={<Users className="size-5" />}
               title="No companies to reach yet"
-              description="This fills in as MATRIX reads company websites for contacts and finds open roles that match your profile. Adding skills and preferred roles on your Resume page helps."
+              description="This fills in as MATRIX finds open roles that match you at companies that publish a contact. More skills and preferred roles on your profile mean more matches."
+              action={<ButtonLink to="/profile" variant="secondary">Update my profile</ButtonLink>}
             />
           )}
           {data && companies.length > 0 && shown.length === 0 && <p className="px-1 text-[13px] text-ink-500">Nothing matches these filters.</p>}
@@ -150,7 +156,7 @@ export default function ReachOut() {
             </button>
           )}
           {data && companies.length > 0 && (
-            <p className="px-1 text-[11.5px] leading-relaxed text-ink-400">
+            <p className="px-1 text-[12px] leading-relaxed text-ink-400">
               Only contacts each company publishes on its own website, re-checked weekly; anything not seen for {data.freshDays} days is hidden, and a reported
               bounce hides it at once. Write to people one at a time about a real opening: you can mark up to {data.dailyLimit} a day.
             </p>
@@ -161,8 +167,8 @@ export default function ReachOut() {
           <HiringActivityCard />
           <TrendsCard />
           <Card className="p-5">
-            <p className="text-[13.5px] font-semibold text-ink-950">Reaching out well</p>
-            <ul className="mt-2 space-y-1.5 text-[12.5px] leading-relaxed text-ink-600">
+            <p className="text-[14px] font-semibold text-ink-950">Reaching out well</p>
+            <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-ink-600">
               <li>Name the role you saw and one reason you fit it, in three or four lines.</li>
               <li>Write to the HR or careers contact first; a founder only at small companies.</li>
               <li>Attach your resume; send one follow-up after a week, not more.</li>
@@ -183,7 +189,7 @@ function Stat({ icon: Icon, label, value, hint }: { icon: typeof Users; label: s
         <Icon className="size-3.5 text-ink-400" />
       </div>
       {value === undefined ? <Skeleton className="mt-2 h-7 w-10" /> : <p className="mt-2 text-[26px] leading-none font-semibold text-ink-950 tabular-nums">{value}</p>}
-      <p className="mt-1.5 text-[11.5px] text-ink-500">{hint}</p>
+      <p className="mt-1.5 text-[12px] text-ink-500">{hint}</p>
     </div>
   );
 }
@@ -195,7 +201,7 @@ function Segmented<T extends string>({ value, onChange, options }: { value: T; o
         <button
           key={v}
           onClick={() => onChange(v)}
-          className={cn("rounded-md px-2.5 py-1 text-[12.5px] font-medium transition", value === v ? "bg-white text-ink-950 shadow-sm" : "text-ink-500 hover:text-ink-900")}
+          className={cn("min-h-9 rounded-md px-2.5 py-1 text-[13px] font-medium transition sm:min-h-0", value === v ? "bg-white text-ink-950 shadow-sm" : "text-ink-500 hover:text-ink-900")}
         >
           {l}
         </button>
@@ -218,8 +224,8 @@ function CompanyCard({ c, logo, onChange }: { c: Company; logo?: Parameters<type
             <Link to={`/companies/${c.companyId}`} className="text-[15px] font-semibold text-ink-950 hover:underline">
               {c.company}
             </Link>
-            {done && <span className="rounded-full bg-signal-50 px-2 py-0.5 text-[11px] font-medium text-signal-700 ring-1 ring-signal-200">Contacted</span>}
-            {!done && isNew && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 ring-1 ring-sky-200">New contact</span>}
+            {done && <span className="rounded-full bg-signal-50 px-2 py-0.5 text-[12px] font-medium text-signal-700 ring-1 ring-signal-200">Contacted</span>}
+            {!done && isNew && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[12px] font-medium text-sky-700 ring-1 ring-sky-200">New contact</span>}
           </div>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-ink-500">
             {c.city && (
@@ -235,13 +241,13 @@ function CompanyCard({ c, logo, onChange }: { c: Company; logo?: Parameters<type
         </div>
         <div className="text-right">
           <p className="text-[20px] leading-none font-semibold text-ink-950 tabular-nums">{c.bestScore}%</p>
-          <p className="text-[11px] text-ink-400">best match</p>
+          <p className="text-[12px] text-ink-400">best match</p>
         </div>
       </div>
 
       <div className="border-t border-ink-100 bg-ink-50/50 px-4 py-2.5">
-        <p className="text-[11px] font-semibold tracking-wide text-ink-500 uppercase">Why reach out</p>
-        <ul className="mt-1 space-y-0.5 text-[12.5px]">
+        <p className="text-[12px] font-semibold tracking-wide text-ink-500 uppercase">Why reach out</p>
+        <ul className="mt-1 space-y-0.5 text-[13px]">
           {c.jobs.map((j) => (
             <li key={j.id} className="flex items-center justify-between gap-3">
               <Link to={`/jobs/${j.id}`} className="truncate text-ink-800 hover:underline">
@@ -264,7 +270,7 @@ function CompanyCard({ c, logo, onChange }: { c: Company; logo?: Parameters<type
             if (list.length === 0) return null;
             return (
               <div key={g.title} className="mt-2">
-                <p className="text-[11px] font-medium text-ink-400">{g.title}</p>
+                <p className="text-[12px] font-medium text-ink-400">{g.title}</p>
                 <ContactList contacts={list} company={c.company} jobTitle={c.jobs[0]?.title} onChange={onChange} />
               </div>
             );
@@ -292,15 +298,15 @@ function HiringActivityCard() {
         </div>
         {data.busiest.length > 0 && (
           <div>
-            <p className="mb-1 text-[11px] font-semibold tracking-wide text-ink-500 uppercase">Most new roles this week</p>
-            <ul className="space-y-1.5 text-[12.5px]">
+            <p className="mb-1 text-[12px] font-semibold tracking-wide text-ink-500 uppercase">Most new roles this week</p>
+            <ul className="space-y-1.5 text-[13px]">
               {data.busiest.map((b) => (
                 <li key={b.companyId}>
                   <Link to={`/companies/${b.companyId}`} className="font-medium text-ink-900 hover:underline">
                     {b.company}
                   </Link>{" "}
                   <span className="text-ink-500">posted {b.newRoles} new role{b.newRoles === 1 ? "" : "s"}</span>
-                  <span className="block truncate text-[11.5px] text-ink-400">{b.titles.join(" · ")}</span>
+                  <span className="block truncate text-[12px] text-ink-400">{b.titles.join(" · ")}</span>
                 </li>
               ))}
             </ul>
@@ -308,20 +314,20 @@ function HiringActivityCard() {
         )}
         {data.newest.length > 0 && (
           <div>
-            <p className="mb-1 text-[11px] font-semibold tracking-wide text-ink-500 uppercase">Just posted</p>
-            <ul className="space-y-1 text-[12.5px]">
+            <p className="mb-1 text-[12px] font-semibold tracking-wide text-ink-500 uppercase">Just posted</p>
+            <ul className="space-y-1 text-[13px]">
               {data.newest.map((j) => (
                 <li key={j.id} className="flex items-baseline justify-between gap-2">
                   <Link to={`/jobs/${j.id}`} className="truncate text-ink-800 hover:underline">
                     {j.title} <span className="text-ink-400">· {j.company}</span>
                   </Link>
-                  <span className="shrink-0 text-[11px] text-ink-400">{formatRelative(j.foundAt)}</span>
+                  <span className="shrink-0 text-[12px] text-ink-400">{formatRelative(j.foundAt)}</span>
                 </li>
               ))}
             </ul>
           </div>
         )}
-        {data.sample && <p className="text-[11.5px] text-amber-700">These are sample listings: real ones appear after the first crawl.</p>}
+        {data.sample && <p className="text-[12px] text-amber-700">These are sample listings: real ones appear after the first crawl.</p>}
       </div>
     </Card>
   );
@@ -331,7 +337,7 @@ function Mini({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-lg bg-ink-50 px-2 py-2">
       <p className="text-[18px] leading-none font-semibold text-ink-950 tabular-nums">{value}</p>
-      <p className="mt-1 text-[11px] text-ink-500">{label}</p>
+      <p className="mt-1 text-[12px] text-ink-500">{label}</p>
     </div>
   );
 }
@@ -348,7 +354,7 @@ function TrendsCard() {
         {data.trends.length > 0 && (
           <ul className="space-y-2">
             {data.trends.map((t) => (
-              <li key={t.roleKind} className="text-[12.5px]">
+              <li key={t.roleKind} className="text-[13px]">
                 <div className="flex items-baseline justify-between">
                   <span className="font-medium text-ink-900 capitalize">{roleKindLabel(t.roleKind)}</span>
                   <span className="text-ink-500 tabular-nums">
@@ -358,14 +364,14 @@ function TrendsCard() {
                 <span className="mt-1 block h-1.5 rounded-full bg-ink-100">
                   <span className="block h-1.5 rounded-full bg-signal-500" style={{ width: `${(t.jobs / max) * 100}%` }} />
                 </span>
-                {t.salary && <span className="mt-0.5 block text-[11.5px] text-ink-400">Typical pay {payRange(t.salary)} (from {t.salary.listings} listings)</span>}
-                {t.topSkills.length > 0 && <span className="block text-[11.5px] text-ink-400">Most asked: {t.topSkills.slice(0, 4).map((s) => s.skill).join(", ")}</span>}
+                {t.salary && <span className="mt-0.5 block text-[12px] text-ink-400">Typical pay {payRange(t.salary)} (from {t.salary.listings} listings)</span>}
+                {t.topSkills.length > 0 && <span className="block text-[12px] text-ink-400">Most asked: {t.topSkills.slice(0, 4).map((s) => s.skill).join(", ")}</span>}
               </li>
             ))}
           </ul>
         )}
         {data.salary?.salary && (
-          <p className="rounded-lg bg-ink-50 px-3 py-2 text-[12.5px] text-ink-700">
+          <p className="rounded-lg bg-ink-50 px-3 py-2 text-[13px] text-ink-700">
             For your kind of role ({roleKindLabel(data.salary.roleKind)}{data.salary.city ? `, ${data.salary.city}` : ""}): typically{" "}
             <b>{payRange(data.salary.salary)}</b>, from {data.salary.salary.listings} listings.
           </p>

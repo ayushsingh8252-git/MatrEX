@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ExternalLink, Send, Unlink } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Notice, Skeleton } from "@/components/ui/Feedback";
+import { Notice } from "@/components/ui/Feedback";
 import { Switch } from "@/components/ui/Form";
 import { useAppState } from "@/store/AppState";
 import { api, ApiError, type TelegramStatus } from "@/services/api";
@@ -105,6 +105,9 @@ export function TelegramCard() {
     }
   };
 
+  // a server without a bot has nothing to offer here, so the card stays out of the way
+  if (!loadError && (!status || !status.available)) return null;
+
   return (
     <Card>
       <CardHeader
@@ -113,12 +116,7 @@ export function TelegramCard() {
         action={<Send className="size-4 text-ink-400" />}
       />
       <div className="space-y-4 px-5 pt-3 pb-5">
-        {!status && !loadError && <Skeleton className="h-10 w-full" />}
         {loadError && <Notice tone="ink">{loadError}</Notice>}
-
-        {status && !status.available && (
-          <Notice tone="ink">Telegram alerts aren't set up on this server yet.</Notice>
-        )}
 
         {status?.available && !status.connected && (
           <>
@@ -148,7 +146,7 @@ export function TelegramCard() {
                 <p className="text-[14px] font-medium text-ink-900">
                   Connected{status.telegramUsername ? ` as @${status.telegramUsername}` : ""}
                 </p>
-                <p className="text-[12.5px] text-ink-500">
+                <p className="text-[13px] text-ink-500">
                   {status.linkedAt ? `Since ${formatDate(status.linkedAt)}. ` : ""}
                   {status.botUsername && (
                     <a

@@ -121,7 +121,7 @@ export default function ApplyAnywhere() {
     <div>
       <PageHeader
         title="Apply Anywhere"
-        description="Paste the link of a job on any company's career page or job board. MATRIX reads it, checks it against your profile and prepares the application. Nothing is sent until you approve it."
+        description="Paste a job link from any careers page or job board. MATRIX reads it and prepares the application. Nothing is sent until you approve it."
       />
 
       <Card className="p-5">
@@ -148,9 +148,8 @@ export default function ApplyAnywhere() {
             {addError}
           </p>
         )}
-        <p className="mt-3 text-[12.5px] leading-relaxed text-ink-500">
-          Read straight from Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday links. Other career pages are read from the job data they publish; when a page
-          doesn't say enough, you fill in the rest. MATRIX only opens public web pages, never private or internal addresses.
+        <p className="mt-3 text-[13px] leading-relaxed text-ink-500">
+          Works best with Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday links. If a page doesn't say enough, you fill in the rest.
         </p>
       </Card>
 
@@ -163,7 +162,7 @@ export default function ApplyAnywhere() {
               <EmptyState
                 icon={<Link2 className="size-5 text-ink-500" />}
                 title="Paste a job link to start"
-                description="You'll see what MATRIX read, how well it matches your profile, and whether you've applied there before. Then prepare the application with the agent."
+                description="You'll see what MATRIX read, how well it matches you, and whether you've applied there before."
               />
             </Card>
           )}
@@ -186,7 +185,7 @@ export default function ApplyAnywhere() {
                     )}
                   >
                     <span className="block truncate text-[13px] font-medium text-ink-900">{l.title ?? l.url}</span>
-                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-500">
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-500">
                       <Badge tone={tone}>{label}</Badge>
                       {l.applicationStatus && <Badge tone="outline">{l.applicationStatus}</Badge>}
                       <span className="truncate">{l.company ?? l.ats}</span>
@@ -354,7 +353,7 @@ function LinkDetail({ id, onChanged, onRemoved }: { id: string; onChanged: () =>
           <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600" />
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-medium text-ink-900">MATRIX couldn't read this job</p>
-            <p className="mt-1 text-[13.5px] text-ink-600">{link.error}</p>
+            <p className="mt-1 text-[14px] text-ink-600">{link.error}</p>
             {sourceLine}
             <div className="mt-4 flex flex-wrap gap-2">
               {link.canRetry && (
@@ -403,7 +402,7 @@ function LinkDetail({ id, onChanged, onRemoved }: { id: string; onChanged: () =>
         {link.match && <MatchRing score={link.match.score} size={56} />}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-500">
+      <div className="mt-4 flex flex-wrap items-center gap-2 text-[13px] text-ink-500">
         {confidence && <Badge tone={confidenceTone}>{confidence}</Badge>}
         {link.method && <span>Read from {METHOD[link.method] ?? link.method}.</span>}
         {link.canEdit && (
@@ -453,7 +452,7 @@ function LinkDetail({ id, onChanged, onRemoved }: { id: string; onChanged: () =>
 
       {link.match && (link.match.matchedSkills.length > 0 || link.match.missingSkills.length > 0) && (
         <div className="mt-5">
-          <h3 className="text-[12.5px] font-semibold tracking-wide text-ink-500 uppercase">Against your profile</h3>
+          <h3 className="text-[13px] font-semibold tracking-wide text-ink-500 uppercase">Against your profile</h3>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {link.match.matchedSkills.map((s) => (
               <Badge key={s} tone="signal">
@@ -471,8 +470,8 @@ function LinkDetail({ id, onChanged, onRemoved }: { id: string; onChanged: () =>
 
       {job.summary && (
         <div className="mt-5">
-          <h3 className="text-[12.5px] font-semibold tracking-wide text-ink-500 uppercase">About the role</h3>
-          <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-700">{job.summary}</p>
+          <h3 className="text-[13px] font-semibold tracking-wide text-ink-500 uppercase">About the role</h3>
+          <p className="mt-1.5 text-[14px] leading-relaxed text-ink-700">{job.summary}</p>
           {job.responsibilities.length > 0 && (
             <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] text-ink-600">
               {job.responsibilities.slice(0, 6).map((r) => (
@@ -486,7 +485,7 @@ function LinkDetail({ id, onChanged, onRemoved }: { id: string; onChanged: () =>
       <div className="mt-6 border-t border-ink-100 pt-5">
         {link.application ? (
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[13.5px] text-ink-700">
+            <span className="text-[14px] text-ink-700">
               Your application: <strong>{link.application.status}</strong>
             </span>
             {sent && <Badge tone={sent[1]}>{sent[0]}</Badge>}
@@ -502,7 +501,7 @@ function LinkDetail({ id, onChanged, onRemoved }: { id: string; onChanged: () =>
           </div>
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="max-w-lg text-[12.5px] leading-relaxed text-ink-500">
+            <p className="max-w-lg text-[13px] leading-relaxed text-ink-500">
               The agent asks for anything missing, prepares your answers and waits for your approval. It presses Submit only after you approve the filled form, and shows
               “Sent” as confirmed only when the company's page confirms it.
             </p>

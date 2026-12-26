@@ -91,32 +91,34 @@ export default function Applications() {
     <>
       <PageHeader
         title="My applications"
-        description="Every role you're pursuing, from prepared to offer — with a timeline of what happened when."
+        description="Every role you're pursuing, and what happened when."
         actions={<ButtonLink to="/jobs" variant="secondary">Find more roles</ButtonLink>}
       />
 
-      <Notice className="mb-5" icon={<Info className="size-4" />}>
-        MATRIX sends an application <strong className="font-semibold">only after you approve it</strong>, and only once.
-        "Sent, not confirmed" means it left MATRIX but the employer's site or mail server gave no proof it arrived;
-        only "Received" has that proof. The other statuses are your own updates.
-      </Notice>
+      <p className="mb-5 flex items-start gap-2 text-[13px] text-ink-600">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-signal-600" />
+        <span>
+          MATRIX sends an application only after you approve it. Only <strong className="font-semibold text-ink-900">Received</strong> means the employer confirmed it arrived.
+        </span>
+      </p>
 
       {/* status tabs */}
       <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <div role="tablist" aria-label="Filter by status" className="flex w-max gap-1 rounded-xl border border-ink-200 bg-white p-1 shadow-card">
-          {(["all", ...APPLICATION_STATUSES] as const).map((s) => (
+          {/* only statuses that hold something, so a phone shows them without scrolling */}
+          {(["all", ...APPLICATION_STATUSES] as const).filter((s) => s === "all" || s === status || (counts.get(s) ?? 0) > 0).map((s) => (
             <button
               key={s}
               role="tab"
               aria-selected={status === s}
               onClick={() => setStatus(s)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium whitespace-nowrap transition",
+                "inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium whitespace-nowrap transition",
                 status === s ? "bg-ink-950 text-white" : "text-ink-600 hover:bg-ink-50 hover:text-ink-950",
               )}
             >
               {s === "all" ? "All" : s}
-              <span className={cn("rounded px-1 text-[11px] tabular-nums", status === s ? "bg-white/15" : "bg-ink-100 text-ink-500")}>
+              <span className={cn("rounded px-1 text-[12px] tabular-nums", status === s ? "bg-white/15" : "bg-ink-100 text-ink-500")}>
                 {counts.get(s) ?? 0}
               </span>
             </button>
@@ -212,14 +214,14 @@ function Row({ app, catalog, active, onSelect }: { app: Application; catalog: Ca
       <CompanyLogo company={company} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-semibold text-ink-950">{job.title}</p>
-        <p className="truncate text-[12.5px] text-ink-500">
+        <p className="truncate text-[13px] text-ink-500">
           {company.name} · {app.appliedAt ? `Applied ${formatDate(app.appliedAt)}` : `Created ${formatDate(app.createdAt)}`}
         </p>
       </div>
       <div className="hidden flex-col items-end gap-1 sm:flex">
         <StatusBadge status={app.status} />
         <DeliveryBadge delivery={app.delivery} />
-        <span className="text-[11.5px] text-ink-400">Updated {formatRelative(app.updatedAt)}</span>
+        <span className="text-[12px] text-ink-400">Updated {formatRelative(app.updatedAt)}</span>
       </div>
       <div className="sm:hidden">
         <StatusBadge status={app.status} />
@@ -290,21 +292,31 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
           </div>
         </div>
 
-        {/* stepper */}
+        {/* stepper: six bars, and one readable line instead of six squeezed labels */}
         <ol className="mt-5 grid grid-cols-6 gap-1" aria-label="Pipeline progress">
           {PIPELINE.map((s, i) => {
             const reached = app.status === "Rejected" ? i <= reachedBeforeReject : i <= stepIndex;
             return (
-              <li key={s} className="space-y-1.5" title={s}>
+              <li key={s} title={s}>
                 <span className={cn("block h-1.5 rounded-full", reached ? (app.status === "Rejected" ? "bg-ink-400" : "bg-signal-500") : "bg-ink-100")} />
-                <span className={cn("block truncate text-[10px]", reached ? "text-ink-700" : "text-ink-400")}>{s}</span>
+                <span className="sr-only">{s}{reached ? " (done)" : ""}</span>
               </li>
             );
           })}
         </ol>
+        <p className="mt-2 text-[13px] text-ink-600">
+          {app.status === "Rejected" ? (
+            "Closed: this one isn't going ahead."
+          ) : (
+            <>
+              Step {stepIndex + 1} of {PIPELINE.length}: <span className="font-medium text-ink-900">{app.status}</span>
+              {stepIndex + 1 < PIPELINE.length && <span className="text-ink-500"> · next, {PIPELINE[stepIndex + 1]}</span>}
+            </>
+          )}
+        </p>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-ink-100 p-5 text-[12.5px]">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-ink-100 p-5 text-[13px]">
         <Item label="Created">{formatDate(app.createdAt)}</Item>
         <Item label="Applied">{app.appliedAt ? formatDate(app.appliedAt) : "—"}</Item>
         <Item label="Location">{job.location}</Item>
@@ -330,7 +342,7 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
           )
         )}
         {lastRun && !AGENT_ACTIVE.includes(lastRun.status) && (
-          <Link to={`/agent/${lastRun.id}`} className="block text-center text-[12.5px] text-ink-500 hover:text-ink-900">
+          <Link to={`/agent/${lastRun.id}`} className="block text-center text-[13px] text-ink-500 hover:text-ink-900">
             See what the agent did
           </Link>
         )}
@@ -375,7 +387,7 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
           </ButtonAnchor>
         </div>
         {confirmRemove ? (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12.5px] text-red-800">
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
             Remove from tracker?
             <span className="flex gap-1.5">
               <Button size="sm" variant="secondary" onClick={() => setConfirmRemove(false)}>
@@ -393,7 +405,7 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
             </span>
           </div>
         ) : (
-          <button onClick={() => setConfirmRemove(true)} className="inline-flex items-center gap-1.5 text-[12.5px] text-ink-500 hover:text-red-600">
+          <button onClick={() => setConfirmRemove(true)} className="inline-flex items-center gap-1.5 text-[13px] text-ink-500 hover:text-red-600">
             <Trash2 className="size-3.5" /> Remove from tracker
           </button>
         )}
@@ -401,7 +413,7 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
 
       {/* timeline */}
       <div className="p-5">
-        <h3 className="text-[13px] font-semibold text-ink-950">Timeline</h3>
+        <h2 className="text-[14px] font-semibold text-ink-950">Timeline</h2>
         <ol className="relative mt-4 space-y-4 border-l border-ink-200 pl-5">
           {[...app.timeline].reverse().map((e, i) => (
             <li key={`${e.status}-${e.at}`} className="relative">
@@ -413,9 +425,9 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
               />
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13px] font-medium text-ink-900">{e.status}</p>
-                <time className="text-[11.5px] text-ink-400">{formatDateTime(e.at)}</time>
+                <time className="text-[12px] text-ink-400">{formatDateTime(e.at)}</time>
               </div>
-              <p className="mt-0.5 text-[12.5px] text-ink-500">{e.note}</p>
+              <p className="mt-0.5 text-[13px] text-ink-500">{e.note}</p>
             </li>
           ))}
         </ol>
@@ -443,7 +455,7 @@ function ApplicationDetail({ app, catalog }: { app: Application; catalog: Catalo
           </>
         }
       >
-        <div className="space-y-4 text-[13.5px] leading-relaxed text-ink-600">
+        <div className="space-y-4 text-[14px] leading-relaxed text-ink-600">
           <Notice icon={<Info className="size-4" />}>
             Use this if you applied on your own. To have the Application Agent fill the form for you, use Apply with MATRIX — it
             waits for your approval before anything is submitted.

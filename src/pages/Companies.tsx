@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BadgeCheck, Building2, Info, MapPin, Search, SearchX } from "lucide-react";
+import { Info, Search, SearchX } from "lucide-react";
 import { INDIAN_CITIES, INDIAN_STATES, type CompanyCity, type IndianState, type Industry } from "@/types";
 import { useCatalog } from "@/hooks/useCatalog";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -9,21 +9,36 @@ import { Chip, Input, Select } from "@/components/ui/Form";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState, Notice } from "@/components/ui/Feedback";
 import { formatDate } from "@/lib/date";
+import { pluralize } from "@/lib/format";
 import { GUJARAT_VERIFIED_ON } from "@/data/companies";
 
 type SortKey = "name" | "roles";
-type CareerFilter = "all" | "verified" | "not_verified";
+
+/** How many cards to add each time: a few screens on a phone, not eighty. */
+const PAGE = 24;
 
 export default function Companies() {
   useDocumentTitle("Companies");
   const { catalog, loading, error, reload } = useCatalog();
   const [q, setQ] = useState("");
   const [industry, setIndustry] = useState<Industry | "all">("all");
-  const [career, setCareer] = useState<CareerFilter>("all");
-  const [hqOnly, setHqOnly] = useState(false);
   const [stateFilter, setStateFilter] = useState<IndianState | "all">("all");
   const [city, setCity] = useState<CompanyCity | "all">("all");
-  const [sort, setSort] = useState<SortKey>("name");
+  const [hiringOnly, setHiringOnly] = useState(true);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [sort, setSort] = useState<SortKey>("roles");
+  const [shown, setShown] = useState(PAGE);
+
+  const openRoles = useMemo(() => {
+    const counts = new Map<string, number>();
+    catalog?.companies.forEach((c) =>
+      counts.set(c.id, catalog.jobsByCompany.get(c.id)?.filter((j) => j.status === "open").length ?? 0),
+    );
+    return counts;
+  }, [catalog]);
+  const hiringCount = useMemo(() => [...openRoles.values()].filter((n) => n > 0).length, [openRoles]);
+  // with no open roles anywhere the toggle would empty the page, so it only applies when someone is hiring
+  const onlyHiring = hiringOnly && hiringCount > 0;
 
   const industries = useMemo(() => {
     if (!catalog) return [];
@@ -34,134 +49,123 @@ export default function Companies() {
 
   const states = useMemo(() => {
     if (!catalog) return [];
-    return INDIAN_STATES.map((name) => [
-      name,
-      catalog.companies.filter((c) => (c.state ?? "Gujarat") === name).length,
-    ] as const).filter(([, count]) => count > 0);
+    return INDIAN_STATES.filter((name) => catalog.companies.some((c) => (c.state ?? "Gujarat") === name));
   }, [catalog]);
 
   const cities = useMemo(() => {
     if (!catalog) return [];
-    return INDIAN_CITIES.map((name) => [
-      name,
-      catalog.companies.filter(
-        (c) => c.city === name && (stateFilter === "all" || (c.state ?? "Gujarat") === stateFilter),
-      ).length,
-    ] as const).filter(([, count]) => count > 0);
+    return INDIAN_CITIES.filter((name) =>
+      catalog.companies.some((c) => c.city === name && (stateFilter === "all" || (c.state ?? "Gujarat") === stateFilter)),
+    );
   }, [catalog, stateFilter]);
 
   const results = useMemo(() => {
     if (!catalog) return [];
     const term = q.trim().toLowerCase();
-    const openRoles = (id: string) => catalog.jobsByCompany.get(id)?.filter((j) => j.status === "open").length ?? 0;
     return catalog.companies
       .filter((c) => {
         if (term && ![c.name, c.industry, c.city, c.description, ...c.tags].join(" ").toLowerCase().includes(term)) return false;
         if (industry !== "all" && c.industry !== industry) return false;
-        if (career !== "all" && c.careerPageStatus !== career) return false;
-        if (hqOnly && c.presence !== "Headquarters") return false;
+        if (verifiedOnly && c.careerPageStatus !== "verified") return false;
+        if (onlyHiring && !openRoles.get(c.id)) return false;
         if (stateFilter !== "all" && (c.state ?? "Gujarat") !== stateFilter) return false;
         if (city !== "all" && c.city !== city) return false;
         return true;
       })
-      .map((c) => ({ company: c, roles: openRoles(c.id) }))
-      .sort((a, b) => (sort === "roles" ? b.roles - a.roles : a.company.name.localeCompare(b.company.name)));
-  }, [catalog, q, industry, career, hqOnly, stateFilter, city, sort]);
+      .map((c) => ({ company: c, roles: openRoles.get(c.id) ?? 0 }))
+      .sort((a, b) => (sort === "roles" && b.roles !== a.roles ? b.roles - a.roles : a.company.name.localeCompare(b.company.name)));
+  }, [catalog, q, industry, verifiedOnly, onlyHiring, openRoles, stateFilter, city, sort]);
 
-  const stats = catalog && {
-    total: catalog.companies.length,
-    verified: catalog.companies.filter((c) => c.careerPageStatus === "verified").length,
-    hq: catalog.companies.filter((c) => c.presence === "Headquarters").length,
-    industries: industries.length,
-  };
+  // a new search or filter starts again from the top of the list
+  const filterKey = [q, industry, verifiedOnly, onlyHiring, stateFilter, city, sort].join("|");
+  const [lastKey, setLastKey] = useState(filterKey);
+  if (lastKey !== filterKey) {
+    setLastKey(filterKey);
+    setShown(PAGE);
+  }
 
   const reset = () => {
     setQ("");
     setIndustry("all");
-    setCareer("all");
-    setHqOnly(false);
     setStateFilter("all");
     setCity("all");
+    setHiringOnly(false);
+    setVerifiedOnly(false);
   };
 
   return (
     <>
       <PageHeader
         title="Company directory"
-        description="Digital-first technology companies with researched offices in Gujarat, Karnataka, Tamil Nadu, Telangana, Kerala and Andhra Pradesh — each linked to its official website."
+        description="Tech companies with offices across six Indian states, each checked against its official website."
       />
 
-      <div className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-ink-200 bg-ink-200 md:grid-cols-4">
-        {[
-          { label: "Companies", value: stats?.total, icon: Building2 },
-          { label: "Verified career pages", value: stats?.verified, icon: BadgeCheck },
-          { label: "Headquartered in directory", value: stats?.hq, icon: MapPin },
-          { label: "Industries", value: stats?.industries, icon: Info },
-        ].map(({ label, value, icon: Icon }) => (
-          <div key={label} className="bg-white px-5 py-4">
-            <p className="inline-flex items-center gap-1.5 text-[12.5px] text-ink-500">
-              <Icon className="size-3.5" /> {label}
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight text-ink-950 tabular-nums">{value ?? "—"}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-3 md:flex-row">
+      <div className="flex flex-col gap-3 lg:flex-row">
         <div className="flex-1">
-          <Input icon={<Search className="size-4" />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search companies, technologies, industries" aria-label="Search companies" />
+          <Input icon={<Search className="size-4" />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search companies or technologies" aria-label="Search companies" />
         </div>
-        <div className="grid grid-cols-2 gap-2 md:flex">
-          <Select value={career} onChange={(e) => setCareer(e.target.value as CareerFilter)} aria-label="Career page status" className="md:w-52">
-            <option value="all">All career pages</option>
-            <option value="verified">Career page verified</option>
-            <option value="not_verified">Career page not verified</option>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex">
+          <Select value={industry} onChange={(e) => setIndustry(e.target.value as Industry | "all")} aria-label="Industry" className="lg:w-44">
+            <option value="all">All industries</option>
+            {industries.map(([name, count]) => (
+              <option key={name} value={name}>
+                {name} ({count})
+              </option>
+            ))}
           </Select>
-          <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort companies" className="md:w-44">
-            <option value="name">Sort: A → Z</option>
-            <option value="roles">Sort: Most roles</option>
+          <Select
+            value={stateFilter}
+            onChange={(e) => {
+              setStateFilter(e.target.value as IndianState | "all");
+              setCity("all");
+            }}
+            aria-label="State"
+            className="lg:w-40"
+          >
+            <option value="all">All states</option>
+            {states.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </Select>
+          <Select value={city} onChange={(e) => setCity(e.target.value as CompanyCity | "all")} aria-label="City" className="lg:w-40">
+            <option value="all">All cities</option>
+            {cities.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </Select>
+          <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort companies" className="lg:w-40">
+            <option value="roles">Most open roles</option>
+            <option value="name">A to Z</option>
           </Select>
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <Chip active={industry === "all"} onClick={() => setIndustry("all")}>
-          All industries
-        </Chip>
-        {industries.map(([name, count]) => (
-          <Chip key={name} active={industry === name} onClick={() => setIndustry(industry === name ? "all" : name)}>
-            {name} <span className="opacity-60 tabular-nums">{count}</span>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {hiringCount > 0 && (
+          <Chip active={hiringOnly} onClick={() => setHiringOnly((v) => !v)}>
+            Hiring now <span className="opacity-70 tabular-nums">{hiringCount}</span>
           </Chip>
-        ))}
-        <span className="mx-1 hidden h-5 w-px bg-ink-200 sm:block" />
-        <Chip active={hqOnly} onClick={() => setHqOnly((v) => !v)}>
-          <MapPin className="size-3" /> Headquarters only
+        )}
+        <Chip active={verifiedOnly} onClick={() => setVerifiedOnly((v) => !v)}>
+          Verified careers page
         </Chip>
+        <p className="ml-auto text-[14px] text-ink-600" aria-live="polite">
+          {catalog ? (
+            <>
+              <span className="font-semibold text-ink-950 tabular-nums">{results.length}</span> of{" "}
+              {pluralize(catalog.companies.length, "company", "companies")}
+            </>
+          ) : (
+            "Loading companies…"
+          )}
+        </p>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <Chip active={stateFilter === "all"} onClick={() => setStateFilter("all")}>
-          All states
-        </Chip>
-        {states.map(([name, count]) => (
-          <Chip key={name} active={stateFilter === name} onClick={() => setStateFilter(stateFilter === name ? "all" : name)}>
-            {name} <span className="opacity-60 tabular-nums">{count}</span>
-          </Chip>
-        ))}
-      </div>
-
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <Chip active={city === "all"} onClick={() => setCity("all")}>
-          <MapPin className="size-3" /> All cities
-        </Chip>
-        {cities.map(([name, count]) => (
-          <Chip key={name} active={city === name} onClick={() => setCity(city === name ? "all" : name)}>
-            {name} <span className="opacity-60 tabular-nums">{count}</span>
-          </Chip>
-        ))}
-      </div>
-
-      <div className="mt-6">
+      <div className="mt-5">
         {error ? (
           <ErrorState error={error} onRetry={reload} />
         ) : loading || !catalog ? (
@@ -178,19 +182,28 @@ export default function Companies() {
             action={<Button variant="secondary" onClick={reset}>Clear filters</Button>}
           />
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {results.map(({ company, roles }) => (
-              <CompanyCard key={company.id} company={company} openRoles={roles} live={!!catalog?.hasLive} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {results.slice(0, shown).map(({ company, roles }) => (
+                <CompanyCard key={company.id} company={company} openRoles={roles} live={!!catalog?.hasLive} />
+              ))}
+            </div>
+            {results.length > shown && (
+              <div className="mt-6 flex justify-center">
+                <Button variant="secondary" onClick={() => setShown((n) => n + PAGE)}>
+                  Show {Math.min(PAGE, results.length - shown)} more
+                  <span className="text-ink-500"> · {results.length - shown} left</span>
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
       <Notice tone="ink" className="mt-8" icon={<Info className="size-4" />}>
-        <strong className="font-semibold text-ink-900">How this directory was verified.</strong> Researched on{" "}
-        {formatDate(GUJARAT_VERIFIED_ON)} from each company's official website. A career page is marked verified only when it is
-        linked from the official site and loaded during research; otherwise it is left blank and labelled “not verified”.
-        Presence and city come from official contact pages, office lists or job locations.{" "}
+        <strong className="font-semibold text-ink-900">How this directory was checked.</strong> Researched on{" "}
+        {formatDate(GUJARAT_VERIFIED_ON)} from each company's official website. A careers page is marked verified only when the
+        official site links to it and it loaded during research.{" "}
         {catalog?.hasLive
           ? "Role counts are open listings read from each company's official careers source."
           : "Role counts are demo data."}
