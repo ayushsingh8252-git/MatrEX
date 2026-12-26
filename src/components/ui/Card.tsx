@@ -19,7 +19,8 @@ export function CardHeader({
   return (
     <div className={cn("flex items-start justify-between gap-4 px-5 pt-5", className)}>
       <div className="min-w-0">
-        <h3 className="text-[15.5px] font-semibold tracking-tight text-ink-950">{title}</h3>
+        {/* cards sit directly under the page title, so their titles are the next level down */}
+        <h2 className="text-[16px] font-semibold tracking-tight text-ink-950">{title}</h2>
         {description && <p className="mt-0.5 text-[13px] text-ink-500">{description}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}

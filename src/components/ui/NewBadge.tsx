@@ -12,7 +12,7 @@ export function NewBadge({ feature, className }: { feature: string; className?: 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full bg-signal-50 px-1.5 py-px font-mono text-[9.5px] font-semibold tracking-wider text-signal-700 uppercase ring-1 ring-inset ring-signal-200",
+        "inline-flex items-center gap-1 rounded-full bg-signal-50 px-1.5 py-px font-mono text-[12px] font-semibold tracking-wider text-signal-700 uppercase ring-1 ring-inset ring-signal-200",
         className,
       )}
     >

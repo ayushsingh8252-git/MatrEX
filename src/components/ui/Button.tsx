@@ -20,8 +20,10 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-[13px] rounded-lg",
-  md: "h-10 px-4 text-sm rounded-xl",
+  // Taller on phones, so every button is easy to hit with a thumb.
+  // 44px tall on touch screens, compact from the sm breakpoint up
+  sm: "h-11 px-3.5 sm:h-8 sm:px-3 text-[13px] rounded-lg",
+  md: "h-11 sm:h-10 px-4 text-sm rounded-xl",
   lg: "h-12 px-5 text-[15px] rounded-xl",
 };
 

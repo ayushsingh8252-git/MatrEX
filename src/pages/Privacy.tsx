@@ -10,8 +10,8 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 export default function Privacy() {
   useDocumentTitle("Privacy");
   return (
-    <div className="mx-auto max-w-2xl px-5 py-14 text-[14.5px] leading-relaxed text-ink-700">
-      <p className="font-mono text-[11px] tracking-[0.14em] text-ink-400 uppercase">Beta · last updated December 2026</p>
+    <div className="mx-auto max-w-2xl px-5 py-14 text-[15px] leading-relaxed text-ink-700">
+      <p className="font-mono text-[12px] tracking-[0.14em] text-ink-400 uppercase">Beta · last updated December 2026</p>
       <h1 className="mt-2 font-serif text-[2.2rem] leading-tight text-ink-950">How MATRIX handles your data</h1>
       <p className="mt-4">
         MATRIX is in a small, supervised beta. This page says, in plain words, what it keeps about you, who else sees it, and how to

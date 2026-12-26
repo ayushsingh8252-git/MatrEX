@@ -6,11 +6,12 @@ const control =
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { icon?: ReactNode }>(
   function Input({ className, icon, ...rest }, ref) {
-    if (!icon) return <input ref={ref} className={cn(control, "h-10", className)} {...rest} />;
+    if (!icon) return <input ref={ref} className={cn(control, "h-11 sm:h-10", className)} {...rest} />;
     return (
-      <div className="relative">
+      // full width, so beside a button in a row it takes the free space instead of shrinking to its placeholder
+      <div className="relative w-full min-w-0">
         <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-400">{icon}</span>
-        <input ref={ref} className={cn(control, "h-10 pl-9", className)} {...rest} />
+        <input ref={ref} className={cn(control, "h-11 pl-9 sm:h-10", className)} {...rest} />
       </div>
     );
   },
@@ -21,7 +22,7 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
     <select
       className={cn(
         control,
-        "h-10 appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%235b6372%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[length:12px] bg-[right_0.75rem_center] bg-no-repeat pr-8",
+        "h-11 appearance-none sm:h-10 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%235b6372%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[length:12px] bg-[right_0.75rem_center] bg-no-repeat pr-8",
         className,
       )}
       {...rest}
@@ -83,7 +84,7 @@ export function Chip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[12.5px] font-medium transition",
+        "inline-flex h-9 items-center gap-1 rounded-md border px-3 text-[13px] font-medium transition sm:h-7 sm:px-2.5",
         active
           ? "border-ink-950 bg-ink-950 text-white"
           : "border-ink-200 bg-white text-ink-600 hover:border-ink-300 hover:text-ink-900",

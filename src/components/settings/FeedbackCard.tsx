@@ -65,8 +65,8 @@ export function FeedbackCard() {
               onClick={() => setKind(k.value)}
               className={
                 kind === k.value
-                  ? "rounded-full border border-ink-950 bg-ink-950 px-3 py-1 text-[12.5px] text-white"
-                  : "rounded-full border border-ink-200 bg-white px-3 py-1 text-[12.5px] text-ink-700 hover:border-ink-300"
+                  ? "rounded-full border border-ink-950 bg-ink-950 px-3 py-1 text-[13px] text-white"
+                  : "rounded-full border border-ink-200 bg-white px-3 py-1 text-[13px] text-ink-700 hover:border-ink-300"
               }
             >
               {k.label}

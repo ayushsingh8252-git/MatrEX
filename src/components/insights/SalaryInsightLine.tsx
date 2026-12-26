@@ -7,7 +7,7 @@ export function SalaryInsightLine({ jobId }: { jobId: string }) {
   const { data } = useAsync(() => api.jobSalaryInsight(jobId), [jobId]);
   if (!data?.salary) return null;
   return (
-    <p className="mt-3 text-[12.5px] text-ink-500">
+    <p className="mt-3 text-[13px] text-ink-500">
       Typical for {roleKindLabel(data.roleKind)} roles{data.city ? ` in ${data.city}` : ""}:{" "}
       <span className="font-medium text-ink-800">{payRange(data.salary)}</span> (from {data.salary.listings} listings)
     </p>

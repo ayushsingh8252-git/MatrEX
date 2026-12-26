@@ -115,11 +115,11 @@ export default function CompanyDetail() {
         <div className="space-y-6">
           <Card>
             <CardHeader title={`About ${company.name}`} />
-            <p className="px-5 pt-2 pb-5 text-[14.5px] leading-relaxed text-ink-600">{company.description}</p>
+            <p className="px-5 pt-2 pb-5 text-[15px] leading-relaxed text-ink-600">{company.description}</p>
             {company.tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5 border-t border-ink-100 px-5 py-4">
                 {company.tags.map((t) => (
-                  <span key={t} className="rounded-md bg-ink-50 px-2 py-0.5 text-[12.5px] text-ink-600 ring-1 ring-ink-200 ring-inset">
+                  <span key={t} className="rounded-md bg-ink-50 px-2 py-0.5 text-[13px] text-ink-600 ring-1 ring-ink-200 ring-inset">
                     {t}
                   </span>
                 ))}
@@ -130,7 +130,7 @@ export default function CompanyDetail() {
           <section>
             <div className="mb-3 flex items-end justify-between">
               <div>
-                <h2 className="text-[17px] font-semibold tracking-tight text-ink-950">Available openings</h2>
+                <h2 className="text-[18px] font-semibold tracking-tight text-ink-950">Available openings</h2>
                 <p className="text-[13px] text-ink-500">
                   {catalog.hasLive
                     ? `${open.length} open ${open.length === 1 ? "listing" : "listings"} read from the official source`
@@ -242,7 +242,7 @@ export default function CompanyDetail() {
                     <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-ink-400 group-hover:text-ink-900" />
                     <span>
                       <span className="font-medium text-ink-800 group-hover:underline">{s.label}</span>
-                      <span className="block text-[11.5px] break-all text-ink-500">{s.url}</span>
+                      <span className="block text-[12px] break-all text-ink-500">{s.url}</span>
                     </span>
                   </a>
                 </li>
@@ -261,12 +261,13 @@ export default function CompanyDetail() {
 
 function Fact({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
   return (
-    <div className="flex gap-3">
-      <span className="mt-0.5 text-ink-400">{icon}</span>
-      <div className="min-w-0">
-        <dt className="text-[11.5px] text-ink-500">{label}</dt>
-        <dd className="text-ink-800">{children}</dd>
-      </div>
+    // dt and dd sit directly in the group, as a description list needs; the icon hangs in the left padding
+    <div className="relative min-w-0 pl-[26px]">
+      <dt className="text-[12px] text-ink-500">
+        <span className="absolute top-0.5 left-0 text-ink-400">{icon}</span>
+        {label}
+      </dt>
+      <dd className="text-ink-800">{children}</dd>
     </div>
   );
 }

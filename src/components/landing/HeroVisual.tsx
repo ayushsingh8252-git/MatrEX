@@ -47,10 +47,10 @@ export function HeroVisual({ catalog }: { catalog?: Catalog }) {
             <span className="size-2.5 rounded-full bg-white/15" />
             <span className="size-2.5 rounded-full bg-white/15" />
           </div>
-          <div className="hidden items-center gap-2 rounded-md bg-white/5 px-3 py-1 font-mono text-[11px] text-ink-300 sm:flex">
+          <div className="hidden items-center gap-2 rounded-md bg-white/5 px-3 py-1 font-mono text-[12px] text-ink-300 sm:flex">
             <Globe className="size-3" /> matrix / discovery / gujarat
           </div>
-          <span className="rounded border border-dashed border-amber-400/60 px-1.5 py-px font-mono text-[9.5px] font-semibold tracking-wider text-amber-300 uppercase">
+          <span className="rounded border border-dashed border-amber-400/60 px-1.5 py-px font-mono text-[12px] font-semibold tracking-wider text-amber-300 uppercase">
             Preview · demo data
           </span>
         </div>
@@ -67,7 +67,7 @@ export function HeroVisual({ catalog }: { catalog?: Catalog }) {
                   <CompanyLogo company={c} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12px] font-medium text-white">{c.name}</p>
-                    <p className="truncate font-mono text-[10px] text-ink-400">{hostname(c.careerPageUrl)}</p>
+                    <p className="truncate font-mono text-[12px] text-ink-400">{hostname(c.careerPageUrl)}</p>
                   </div>
                   <span className={cn("size-1.5 rounded-full", i === 1 ? "bg-amber-400" : "bg-signal-400")} />
                 </li>
@@ -90,14 +90,14 @@ export function HeroVisual({ catalog }: { catalog?: Catalog }) {
                   >
                     <CompanyLogo company={c} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[12.5px] font-medium text-white">{j.title}</p>
-                      <p className="truncate text-[11px] text-ink-400">
+                      <p className="truncate text-[13px] font-medium text-white">{j.title}</p>
+                      <p className="truncate text-[12px] text-ink-400">
                         {c.name} · {formatRelative(j.postedAt)}
                       </p>
                     </div>
                     <span
                       className={cn(
-                        "rounded px-1.5 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums",
+                        "rounded px-1.5 py-0.5 font-mono text-[12px] font-semibold tabular-nums",
                         m.score >= 75 ? "bg-signal-400/15 text-signal-300" : "bg-white/10 text-ink-300",
                       )}
                     >
@@ -119,23 +119,23 @@ export function HeroVisual({ catalog }: { catalog?: Catalog }) {
                     <MatchRing score={topMatch.score} size={46} />
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-[12.5px] font-semibold text-white">{top.title}</p>
-                    <p className="truncate text-[11px] text-ink-400">{topCompany.name}</p>
+                    <p className="truncate text-[13px] font-semibold text-white">{top.title}</p>
+                    <p className="truncate text-[12px] text-ink-400">{topCompany.name}</p>
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1">
                   {topMatch.matchedSkills.slice(0, 4).map((s) => (
-                    <span key={s} className="rounded bg-signal-400/10 px-1.5 py-0.5 text-[10.5px] text-signal-300">
+                    <span key={s} className="rounded bg-signal-400/10 px-1.5 py-0.5 text-[12px] text-signal-300">
                       {s}
                     </span>
                   ))}
                 </div>
-                <ol className="mt-3 space-y-1.5 border-t border-white/10 pt-3 text-[11px]">
+                <ol className="mt-3 space-y-1.5 border-t border-white/10 pt-3 text-[12px]">
                   {["Resume tailored", "Cover letter drafted", "Awaiting your approval"].map((s, i) => (
                     <li key={s} className="flex items-center gap-2 text-ink-300">
                       <span
                         className={cn(
-                          "grid size-4 place-items-center rounded-full text-[9px] font-bold",
+                          "grid size-4 place-items-center rounded-full text-[12px] font-bold",
                           i < 2 ? "bg-signal-400 text-ink-950" : "border border-amber-400 text-amber-300",
                         )}
                       >
@@ -157,7 +157,7 @@ export function HeroVisual({ catalog }: { catalog?: Catalog }) {
                   ["Strong fits", [...catalog.matches.values()].filter((m) => m.score >= 75).length],
                 ].map(([k, v]) => (
                   <div key={k} className="flex flex-col-reverse bg-ink-950 px-2 py-2.5">
-                    <dt className="font-mono text-[9.5px] tracking-wide text-ink-400 uppercase">{k}</dt>
+                    <dt className="font-mono text-[12px] tracking-wide text-ink-400 uppercase">{k}</dt>
                     <dd className="text-[15px] font-semibold text-white tabular-nums">{v}</dd>
                   </div>
                 ))}
@@ -188,11 +188,11 @@ function Panel({
   return (
     <div className={cn("bg-ink-950 p-4", className)}>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-ink-200">
+        <p className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-ink-200">
           <span className="text-signal-400">{icon}</span>
           {title}
         </p>
-        <span className="truncate font-mono text-[10px] tracking-wide text-ink-500 uppercase">{meta}</span>
+        <span className="truncate font-mono text-[12px] tracking-wide text-ink-300 uppercase">{meta}</span>
       </div>
       {children}
     </div>

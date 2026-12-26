@@ -20,8 +20,8 @@ export function NextStepCard() {
         <Icon className="size-4" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[11.5px] font-medium tracking-wide text-signal-700 uppercase">Next step</span>
-        <span className="block truncate text-[13.5px] text-ink-900">
+        <span className="block text-[12px] font-medium tracking-wide text-signal-700 uppercase">Next step</span>
+        <span className="block truncate text-[14px] text-ink-900">
           {step.kind === "interview" ? (
             <>
               Interview with <b>{step.company}</b> for {step.jobTitle}, {formatDateTime(step.at)}

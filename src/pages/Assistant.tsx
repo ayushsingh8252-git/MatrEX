@@ -195,7 +195,7 @@ export default function Assistant() {
               </p>
             </div>
             {s && ready && (
-              <span className="hidden font-mono text-[11px] text-ink-500 sm:block">
+              <span className="hidden font-mono text-[12px] text-ink-500 sm:block">
                 {s.usedToday}/{s.dailyLimit} today
               </span>
             )}
@@ -236,7 +236,7 @@ export default function Assistant() {
                         <Link
                           key={a.to + a.label}
                           to={a.to}
-                          className="inline-flex items-center gap-1 rounded-full border border-signal-300 bg-signal-50 px-3 py-1 text-[12.5px] font-medium text-signal-800 transition hover:border-signal-500"
+                          className="inline-flex items-center gap-1 rounded-full border border-signal-300 bg-signal-50 px-3 py-1 text-[13px] font-medium text-signal-800 transition hover:border-signal-500"
                         >
                           {a.label} <ArrowRight className="size-3" />
                         </Link>
@@ -255,7 +255,7 @@ export default function Assistant() {
                 <button
                   key={q}
                   onClick={() => void send(q)}
-                  className="shrink-0 rounded-full border border-ink-200 bg-white px-3 py-1.5 text-[12.5px] text-ink-600 transition hover:border-ink-950 hover:text-ink-950"
+                  className="shrink-0 rounded-full border border-ink-200 bg-white px-3 py-1.5 text-[13px] text-ink-600 transition hover:border-ink-950 hover:text-ink-950"
                 >
                   {q}
                 </button>
@@ -291,7 +291,7 @@ export default function Assistant() {
                 }}
                 placeholder={ready ? "Ask about jobs, your profile or your applications…" : "Turn on AI help to chat"}
                 aria-label="Message the assistant"
-                className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[14.5px] text-ink-900 outline-none placeholder:text-ink-400 disabled:cursor-not-allowed"
+                className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] text-ink-900 outline-none placeholder:text-ink-400 disabled:cursor-not-allowed"
               />
               {busy ? (
                 <button
@@ -313,7 +313,7 @@ export default function Assistant() {
                 </button>
               )}
             </div>
-            <p className="mt-2 flex items-center justify-between gap-3 px-1 text-[11.5px] text-ink-400">
+            <p className="mt-2 flex items-center justify-between gap-3 px-1 text-[12px] text-ink-400">
               <span>Enter to send · Shift + Enter for a new line</span>
               {draft.length > MAX_CHARS - 200 && <span className="tabular-nums">{draft.length}/{MAX_CHARS}</span>}
             </p>
@@ -334,7 +334,7 @@ export default function Assistant() {
             }}
           />
           <Card className="p-5">
-            <p className="font-mono text-[10.5px] font-semibold tracking-[0.36em] text-coral-500 uppercase">Behind the chat</p>
+            <p className="font-mono text-[12px] font-semibold tracking-[0.36em] text-coral-700 uppercase">Behind the chat</p>
             <h2 className="mt-2 font-serif text-[1.7rem] leading-tight text-ink-950">Five agents.</h2>
             <ul className="mt-4 space-y-3">
               {AGENTS.map((a) => {
@@ -348,8 +348,8 @@ export default function Assistant() {
                       {a.key}
                     </span>
                     <div className="min-w-0 pt-0.5">
-                      <p className="text-[13.5px] font-semibold text-ink-900">{a.name}</p>
-                      <p className="text-[12.5px] leading-snug text-ink-500">{a.tagline}</p>
+                      <p className="text-[14px] font-semibold text-ink-900">{a.name}</p>
+                      <p className="text-[13px] leading-snug text-ink-500">{a.tagline}</p>
                     </div>
                   </li>
                 );
@@ -393,7 +393,7 @@ function Welcome({ name, suggestions, onPick }: { name?: string; suggestions: st
       <p className="mt-6 font-serif text-[2.1rem] leading-[1.05] tracking-[-0.02em] text-ink-950 sm:text-[2.5rem]">
         Hi {name || "there"}, what are we <span className="text-signal-600 italic">hunting</span> for?
       </p>
-      <p className="mt-3 text-[14.5px] text-ink-500">Ask in your own words, or start with one of these.</p>
+      <p className="mt-3 text-[15px] text-ink-500">Ask in your own words, or start with one of these.</p>
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         {suggestions.map((q) => (
           <button
@@ -413,7 +413,7 @@ function Welcome({ name, suggestions, onPick }: { name?: string; suggestions: st
 function ConsentCard({ vendor, busy, onEnable }: { vendor: string; busy: boolean; onEnable: () => void }) {
   return (
     <div className="mx-auto max-w-lg rounded-2xl border-2 border-ink-950 bg-sun-200/70 p-6 shadow-[4px_4px_0_rgb(10_13_18)]">
-      <p className="font-mono text-[10.5px] font-semibold tracking-[0.36em] text-coral-600 uppercase">One switch first</p>
+      <p className="font-mono text-[12px] font-semibold tracking-[0.36em] text-coral-600 uppercase">One switch first</p>
       <p className="mt-2 font-serif text-[1.9rem] leading-tight text-ink-950">Turn on AI help.</p>
       <p className="mt-2 text-[14px] leading-relaxed text-ink-700">
         To answer, the assistant sends {vendor} your message, your profile facts (name, role, experience, locations and skills),
@@ -430,7 +430,7 @@ function ConsentCard({ vendor, busy, onEnable }: { vendor: string; busy: boolean
 function UserBubble({ text }: { text: string }) {
   return (
     <div className="flex justify-end">
-      <p className="max-w-[85%] rounded-2xl rounded-br-md bg-ink-950 px-4 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap text-white shadow-[0_8px_18px_-10px_rgb(10_13_18/0.6)]">
+      <p className="max-w-[85%] rounded-2xl rounded-br-md bg-ink-950 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-white shadow-[0_8px_18px_-10px_rgb(10_13_18/0.6)]">
         {text}
       </p>
     </div>
@@ -446,7 +446,7 @@ function AssistantBubble({ message, streaming, onRetry }: { message: Message; st
       </span>
       <div className="min-w-0 max-w-[92%] flex-1">
         {waiting ? (
-          <div className="inline-flex items-center gap-2 rounded-2xl rounded-tl-md border border-ink-200 bg-white px-4 py-3 text-[13.5px] text-ink-500 shadow-card">
+          <div className="inline-flex items-center gap-2 rounded-2xl rounded-tl-md border border-ink-200 bg-white px-4 py-3 text-[14px] text-ink-500 shadow-card">
             <span className="flex gap-1">
               {[0, 1, 2].map((d) => (
                 <span key={d} className="size-1.5 animate-bounce rounded-full bg-ink-400" style={{ animationDelay: `${d * 120}ms` }} />
@@ -455,7 +455,7 @@ function AssistantBubble({ message, streaming, onRetry }: { message: Message; st
             {message.jobs ? `Reading ${message.jobs.length} openings and your profile…` : "Thinking…"}
           </div>
         ) : message.failed ? (
-          <div className="inline-flex flex-wrap items-center gap-3 rounded-2xl rounded-tl-md border border-amber-200 bg-amber-50 px-4 py-3 text-[13.5px] text-amber-900">
+          <div className="inline-flex flex-wrap items-center gap-3 rounded-2xl rounded-tl-md border border-amber-200 bg-amber-50 px-4 py-3 text-[14px] text-amber-900">
             {message.content}
             {onRetry && (
               <button onClick={onRetry} className="inline-flex items-center gap-1 font-medium underline underline-offset-2">
@@ -553,7 +553,7 @@ function RichText({ text, jobs, streaming }: { text: string; jobs: AssistantJob[
   }
   flushPara();
   flushList();
-  return <div className="space-y-3 text-[14.5px] leading-relaxed text-ink-800">{blocks}</div>;
+  return <div className="space-y-3 text-[15px] leading-relaxed text-ink-800">{blocks}</div>;
 }
 
 /** **bold** and [text](/page) links; anything else stays plain text. */
@@ -591,7 +591,7 @@ function JobChip({ job, note }: { job: AssistantJob; note?: string }) {
           <Link to={`/jobs/${job.id}`} className="block truncate text-[14px] font-semibold text-ink-950 hover:underline">
             {job.title}
           </Link>
-          <p className="truncate text-[12.5px] text-ink-500">
+          <p className="truncate text-[13px] text-ink-500">
             {job.company} · {job.location} · {job.workMode}
             {job.demo && <Badge tone="amber" className="ml-1.5 align-middle">Demo</Badge>}
           </p>

@@ -7,7 +7,7 @@ import { Eyeball, Sparkle } from "@/components/landing/doodles";
 export default function NotFound() {
   useDocumentTitle("Page not found");
   return (
-    <div className="relative isolate grid min-h-dvh place-items-center overflow-hidden px-6">
+    <main className="relative isolate grid min-h-dvh place-items-center overflow-hidden px-6">
       <PaperBackdrop />
       <Sparkle size={16} className="absolute top-[28%] left-[22%] hidden sm:block" />
       <Sparkle size={12} color="#f0563f" className="absolute right-[24%] bottom-[30%] hidden sm:block" />
@@ -28,6 +28,6 @@ export default function NotFound() {
           </ButtonLink>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

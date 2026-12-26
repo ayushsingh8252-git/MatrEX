@@ -127,7 +127,7 @@ export function FollowUpSection({ app }: { app: Application }) {
 
   return (
     <div className="space-y-3 border-b border-ink-100 p-5">
-      <p className="flex items-center gap-2 text-[12.5px] font-semibold text-ink-900">
+      <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-900">
         <CalendarClock className="size-3.5 text-ink-500" /> Next steps <NewBadge feature="followups" />
       </p>
 
@@ -135,7 +135,7 @@ export function FollowUpSection({ app }: { app: Application }) {
       {followUp &&
         (due ? (
           <div className="rounded-lg border border-signal-200 bg-signal-50/40 px-3 py-2.5">
-            <p className="text-[12.5px] text-ink-800">
+            <p className="text-[13px] text-ink-800">
               It's been a while since you applied ({formatDate(followUp.appliedAt)}). A short, polite follow-up often helps.
             </p>
             {!draft ? (
@@ -153,16 +153,16 @@ export function FollowUpSection({ app }: { app: Application }) {
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   aria-label="Subject"
-                  className="w-full rounded-lg border border-ink-200 px-3 py-1.5 text-[12.5px] text-ink-800 focus:border-ink-400 focus:outline-none"
+                  className="w-full rounded-lg border border-ink-200 px-3 py-1.5 text-[13px] text-ink-800 focus:border-ink-400 focus:outline-none"
                 />
                 <textarea
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   rows={8}
                   aria-label="Follow-up message"
-                  className="w-full resize-y rounded-lg border border-ink-200 px-3 py-2 text-[12.5px] leading-relaxed text-ink-800 focus:border-ink-400 focus:outline-none"
+                  className="w-full resize-y rounded-lg border border-ink-200 px-3 py-2 text-[13px] leading-relaxed text-ink-800 focus:border-ink-400 focus:outline-none"
                 />
-                <p className="text-[11.5px] text-ink-500">
+                <p className="text-[12px] text-ink-500">
                   {draft.canSend ? `Goes to ${draft.to}, the address your application went to, with you in Cc.` : "Copy it and send it from your mail app or the company's portal."}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -196,7 +196,7 @@ export function FollowUpSection({ app }: { app: Application }) {
             type="datetime-local"
             value={when}
             onChange={(e) => setWhen(e.target.value)}
-            className="rounded-lg border border-ink-200 px-2.5 py-1.5 text-[12.5px] text-ink-800 focus:border-ink-400 focus:outline-none"
+            className="rounded-lg border border-ink-200 px-2.5 py-1.5 text-[13px] text-ink-800 focus:border-ink-400 focus:outline-none"
           />
           <input
             value={note}
@@ -204,7 +204,7 @@ export function FollowUpSection({ app }: { app: Application }) {
             placeholder="Note (round, link, who)"
             maxLength={300}
             aria-label="Interview note"
-            className="min-w-0 flex-1 rounded-lg border border-ink-200 px-2.5 py-1.5 text-[12.5px] text-ink-800 focus:border-ink-400 focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-ink-200 px-2.5 py-1.5 text-[13px] text-ink-800 focus:border-ink-400 focus:outline-none"
           />
         </div>
         <div className="mt-2 flex items-center gap-3">

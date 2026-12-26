@@ -23,7 +23,7 @@ const PILE: { name: string; src: string; ago: string; score: number; status: str
 const STATUS: Record<Tone, string> = {
   bad: "bg-[#fdecec] text-[#c43d3d]",
   mute: "bg-[#f0f1f3] text-[#5b6372]",
-  ok: "bg-[#fdf4d6] text-[#9a6b00]",
+  ok: "bg-[#fdf4d6] text-[#855c00]",
 };
 
 export function WhyMatrix() {
@@ -34,7 +34,7 @@ export function WhyMatrix() {
           <h2 className="font-serif text-[2.4rem] leading-[1.05] tracking-[-0.02em] text-ink-950 sm:text-[3.4rem]">
             Tired of applying and hearing nothing?
           </h2>
-          <p className="mx-auto mt-5 max-w-2xl text-[16px] leading-relaxed text-ink-500 sm:text-[17px]">
+          <p className="mx-auto mt-5 max-w-2xl text-[16px] leading-relaxed text-ink-500 sm:text-[18px]">
             A job-board post gets hundreds of applications through the same button. The company's own careers page gets
             far fewer. So MATRIX applies there.
           </p>
@@ -63,11 +63,12 @@ function PileTable() {
           <span className="font-semibold">Software Engineer</span>
           <span className="text-ink-400"> · Vadodara</span>
         </p>
-        <span className="rounded-full bg-[#f0f1f3] px-3 py-1 text-[12.5px] text-ink-600">1,284 applicants</span>
+        <span className="rounded-full bg-[#f0f1f3] px-3 py-1 text-[13px] text-ink-600">1,284 applicants</span>
       </div>
-      <div className="overflow-x-auto">
+      {/* scrolls sideways on phones, so a keyboard must be able to reach it too */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Example applicant list">
         <table className="w-full min-w-[620px] text-left">
-          <thead className="border-y border-[#eceef1] bg-[#f8f9fa] text-[12.5px] text-ink-400">
+          <thead className="border-y border-[#eceef1] bg-[#f8f9fa] text-[13px] text-ink-400">
             <tr>
               <th className="px-5 py-3 font-normal">Candidate</th>
               <th className="px-3 py-3 font-normal">Source</th>
@@ -77,10 +78,25 @@ function PileTable() {
             </tr>
           </thead>
           <tbody className="text-[14px]">
-            {PILE.map((r) => (
+            {PILE.map((r) =>
+              r.faded ? (
+                // the pile goes on: drawn as placeholder bars, not as faded text nobody can read
+                <tr key={r.name} aria-hidden className="border-b border-[#f0f1f3] last:border-0">
+                  <td className="px-5 py-3">
+                    <div className="flex items-center gap-3">
+                      <span className="size-8 rounded-full bg-[#f0f1f3]" />
+                      <span className="h-2.5 w-28 rounded-full bg-[#f0f1f3]" />
+                    </div>
+                  </td>
+                  <td className="px-3 py-3"><span className="block h-2.5 w-16 rounded-full bg-[#f0f1f3]" /></td>
+                  <td className="px-3 py-3"><span className="block h-2.5 w-12 rounded-full bg-[#f0f1f3]" /></td>
+                  <td className="px-3 py-3"><span className="block h-2.5 w-16 rounded-full bg-[#f0f1f3]" /></td>
+                  <td className="px-5 py-3"><span className="block h-6 w-24 rounded-full bg-[#f0f1f3]" /></td>
+                </tr>
+              ) : (
               <tr
                 key={r.name}
-                className={cn("border-b border-[#f0f1f3] last:border-0", r.you && "bg-[#fef8dc]", r.faded && "opacity-35")}
+                className={cn("border-b border-[#f0f1f3] last:border-0", r.you && "bg-[#fef8dc]")}
               >
                 <td className="relative px-5 py-3">
                   <div className="flex items-center gap-3">
@@ -106,7 +122,7 @@ function PileTable() {
                   </div>
                 </td>
                 <td className="px-5 py-3">
-                  <span className={cn("rounded-full px-2.5 py-1 text-[12.5px] whitespace-nowrap", STATUS[r.tone])}>{r.status}</span>
+                  <span className={cn("rounded-full px-2.5 py-1 text-[13px] whitespace-nowrap", STATUS[r.tone])}>{r.status}</span>
                 </td>
               </tr>
             ))}
@@ -131,7 +147,7 @@ function InboxCard() {
         </span>
 
         <div className="flex flex-wrap items-center gap-2.5 border-b border-[#eceef1] px-6 pt-7 pb-4">
-          <h3 className="text-[19px] text-ink-950 sm:text-[21px]">Backend Engineer application</h3>
+          <h3 className="text-[20px] text-ink-950 sm:text-[20px]">Backend Engineer application</h3>
           <span className="rounded bg-[#e8eaee] px-1.5 py-0.5 text-[12px] text-ink-500">Inbox</span>
         </div>
 
@@ -150,22 +166,22 @@ function InboxCard() {
           <div className="relative flex items-start gap-3.5">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#e8710a] text-[15px] text-white">P</span>
             <div className="min-w-0 flex-1">
-              <p className="text-[14.5px] font-semibold text-ink-950">Priya, Engineering Lead</p>
-              <p className="text-[13.5px] text-ink-500">to me</p>
+              <p className="text-[15px] font-semibold text-ink-950">Priya, Engineering Lead</p>
+              <p className="text-[14px] text-ink-500">to me</p>
             </div>
             <span className="shrink-0 text-[13px] text-ink-500">Wed</span>
             <Note tone="green" arrow="left" className="absolute top-1 left-[46%] hidden -rotate-2 sm:flex">
               The hiring team, not a job-board pile
             </Note>
           </div>
-          <div className="mt-4 space-y-3.5 pl-0 text-[15.5px] leading-relaxed text-ink-950 sm:pl-[54px]">
+          <div className="mt-4 space-y-3.5 pl-0 text-[16px] leading-relaxed text-ink-950 sm:pl-[54px]">
             <p>Hi, thanks for applying directly.</p>
             <p>Reconciliation is exactly what this role owns, and you're one of the first through the door. Free for a quick call Thursday?</p>
             <p>Priya</p>
             <button
               type="button"
               tabIndex={-1}
-              className="mt-1 inline-flex items-center gap-2 rounded-full border border-[#d6d9df] px-5 py-2 text-[14.5px] text-ink-800"
+              className="mt-1 inline-flex items-center gap-2 rounded-full border border-[#d6d9df] px-5 py-2 text-[15px] text-ink-800"
             >
               <CornerUpLeft className="size-4" /> Reply
             </button>
@@ -243,7 +259,7 @@ function Comparison() {
             )}
           >
             {c.icon}
-            <h4 className={cn("mt-4 text-[17.5px]", c.good ? "text-ink-950" : "text-ink-600")}>{c.title}</h4>
+            <h4 className={cn("mt-4 text-[18px]", c.good ? "text-ink-950" : "text-ink-600")}>{c.title}</h4>
             <ul className="mt-5 space-y-3">
               {c.points.map((p) => (
                 <li key={p} className="flex gap-3 text-[15px] leading-snug">
@@ -294,7 +310,7 @@ export function Note({
       )}
       <span
         className={cn(
-          "rounded-lg px-3.5 py-1.5 font-hand text-[19px] leading-none font-bold shadow-[0_2px_8px_rgb(10_13_18/0.08)]",
+          "rounded-lg px-3.5 py-1.5 font-hand text-[20px] leading-none font-bold shadow-[0_2px_8px_rgb(10_13_18/0.08)]",
           styles.pill,
         )}
       >

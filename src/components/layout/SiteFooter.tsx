@@ -42,14 +42,14 @@ export function SiteFooter() {
             <p className="mt-4 text-sm leading-relaxed text-ink-500">
               Company-centric job discovery. Fresh openings from official career pages, matched to your profile.
             </p>
-            <p className="mt-4 inline-flex items-center gap-2 rounded-md border border-ink-200 bg-ink-50 px-2.5 py-1 font-mono text-[11px] tracking-wide text-ink-600">
+            <p className="mt-4 inline-flex items-center gap-2 rounded-md border border-ink-200 bg-ink-50 px-2.5 py-1 font-mono text-[12px] tracking-wide text-ink-600">
               <span className="size-1.5 rounded-full bg-signal-500 animate-pulse-dot" />
               Now covering tech companies in six Indian states
             </p>
           </div>
           {COLUMNS.map((col) => (
             <div key={col.title}>
-              <h4 className="font-mono text-[11px] tracking-[0.14em] text-ink-400 uppercase">{col.title}</h4>
+              <h2 className="font-mono text-[12px] tracking-[0.14em] text-ink-400 uppercase">{col.title}</h2>
               <ul className="mt-4 space-y-2.5">
                 {col.links.map((l) => (
                   <li key={l.label}>
@@ -62,7 +62,7 @@ export function SiteFooter() {
             </div>
           ))}
         </div>
-        <div className="mt-12 flex flex-col gap-3 border-t border-ink-100 pt-6 text-[12.5px] text-ink-500 md:flex-row md:items-center md:justify-between">
+        <div className="mt-12 flex flex-col gap-3 border-t border-ink-100 pt-6 text-[13px] text-ink-500 md:flex-row md:items-center md:justify-between">
           <p>© {new Date().getFullYear()} MATRIX.</p>
           <p>MATRIX does not guarantee employment or recruiter responses.</p>
         </div>

@@ -102,7 +102,7 @@ export function ContactList({
               <a href={href} target={c.kind === "linkedin" ? "_blank" : undefined} rel="noreferrer" className="font-medium break-all text-ink-900 hover:underline">
                 {shown}
               </a>
-              <span className="rounded bg-ink-100 px-1.5 text-[10.5px] font-medium text-ink-600">{ROLE[c.role]}</span>
+              <span className="rounded bg-ink-100 px-1.5 text-[12px] font-medium text-ink-600">{ROLE[c.role]}</span>
               {c.personName && (
                 <span className="text-[12px] text-ink-600">
                   {c.personName}
@@ -110,7 +110,7 @@ export function ContactList({
                 </span>
               )}
             </div>
-            <p className="mt-0.5 pl-5 text-[11.5px] text-ink-400">
+            <p className="mt-0.5 pl-5 text-[12px] text-ink-400">
               Listed on{" "}
               <a href={c.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline hover:text-ink-700">
                 {hostname(c.sourceUrl)}

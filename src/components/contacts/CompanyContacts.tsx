@@ -20,11 +20,11 @@ export function CompanyContacts({ companyId, company }: { companyId: string; com
       />
       <div className="px-5 pb-4">
         {contacts.length === 0 ? (
-          <p className="py-2 text-[12.5px] text-ink-500">{data.checkedAt ? `${company} doesn't publish an HR or careers contact on its website.` : "MATRIX hasn't read this company's website for contacts yet."}</p>
+          <p className="py-2 text-[13px] text-ink-500">{data.checkedAt ? `${company} doesn't publish an HR or careers contact on its website.` : "MATRIX hasn't read this company's website for contacts yet."}</p>
         ) : (
           <ContactList contacts={contacts} company={company} onChange={(c) => setContacts((l) => l.map((x) => (x.id === c.id ? c : x)))} />
         )}
-        <p className="mt-2 text-[11px] text-ink-400">
+        <p className="mt-2 text-[12px] text-ink-400">
           Is one of these yours and you'd like it removed? <Link to="/remove-contact" className="underline hover:text-ink-700">Ask for removal</Link>.
         </p>
       </div>

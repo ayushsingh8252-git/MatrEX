@@ -73,7 +73,7 @@ export function AgentsRoadmap() {
 
       <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
         <div ref={headRef} className="flex flex-col items-center text-center">
-          <p className="font-mono text-[10.5px] font-semibold tracking-[0.55em] text-coral-400 uppercase sm:text-[11.5px] sm:tracking-[0.7em]">
+          <p className="font-mono text-[12px] font-semibold tracking-[0.55em] text-coral-400 uppercase sm:text-[12px] sm:tracking-[0.7em]">
             On the roadmap
           </p>
           <h2 className="mt-6 font-serif text-[2.6rem] leading-none tracking-[-0.02em] text-white sm:text-6xl">Five agents.</h2>
@@ -84,7 +84,7 @@ export function AgentsRoadmap() {
             spread={0.7}
             className="mt-2 block font-display text-[3.1rem] leading-none font-extrabold tracking-[-0.03em] text-sun-400 [text-shadow:4px_4px_0_rgb(110_60_30/0.9)] sm:text-[5.5rem]"
           />
-          <p className="mt-7 max-w-2xl text-[16px] leading-relaxed text-pretty text-ink-300 sm:text-[17px]">
+          <p className="mt-7 max-w-2xl text-[16px] leading-relaxed text-pretty text-ink-300 sm:text-[18px]">
             From finding the role to sending your application — each agent does one job, and nothing goes out without
             your approval.
           </p>
@@ -117,13 +117,13 @@ export function AgentsRoadmap() {
                   style={{ background: k.face, ["--edge" as string]: k.edge, ["--glow" as string]: k.glow } as CSSProperties}
                 >
                   <span className="font-display text-[1.6rem] leading-none font-extrabold sm:text-[2.6rem]">{a.key}</span>
-                  <span className="hidden text-[11px] leading-tight font-semibold sm:block">{a.name.replace(" Agent", "")}</span>                </button>
+                  <span className="hidden text-[12px] leading-tight font-semibold sm:block">{a.name.replace(" Agent", "")}</span>                </button>
               );
             })}
           </div>
           <div className="mt-6 flex justify-center">
             <p className="rounded-full bg-gradient-to-r from-signal-400 via-sun-400 to-coral-400 p-px">
-              <span className="block rounded-full bg-[#0b0d14] px-4 py-1.5 text-[12.5px] text-ink-200">
+              <span className="block rounded-full bg-[#0b0d14] px-4 py-1.5 text-[13px] text-ink-200">
                 Tap a key — or press <Kbd>A</Kbd> <Kbd>Y</Kbd> <Kbd>U</Kbd> <Kbd>S</Kbd> <Kbd>H</Kbd> on your keyboard
               </span>
             </p>
@@ -172,7 +172,7 @@ function Kbd({ children }: { children: string }) {
   return (
     <kbd
       className={cn(
-        "mx-0.5 inline-grid size-5 place-items-center rounded border border-white/20 bg-white/10 font-mono text-[10.5px] font-semibold text-white",
+        "mx-0.5 inline-grid size-5 place-items-center rounded border border-white/20 bg-white/10 font-mono text-[12px] font-semibold text-white",
       )}
     >
       {children}

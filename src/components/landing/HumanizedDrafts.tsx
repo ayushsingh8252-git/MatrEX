@@ -70,7 +70,7 @@ export function HumanizedDrafts() {
                 aria-selected={mode === m}
                 onClick={() => pick(m)}
                 className={cn(
-                  "rounded-full px-4 py-2 text-[14.5px] transition",
+                  "rounded-full px-4 py-2 text-[15px] transition",
                   mode === m ? "bg-white text-ink-950" : "text-white/70 hover:text-white",
                 )}
               >
@@ -80,14 +80,14 @@ export function HumanizedDrafts() {
           </div>
         </div>
 
-        <p className={cn("mt-5 flex items-center justify-center gap-2.5 text-[16.5px]", ai ? "text-[#ff7a6b]" : "text-signal-300")}>
+        <p className={cn("mt-5 flex items-center justify-center gap-2.5 text-[16px]", ai ? "text-[#ff7a6b]" : "text-signal-300")}>
           <span className={cn("size-2.5 rounded-full", ai ? "bg-[#f0563f]" : "bg-signal-400")} />
           {ai ? "Why recruiters skip it" : "How MATRIX writes it"}
         </p>
 
         <Compose key={mode} mode={mode} />
 
-        <p className="mt-6 text-center text-[13px] text-white/40">
+        <p className="mt-6 text-center text-[13px] text-white/60">
           MATRIX only uses what is on your resume and in the listing. Nothing is sent without your OK.
         </p>
       </div>
@@ -111,8 +111,8 @@ function Compose({ mode }: { mode: Mode }) {
       <div className="px-5">
         <div className="flex items-center gap-3 border-b border-[#eceef1] py-3">
           <span className="text-[15px] text-ink-500">To</span>
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#d6d9df] py-0.5 pr-3 pl-0.5 text-[14.5px]">
-            <span className="grid size-6 place-items-center rounded-full bg-[#1a5fd0] text-[11px] text-white">N</span>
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#d6d9df] py-0.5 pr-3 pl-0.5 text-[15px]">
+            <span className="grid size-6 place-items-center rounded-full bg-[#1a5fd0] text-[12px] text-white">N</span>
             Hiring team at Northwind Labs
           </span>
           <span className="ml-auto hidden text-[14px] text-ink-400 sm:inline">Cc Bcc</span>
@@ -133,12 +133,12 @@ function Compose({ mode }: { mode: Mode }) {
           )}
         </div>
 
-        <div className="space-y-4 pt-5 pb-9 text-[15.5px] leading-[1.75] sm:text-[16px]">{ai ? <AiBody /> : <MatrixBody />}</div>
+        <div className="space-y-4 pt-5 pb-9 text-[16px] leading-[1.75] sm:text-[16px]">{ai ? <AiBody /> : <MatrixBody />}</div>
       </div>
 
       <div className="flex items-center gap-4 px-4 pb-4 sm:gap-5">
         <span className={cn("inline-flex overflow-hidden rounded-full bg-[#0b57d0] text-white", !ai && "ring-4 ring-[#0b57d0]/25")}>
-          <span className="px-6 py-2.5 text-[15.5px] font-medium">Send</span>
+          <span className="px-6 py-2.5 text-[16px] font-medium">Send</span>
           <span className="grid place-items-center border-l border-white/25 px-2.5">
             <ChevronDown className="size-4" />
           </span>
@@ -240,7 +240,7 @@ function Mark({
   const bad = tone === "bad";
   return (
     <span className="relative">
-      <span className={cn("rounded-[3px] px-0.5 box-decoration-clone", bad ? "bg-[#fde3e3] text-[#d61f1f]" : "bg-[#e1f5e6] text-[#1a7a36]")}>
+      <span className={cn("rounded-[3px] px-0.5 box-decoration-clone", bad ? "bg-[#fde3e3] text-[#b91c1c]" : "bg-[#e1f5e6] text-[#1a7a36]")}>
         {children}
       </span>
       {note && (
