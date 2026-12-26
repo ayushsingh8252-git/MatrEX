@@ -225,7 +225,7 @@ export function ResumeStudio({ resumeKey }: { resumeKey: string }) {
               <MatchRing score={review.ats.score} size={64} label="ATS score" />
               <div className="min-w-0">
                 <p className="text-[14px] font-semibold text-ink-950">ATS score</p>
-                <p className="mt-0.5 text-[12.5px] leading-snug text-ink-500">
+                <p className="mt-0.5 text-[13px] leading-snug text-ink-500">
                   {edited && uploaded && edited.ats.score !== uploaded.ats.score
                     ? `This version. Your uploaded file scores ${uploaded.ats.score}.`
                     : "How well applicant-tracking systems can read it, by MATRIX's own checks."}
@@ -263,7 +263,7 @@ export function ResumeStudio({ resumeKey }: { resumeKey: string }) {
             {showPassed && (
               <ul className="mt-1 grid gap-1 sm:grid-cols-2">
                 {passed.map((c) => (
-                  <li key={c.id} className="flex items-center gap-1.5 text-[12.5px] text-ink-600">
+                  <li key={c.id} className="flex items-center gap-1.5 text-[13px] text-ink-600">
                     <CheckCircle2 className="size-3.5 shrink-0 text-signal-600" /> {c.title}
                   </li>
                 ))}
@@ -293,7 +293,7 @@ export function ResumeStudio({ resumeKey }: { resumeKey: string }) {
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-[14px] font-semibold text-ink-950">Edit it here</p>
-              <p className="mt-0.5 text-[12.5px] text-ink-500">
+              <p className="mt-0.5 text-[13px] text-ink-500">
                 MATRIX keeps your resume's text (not your contact details) so you can edit it and tailor it to jobs. Turning this off deletes the text and
                 every tailored resume.
               </p>
@@ -321,14 +321,14 @@ export function ResumeStudio({ resumeKey }: { resumeKey: string }) {
                       {busy === "ai" ? "Reading your resume…" : ai ? "Suggest again" : "Suggest changes"}
                     </Button>
                   ) : (
-                    <Link to="/settings" className="text-[12.5px] font-medium text-ink-900 underline">
+                    <Link to="/settings" className="text-[13px] font-medium text-ink-900 underline">
                       Turn on AI help
                     </Link>
                   )}
                 </div>
                 {ai && (
                   <div className="mt-3 space-y-3">
-                    {rewrites.length === 0 && ai.ideas.length === 0 && <p className="text-[12.5px] text-ink-500">Nothing to suggest for these lines.</p>}
+                    {rewrites.length === 0 && ai.ideas.length === 0 && <p className="text-[13px] text-ink-500">Nothing to suggest for these lines.</p>}
                     {rewrites.length > 0 && (
                       <ul className="space-y-2">
                         {rewrites.map((r) => (
@@ -345,13 +345,13 @@ export function ResumeStudio({ resumeKey }: { resumeKey: string }) {
                       </ul>
                     )}
                     {rewrites.length > 1 && (
-                      <button onClick={() => apply(rewrites)} className="text-[12.5px] font-medium text-ink-900 underline">
+                      <button onClick={() => apply(rewrites)} className="text-[13px] font-medium text-ink-900 underline">
                         Use all {rewrites.length}
                       </button>
                     )}
                     {ai.ideas.length > 0 && (
                       <div>
-                        <p className="text-[12.5px] font-medium text-ink-900">If it's true, add it yourself:</p>
+                        <p className="text-[13px] font-medium text-ink-900">If it's true, add it yourself:</p>
                         <ul className="mt-1 space-y-1.5">
                           {ai.ideas.map((i) => (
                             <li key={i.text} className="flex gap-2 text-[13px] text-ink-700">
@@ -390,7 +390,7 @@ export function ResumeStudio({ resumeKey }: { resumeKey: string }) {
                   Download Word file
                 </Button>
                 {confirming ? (
-                  <span className="inline-flex flex-wrap items-center gap-2 text-[12.5px] text-ink-700">
+                  <span className="inline-flex flex-wrap items-center gap-2 text-[13px] text-ink-700">
                     Replace your uploaded file with this version?
                     <Button size="sm" disabled={!!busy} onClick={use}>
                       {busy === "use" ? "Replacing…" : "Replace it"}
@@ -422,7 +422,7 @@ export function ResumeStudio({ resumeKey }: { resumeKey: string }) {
 }
 
 function SectionTitle({ children }: { children: string }) {
-  return <h3 className="mb-2 text-[13.5px] font-semibold text-ink-950">{children}</h3>;
+  return <h3 className="mb-2 text-[14px] font-semibold text-ink-950">{children}</h3>;
 }
 
 function SlopTile({ slop, before, onShow }: { slop: ResumeReview["slop"]; before?: number; onShow?: (id: string) => void }) {
@@ -440,7 +440,7 @@ function SlopTile({ slop, before, onShow }: { slop: ResumeReview["slop"]; before
           style={{ width: `${slop.rate}%` }}
         />
       </div>
-      <p className="mt-2 text-[12.5px] leading-snug text-ink-500">
+      <p className="mt-2 text-[13px] leading-snug text-ink-500">
         {slop.lines === 0
           ? "No written lines to check yet."
           : slop.flagged.length === 0
@@ -457,7 +457,7 @@ function SlopTile({ slop, before, onShow }: { slop: ResumeReview["slop"]; before
         <>
           <ul className="mt-2 space-y-2">
             {slop.flagged.map((f) => (
-              <li key={f.id} className="text-[12.5px]">
+              <li key={f.id} className="text-[13px]">
                 <p className="text-ink-800">{f.text}</p>
                 <p className="text-[12px] text-amber-800">
                   {f.reasons.join(" · ")}{" "}
@@ -503,17 +503,17 @@ function SuggestionRow({ s, onSkip, onSaved, onJump }: { s: ResumeSuggestion; on
     <li className="flex items-start gap-3 px-3.5 py-3">
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium text-ink-900">{s.title}</p>
-        <p className="text-[12.5px] text-ink-500">{s.detail}</p>
+        <p className="text-[13px] text-ink-500">{s.detail}</p>
         {s.answerKey && (
           <form onSubmit={submit} className="mt-2 flex max-w-md gap-2">
-            <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste the link" aria-label={s.title} className="h-8 text-[12.5px]" />
+            <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste the link" aria-label={s.title} className="h-8 text-[13px]" />
             <Button type="submit" size="sm" variant="secondary" disabled={saving || !url.trim()}>
               {saving ? "Saving…" : "Add"}
             </Button>
           </form>
         )}
         {onJump && (
-          <button onClick={onJump} className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-ink-900 underline">
+          <button onClick={onJump} className="mt-1 inline-flex items-center gap-1 text-[13px] font-medium text-ink-900 underline">
             Go to it <ArrowRight className="size-3" />
           </button>
         )}

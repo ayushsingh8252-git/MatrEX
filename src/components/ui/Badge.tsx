@@ -40,7 +40,7 @@ export function Badge({
     <span
       title={title}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11.5px] font-medium leading-5 whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[12px] font-medium leading-5 whitespace-nowrap",
         tones[tone],
         className,
       )}
@@ -57,7 +57,7 @@ export function DemoBadge({ className }: { className?: string }) {
     <span
       title="Simulated record for the demo — not a verified live vacancy."
       className={cn(
-        "inline-flex items-center rounded border border-dashed border-amber-400 bg-amber-50 px-1.5 py-px font-mono text-[10px] font-semibold tracking-wider text-amber-700 uppercase",
+        "inline-flex items-center rounded border border-dashed border-amber-400 bg-amber-50 px-1.5 py-px font-mono text-[12px] font-semibold tracking-wider text-amber-700 uppercase",
         className,
       )}
     >
@@ -74,7 +74,7 @@ export function SourceBadge({ verification, className }: { verification: "demo" 
       <span
         title="You added this job by pasting its link (Apply Anywhere). Only you see it."
         className={cn(
-          "inline-flex items-center gap-1 rounded border border-sky-300 bg-sky-50 px-1.5 py-px font-mono text-[10px] font-semibold tracking-wider text-sky-700 uppercase",
+          "inline-flex items-center gap-1 rounded border border-sky-300 bg-sky-50 px-1.5 py-px font-mono text-[12px] font-semibold tracking-wider text-sky-700 uppercase",
           className,
         )}
       >
@@ -86,7 +86,7 @@ export function SourceBadge({ verification, className }: { verification: "demo" 
     <span
       title="Read from the company's official careers source"
       className={cn(
-        "inline-flex items-center gap-1 rounded border border-signal-300 bg-signal-50 px-1.5 py-px font-mono text-[10px] font-semibold tracking-wider text-signal-700 uppercase",
+        "inline-flex items-center gap-1 rounded border border-signal-300 bg-signal-50 px-1.5 py-px font-mono text-[12px] font-semibold tracking-wider text-signal-700 uppercase",
         className,
       )}
     >

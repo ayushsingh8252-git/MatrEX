@@ -355,7 +355,7 @@ export default function AgentRunPage() {
             {company && " · "}
             {run.channel === "email" ? "by email" : "on the company's page"}
             {run.pipelineState && PIPELINE[run.pipelineState] && (
-              <span title={run.pipelineState} className="ml-2 rounded-full bg-ink-100 px-2 py-0.5 text-[11px] text-ink-700">
+              <span title={run.pipelineState} className="ml-2 rounded-full bg-ink-100 px-2 py-0.5 text-[12px] text-ink-700">
                 {PIPELINE[run.pipelineState]}
               </span>
             )}
@@ -394,7 +394,7 @@ function Progress({ status }: { status: AgentRunStatus }) {
                 done ? "bg-signal-500" : current ? (turn ? "bg-amber-400" : "animate-pulse bg-signal-300") : "bg-ink-200",
               )}
             />
-            <p className={cn("mt-1.5 text-[11.5px]", current ? "font-semibold text-ink-900" : "text-ink-400")}>
+            <p className={cn("mt-1.5 text-[12px]", current ? "font-semibold text-ink-900" : "text-ink-400")}>
               {p}
               {current && turn && <span className="ml-1 text-amber-700">· your turn</span>}
             </p>
@@ -432,7 +432,7 @@ function Panel({
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-[16px] leading-snug font-semibold text-ink-950">{title}</h2>
-          {subtitle && <p className="mt-0.5 text-[13.5px] leading-relaxed whitespace-pre-line text-ink-600">{subtitle}</p>}
+          {subtitle && <p className="mt-0.5 text-[14px] leading-relaxed whitespace-pre-line text-ink-600">{subtitle}</p>}
         </div>
       </div>
       {children && <div className="mt-4">{children}</div>}
@@ -476,7 +476,7 @@ function LiveView({ runId, typing }: { runId: string; typing?: boolean }) {
           style={{ left: `${dot.x * 100}%`, top: `${dot.y * 100}%` }}
         />
       )}
-      <span className="absolute top-2 left-2 inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+      <span className="absolute top-2 left-2 inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2 py-0.5 text-[12px] font-semibold text-white">
         <span className="size-1.5 animate-pulse rounded-full bg-white" /> LIVE
       </span>
       {typing && (
@@ -590,7 +590,7 @@ function MultiAskForm({
       <div className="grid gap-3 sm:grid-cols-2">
         {fields.map((f, i) => (
           <label key={f.key} className="block">
-            <span className="text-[12.5px] font-medium text-ink-700">{f.label}</span>
+            <span className="text-[13px] font-medium text-ink-700">{f.label}</span>
             <Input
               autoFocus={i === 0}
               className="mt-1"
@@ -613,10 +613,10 @@ function MultiAskForm({
 function EmailPreview({ draft }: { draft: EmailDraft }) {
   return (
     <div className="rounded-lg border border-ink-200 bg-white p-4">
-      <p className="mb-2 inline-flex items-center gap-1 rounded-full bg-signal-50 px-2 py-0.5 text-[11.5px] font-medium text-signal-800">
+      <p className="mb-2 inline-flex items-center gap-1 rounded-full bg-signal-50 px-2 py-0.5 text-[12px] font-medium text-signal-800">
         <Sparkles className="size-3" /> {draft.streaming ? "AI is writing…" : "AI-drafted"}
       </p>
-      <p className="text-[13.5px] leading-relaxed whitespace-pre-line text-ink-800">
+      <p className="text-[14px] leading-relaxed whitespace-pre-line text-ink-800">
         {draft.body}
         {draft.streaming && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-signal-500 align-middle" aria-hidden />}
       </p>
@@ -641,11 +641,11 @@ function EmailEditor({
   return (
     <div>
       <div className="overflow-hidden rounded-lg border border-ink-200 bg-white focus-within:border-ink-400">
-        <div className="flex items-center gap-2 border-b border-ink-100 px-3.5 py-2 text-[12.5px] text-ink-500">
+        <div className="flex items-center gap-2 border-b border-ink-100 px-3.5 py-2 text-[13px] text-ink-500">
           <span className="shrink-0">Subject</span>
           <input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" className="min-w-0 flex-1 bg-transparent font-medium text-ink-900 outline-none" />
           {draft.ai && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-signal-50 px-2 py-0.5 text-[11px] font-medium text-signal-800">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-signal-50 px-2 py-0.5 text-[12px] font-medium text-signal-800">
               <Sparkles className="size-3" /> AI-drafted
             </span>
           )}
@@ -656,7 +656,7 @@ function EmailEditor({
           rows={12}
           maxLength={5000}
           onChange={(e) => setBody(e.target.value)}
-          className="rounded-none border-0 font-[inherit] text-[13.5px] leading-relaxed shadow-none focus:ring-0"
+          className="rounded-none border-0 font-[inherit] text-[14px] leading-relaxed shadow-none focus:ring-0"
         />
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
@@ -851,7 +851,7 @@ function Handoff({ run, why, busy, onConfirm, onSend }: { run: Run; why?: string
       </Panel>
     )}
     <Panel tone="turn" title={email ? (run.canSend ? "Or send it from your mailbox" : "Send it from your mailbox") : "Finish it on the company's page"} subtitle={why}>
-      <ol className="space-y-3 text-[13.5px] text-ink-700">
+      <ol className="space-y-3 text-[14px] text-ink-700">
         {email ? (
           <>
             <Numbered n={1}>
@@ -952,7 +952,7 @@ function ActivityLog({ runId, steps, working }: { runId: string; steps: AgentSte
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-[12px] font-semibold tracking-wide text-ink-400 uppercase">What the agent did</h3>
         {!working && list.length > LIMIT && (
-          <button type="button" onClick={() => setAll((v) => !v)} className="text-[12.5px] text-ink-500 hover:text-ink-900">
+          <button type="button" onClick={() => setAll((v) => !v)} className="text-[13px] text-ink-500 hover:text-ink-900">
             {all ? "Show less" : `Show all ${list.length}`}
           </button>
         )}
@@ -968,7 +968,7 @@ function ActivityLog({ runId, steps, working }: { runId: string; steps: AgentSte
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-medium text-ink-900">{e.title}</p>
-                {e.detail && <p className={cn("text-[12.5px] leading-relaxed text-ink-500", e.step.kind === "think" && "italic")}>{e.detail}</p>}
+                {e.detail && <p className={cn("text-[13px] leading-relaxed text-ink-500", e.step.kind === "think" && "italic")}>{e.detail}</p>}
                 {e.step.data && "shotPurged" in e.step.data && <p className="text-[12px] text-ink-400 italic">Screenshot deleted 30 days after this run ended.</p>}
               </div>
               {e.shot && (
@@ -976,7 +976,7 @@ function ActivityLog({ runId, steps, working }: { runId: string; steps: AgentSte
                   <img src={e.shot} alt={`Screenshot: ${e.title}`} loading="lazy" className="h-12 w-20 object-cover object-top" />
                 </a>
               )}
-              <time className="shrink-0 pt-0.5 text-[11px] text-ink-400 tabular-nums">
+              <time className="shrink-0 pt-0.5 text-[12px] text-ink-400 tabular-nums">
                 {new Date(e.step.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
               </time>
             </li>
@@ -1005,7 +1005,7 @@ function CopyButton({ text, label, withText }: { text: string; label: string; wi
     >
       <Copy className="size-3.5" />
       {withText && (copied ? "Copied" : "Copy email")}
-      {!withText && copied && <span className="text-[11px] text-signal-700">Copied</span>}
+      {!withText && copied && <span className="text-[12px] text-signal-700">Copied</span>}
     </button>
   );
 }

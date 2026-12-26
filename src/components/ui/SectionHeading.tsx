@@ -5,7 +5,7 @@ export function Eyebrow({ children, className, dark }: { children: ReactNode; cl
   return (
     <p
       className={cn(
-        "inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.16em] uppercase",
+        "inline-flex items-center gap-2 font-mono text-[12px] font-medium tracking-[0.16em] uppercase",
         dark ? "text-signal-300" : "text-signal-700",
         className,
       )}
@@ -52,7 +52,7 @@ export function SectionHeading({
           {title}
         </h2>
         {description && (
-          <p className={cn("mt-4 text-base leading-relaxed text-pretty sm:text-[17px]", dark ? "text-ink-300" : "text-ink-500")}>
+          <p className={cn("mt-4 text-base leading-relaxed text-pretty sm:text-[18px]", dark ? "text-ink-300" : "text-ink-500")}>
             {description}
           </p>
         )}

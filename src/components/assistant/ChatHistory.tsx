@@ -95,7 +95,7 @@ export function ChatHistory({
       {open && (
         <div className="space-y-3 border-t border-ink-100 px-5 pt-3 pb-5">
           <div className="flex items-start justify-between gap-3">
-            <p className="text-[12.5px] text-ink-500">
+            <p className="text-[13px] text-ink-500">
               Keep my chats for 90 days, so I can come back to them. Off: nothing is saved. Turning it off deletes saved chats.
             </p>
             <Switch label="Keep my chat history" checked={settings.keepChatHistory} disabled={busy} onChange={(v) => void toggle(v)} />
@@ -103,7 +103,7 @@ export function ChatHistory({
           {settings.keepChatHistory && list && (
             <>
               {list.chats.length === 0 ? (
-                <p className="text-[12.5px] text-ink-400">No saved chats yet.</p>
+                <p className="text-[13px] text-ink-400">No saved chats yet.</p>
               ) : (
                 <ul className="divide-y divide-ink-100 text-[13px]">
                   {list.chats.map((c) => (
@@ -114,7 +114,7 @@ export function ChatHistory({
                         className={cn("min-w-0 flex-1 text-left", c.id === activeId ? "font-semibold text-ink-950" : "text-ink-700 hover:text-ink-950")}
                       >
                         <span className="block truncate">{c.title}</span>
-                        <span className="block text-[11.5px] font-normal text-ink-400">{formatRelative(c.updatedAt)}</span>
+                        <span className="block text-[12px] font-normal text-ink-400">{formatRelative(c.updatedAt)}</span>
                       </button>
                       <button
                         disabled={busy}

@@ -38,20 +38,20 @@ export function Hero({ catalog }: { catalog?: Catalog }) {
       <div className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-[640px] max-w-7xl" aria-hidden>
         {/* top-left: a pair of curious eyes */}
         <div className="absolute top-16 left-[5%] hidden animate-float lg:block" style={{ ["--rot" as string]: "-8deg" }}>
-          <div className="flex -space-x-2 animate-hero-in [animation-delay:700ms]">
+          <div className="flex -space-x-2 animate-hero-in [animation-delay:300ms]">
             <Eyeball size={58} veins blinkDelay={1.2} />
             <Eyeball size={50} iris="#53b1fd" blinkDelay={1.35} className="mt-3" />
           </div>
         </div>
         {/* left: job seeker in free fall */}
         <div className="absolute top-[300px] left-[2%] hidden xl:block">
-          <div className="animate-hero-in [animation-delay:900ms]">
+          <div className="animate-hero-in [animation-delay:400ms]">
             <FallingSeeker size={118} />
           </div>
         </div>
         {/* top-right: bolt + sparkles */}
         <div className="absolute top-14 right-[9%] hidden lg:block">
-          <div className="animate-hero-in [animation-delay:800ms]">
+          <div className="animate-hero-in [animation-delay:350ms]">
             <Bolt size={62} rotate={12} />
           </div>
         </div>
@@ -60,7 +60,7 @@ export function Hero({ catalog }: { catalog?: Catalog }) {
         <Sparkle size={14} color="#12b76a" className="absolute top-[380px] right-[16%] hidden md:block" style={{ animationDelay: "0.8s" }} />
         {/* right: paper plane looping out of the headline */}
         <div className="absolute top-[250px] right-[1%] hidden xl:block">
-          <div className="animate-hero-in [animation-delay:1100ms]">
+          <div className="animate-hero-in [animation-delay:450ms]">
             <PaperPlane size={210} />
           </div>
         </div>
@@ -72,13 +72,13 @@ export function Hero({ catalog }: { catalog?: Catalog }) {
 
       <div className="relative mx-auto max-w-7xl px-5 pt-12 sm:px-8 sm:pt-16">
         <div className="mx-auto flex max-w-5xl flex-col items-center text-center">
-          <p className="font-mono text-[10.5px] font-semibold tracking-[0.55em] text-coral-500 uppercase animate-hero-in sm:text-[11.5px] sm:tracking-[0.7em]">
+          <p className="font-mono text-[12px] font-semibold tracking-[0.55em] text-coral-500 uppercase animate-hero-in sm:text-[12px] sm:tracking-[0.7em]">
             Beyond the job boards
           </p>
 
           <h1 className="mt-6 font-serif text-[2.9rem] leading-[1.02] font-normal tracking-[-0.02em] text-ink-950 sm:text-7xl md:text-[5.4rem] lg:text-[6rem]">
-            <ScatterText text="Stop searching." delay={150} step={42} className="block" />
-            <span className="mt-1 block animate-hero-in [animation-delay:650ms] sm:mt-0">
+            <ScatterText text="Stop searching." delay={0} step={18} className="block" />
+            <span className="mt-1 block animate-hero-in [animation-delay:150ms] sm:mt-0">
               <span className="sr-only">Get hired as a developer, designer, tester, analyst or engineer.</span>
               <span aria-hidden>
                 Get hired as a{" "}
@@ -89,12 +89,12 @@ export function Hero({ catalog }: { catalog?: Catalog }) {
             </span>
           </h1>
 
-          <p className="mt-7 max-w-2xl text-[16.5px] leading-relaxed text-pretty text-ink-500 animate-hero-in [animation-delay:850ms] sm:text-lg">
+          <p className="mt-7 max-w-2xl text-[16px] leading-relaxed text-pretty text-ink-500 animate-hero-in [animation-delay:250ms] sm:text-lg">
             MATRIX discovers fresh openings straight from company career pages, scores each one against your profile,
             and keeps every application moving — with you approving every step.
           </p>
 
-          <div className="relative mt-9 flex w-full flex-col items-center justify-center gap-3 animate-hero-in [animation-delay:1000ms] sm:w-auto sm:flex-row">
+          <div className="relative mt-9 flex w-full flex-col items-center justify-center gap-3 animate-hero-in [animation-delay:300ms] sm:w-auto sm:flex-row">
             <Link
               to="/login?mode=signup"
               className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink-950 px-6 text-[15px] font-medium text-white shadow-[0_0_0_1px_#0a0d12,0_10px_24px_-8px_rgb(10_13_18/0.7),inset_0_1px_0_rgb(255_255_255/0.18)] transition hover:-translate-y-0.5 hover:bg-ink-800 sm:w-auto"
@@ -114,7 +114,7 @@ export function Hero({ catalog }: { catalog?: Catalog }) {
 
             {/* margin annotation */}
             <div className="pointer-events-none absolute top-1/2 -right-52 hidden -translate-y-1/2 items-start gap-1 lg:flex" aria-hidden>
-              <CurlyArrow className="mt-1 h-12 w-14 -scale-x-100" delay={1500} />
+              <CurlyArrow className="mt-1 h-12 w-14 -scale-x-100" delay={700} />
               <span className="font-serif text-[22px] leading-tight text-ink-600 italic">
                 start
                 <br />
@@ -124,7 +124,7 @@ export function Hero({ catalog }: { catalog?: Catalog }) {
           </div>
 
           {stats && stats.candidates > 0 && (
-            <p className="mt-7 inline-flex items-center gap-2.5 rounded-full border border-ink-200 bg-white/80 py-1.5 pr-4 pl-1.5 text-[13px] text-ink-700 shadow-card backdrop-blur animate-hero-in [animation-delay:1100ms]">
+            <p className="mt-7 inline-flex items-center gap-2.5 rounded-full border border-ink-200 bg-white/80 py-1.5 pr-4 pl-1.5 text-[13px] text-ink-700 shadow-card backdrop-blur animate-hero-in [animation-delay:350ms]">
               <span className="flex -space-x-1.5" aria-hidden>
                 {["#32d583", "#f2cf3c", "#ff7a5c", "#84caff"].map((c) => (
                   <span key={c} className="size-6 rounded-full border-2 border-white" style={{ background: c }} />
@@ -138,7 +138,7 @@ export function Hero({ catalog }: { catalog?: Catalog }) {
             </p>
           )}
 
-          <p className="mt-6 text-[12.5px] text-ink-500 animate-hero-in [animation-delay:1150ms]">
+          <p className="mt-6 text-[13px] text-ink-500 animate-hero-in [animation-delay:400ms]">
             <ShieldCheck className="mr-1.5 -mt-0.5 inline size-3.5 text-signal-600" />
             {verified ? `${verified} official Gujarat career pages indexed.` : "Official career pages, indexed."} Nothing is sent
             without your approval.
@@ -146,7 +146,7 @@ export function Hero({ catalog }: { catalog?: Catalog }) {
         </div>
 
         {/* ---------- product stage: stacked cards that lay flat on scroll ---------- */}
-        <div className="relative mt-16 animate-hero-in [animation-delay:1200ms] sm:mt-20 [perspective:1800px]">
+        <div className="relative mt-16 animate-hero-in [animation-delay:400ms] sm:mt-20 [perspective:1800px]">
           {/* UFO beaming a fresh role into the console */}
           <div className="pointer-events-none absolute -top-40 right-[2%] z-30 hidden lg:block" aria-hidden>
             <div className="animate-float-slow">

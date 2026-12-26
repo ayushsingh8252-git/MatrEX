@@ -83,6 +83,9 @@ pub struct CandidateFacts {
     known: HashSet<String>,
     years: f64,
     locations: Vec<String>,
+    /// The candidate chose these places (preferred locations). When only
+    /// their current city is known, other cities aren't marked down.
+    locations_stated: bool,
     /// Role concepts from preferred roles and the current role.
     roles: HashSet<String>,
     /// The role phrases themselves, lowercased.
@@ -99,11 +102,16 @@ pub struct CandidateFacts {
 
 impl CandidateFacts {
     pub fn new<S: AsRef<str>>(skill_list: &[S], years: f64, locations: &[S], roles: &[S]) -> Self {
-        let role_phrases: Vec<String> = roles
+        // "Final-year B.Tech student" says where someone studies, not the job
+        // they want: only the kinds of role it names count ("B.Tech, React
+        // developer" still counts as frontend).
+        let (student, job_roles): (Vec<String>, Vec<String>) = roles
             .iter()
             .map(|r| r.as_ref().trim().to_lowercase())
             .filter(|r| !r.is_empty())
-            .collect();
+            .partition(|r| is_study_status(r));
+        let role_phrases = job_roles;
+        let student_kinds: HashSet<String> = student.iter().flat_map(|r| role_kinds(r)).collect();
         let skill_keys: HashSet<String> = skill_list.iter().map(|s| skills::key(s.as_ref())).collect();
         Self {
             known: skills::with_implied(&skill_keys),
@@ -114,8 +122,9 @@ impl CandidateFacts {
                 .map(|l| l.as_ref().trim().to_lowercase())
                 .filter(|l| !l.is_empty())
                 .collect(),
-            roles: role_phrases.iter().flat_map(|r| concepts(r)).collect(),
+            roles: role_phrases.iter().flat_map(|r| concepts(r)).chain(student_kinds).collect(),
             role_phrases,
+            locations_stated: true,
             liked: HashSet::new(),
             disliked: HashSet::new(),
             expected_salary: None,
@@ -152,7 +161,9 @@ impl CandidateFacts {
         let mut roles = p.preferred_roles.clone();
         roles.push(p.role_title.clone());
         roles.extend(extra.iter().cloned());
-        Self::new(&p.skills, p.total_experience_years, &locations, &roles).with_salary(p.expected_salary_lpa)
+        let mut facts = Self::new(&p.skills, p.total_experience_years, &locations, &roles).with_salary(p.expected_salary_lpa);
+        facts.locations_stated = p.preferred_locations.iter().any(|l| !l.trim().is_empty());
+        facts
     }
 
     /// Adds skills found on the resume. The agent's drafts may name any skill
@@ -388,6 +399,18 @@ pub(crate) fn concepts(text: &str) -> HashSet<String> {
     out
 }
 
+/// A role phrase that is a study status, not a job: "Final-year B.Tech
+/// (Computer Engineering)", "MCA student", "Fresher".
+pub(crate) fn is_study_status(phrase: &str) -> bool {
+    let t = format!(" {} ", phrase.to_lowercase().replace(|c: char| !c.is_alphanumeric(), " ").split_whitespace().collect::<Vec<_>>().join(" "));
+    const WORDS: &[&str] = &[
+        "student", "students", "fresher", "freshers", "pursuing", "undergraduate", "undergrad", "btech", "mtech", "b tech", "m tech",
+        "be", "b e", "me", "bsc", "b sc", "msc", "m sc", "bca", "mca", "bcom", "b com", "bba", "bachelor", "bachelors", "diploma",
+        "degree", "semester", "final year", "college", "university",
+    ];
+    WORDS.iter().any(|w| t.contains(&format!(" {w} ")))
+}
+
 /* -------------------------------------------------------------- seniority */
 
 /// Seniority a title states: 0 intern/fresher, 1 junior, 2 senior or
@@ -499,7 +522,7 @@ pub fn score(c: &CandidateFacts, job: &JobFacts) -> MatchBreakdown {
     let unknown_place = loc.trim().is_empty() || loc.contains("not stated");
     let (loc_pts, loc_factor) = if location_fit {
         (1.0, 1.0)
-    } else if c.locations.is_empty() || unknown_place {
+    } else if c.locations.is_empty() || unknown_place || !c.locations_stated {
         (0.6, 1.0)
     } else {
         (0.0, 0.55)
@@ -710,5 +733,46 @@ mod tests {
         let skills = vec!["Lead Generation".to_string()];
         let m = score(&c, &job("Sales Intern", "Ahmedabad", &skills, Some((5.0, 30.0))));
         assert_eq!(m.experience_fit, "within");
+    }
+
+    #[test]
+    fn a_study_status_is_not_a_job_role() {
+        for p in ["Final-year B.Tech (Computer Engineering)", "MCA student", "Fresher", "B.E. final year", "Pursuing BCA", "BSc IT, 3rd semester"] {
+            assert!(is_study_status(p), "{p}");
+        }
+        for p in ["Frontend Engineer", "Software Developer", "Business Analyst", "Data Engineer"] {
+            assert!(!is_study_status(p), "{p}");
+        }
+        let skills: Vec<String> = ["SQL", "Python", "dbt", "Snowflake"].iter().map(|s| s.to_string()).collect();
+        let mine = ["React", "TypeScript", "Node.js", "SQL", "Python", "Git"];
+        let data_job = job("Junior Data Engineer", "Vadodara", &skills, Some((0.0, 2.0)));
+        let student = CandidateFacts::new(&mine, 0.0, &["vadodara"], &["Final-year B.Tech (Computer Engineering)"]);
+        let no_role = CandidateFacts::new(&mine, 0.0, &["vadodara"], &[] as &[&str]);
+        // The degree neither helps nor sinks the score: it is not a role.
+        assert_eq!(score(&student, &data_job).score, score(&no_role, &data_job).score);
+        assert!(score(&student, &data_job).score >= 50, "{}", score(&student, &data_job).score);
+        // A role named next to the degree still counts.
+        let react: Vec<String> = vec!["React".into(), "TypeScript".into()];
+        let fe_job = job("React Developer", "Vadodara", &react, Some((0.0, 1.0)));
+        let aspiring = CandidateFacts::new(&mine, 0.0, &["vadodara"], &["B.Tech student, React developer"]);
+        assert!(score(&aspiring, &fe_job).score > score(&student, &fe_job).score);
+        // A senior role is still not a fit for a fresher.
+        let senior = job("Senior Full-Stack Developer", "Vadodara", &react, Some((5.0, 8.0)));
+        assert!(score(&student, &senior).score < 45, "{}", score(&student, &senior).score);
+    }
+
+    #[test]
+    fn a_current_city_alone_does_not_rule_out_other_cities() {
+        let skills = vec!["React".to_string(), "TypeScript".to_string()];
+        let elsewhere = job("Frontend Engineer", "Ahmedabad", &skills, Some((2.0, 5.0)));
+        let chose = cand();
+        let mut only_lives_there = cand();
+        only_lives_there.locations_stated = false;
+        let (a, b) = (score(&chose, &elsewhere), score(&only_lives_there, &elsewhere));
+        assert!(!a.location_fit && !b.location_fit);
+        assert!(b.score > a.score, "{} vs {}", b.score, a.score);
+        // Their own city still counts in their favour.
+        let home = job("Frontend Engineer", "Vadodara", &skills, Some((2.0, 5.0)));
+        assert!(score(&only_lives_there, &home).score > b.score);
     }
 }

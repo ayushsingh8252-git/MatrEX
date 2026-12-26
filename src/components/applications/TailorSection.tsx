@@ -52,7 +52,7 @@ export function TailorSection({ applicationId }: { applicationId: string }) {
   if (t === undefined) return null;
 
   const header = (
-    <p className="flex items-center gap-2 text-[12.5px] font-semibold text-ink-900">
+    <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-900">
       <Wand2 className="size-3.5 text-ink-500" /> Tailored resume <NewBadge feature="tailor" />
     </p>
   );
@@ -116,7 +116,7 @@ export function TailorSection({ applicationId }: { applicationId: string }) {
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <a
           href={api.tailoredFileUrl(applicationId)}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 text-[12.5px] font-medium text-ink-800 hover:bg-ink-50"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 text-[13px] font-medium text-ink-800 hover:bg-ink-50"
         >
           <Download className="size-3.5" /> Download (.docx)
         </a>
@@ -134,21 +134,21 @@ export function TailorSection({ applicationId }: { applicationId: string }) {
           {experience.map((s) =>
             s.entries.map((e) => (
               <div key={e.id}>
-                {e.heading && <p className="text-[12.5px] font-medium text-ink-900">{e.heading}</p>}
+                {e.heading && <p className="text-[13px] font-medium text-ink-900">{e.heading}</p>}
                 <ul className="mt-0.5 space-y-1">
                   {e.lines.map((l) => (
                     <li key={l.id} className="text-[12px] text-ink-700">
                       • {l.text}
                       {l.ai && (
-                        <span className="ml-1 inline-flex items-center gap-0.5 rounded bg-sky-50 px-1 text-[10.5px] font-medium text-sky-700" title={`Your line: ${l.original}`}>
+                        <span className="ml-1 inline-flex items-center gap-0.5 rounded bg-sky-50 px-1 text-[12px] font-medium text-sky-700" title={`Your line: ${l.original}`}>
                           <Sparkles className="size-2.5" /> AI
                         </span>
                       )}
-                      {l.ai && l.original && <span className="block pl-3 text-[11.5px] text-ink-400 line-through">{l.original}</span>}
+                      {l.ai && l.original && <span className="block pl-3 text-[12px] text-ink-400 line-through">{l.original}</span>}
                     </li>
                   ))}
                 </ul>
-                {e.dropped > 0 && <p className="text-[11.5px] text-ink-400">{e.dropped} less relevant lines left out</p>}
+                {e.dropped > 0 && <p className="text-[12px] text-ink-400">{e.dropped} less relevant lines left out</p>}
               </div>
             )),
           )}

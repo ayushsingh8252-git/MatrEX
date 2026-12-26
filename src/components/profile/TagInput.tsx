@@ -44,7 +44,7 @@ export function TagInput({
     <div>
       <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-2 py-1.5 shadow-card focus-within:border-ink-400 focus-within:ring-4 focus-within:ring-ink-100">
         {values.map((v) => (
-          <span key={v} className="inline-flex items-center gap-1 rounded-md bg-ink-100 py-0.5 pr-1 pl-2 text-[12.5px] text-ink-800">
+          <span key={v} className="inline-flex items-center gap-1 rounded-md bg-ink-100 py-0.5 pr-1 pl-2 text-[13px] text-ink-800">
             {v}
             <button type="button" onClick={() => onChange(values.filter((x) => x !== v))} className="rounded p-0.5 text-ink-400 hover:bg-ink-200 hover:text-ink-900" aria-label={`Remove ${v}`}>
               <X className="size-3" />

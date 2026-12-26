@@ -46,7 +46,7 @@ export function OpportunityCard({
         style={{ background: tone.band }}
       >
         <div className="absolute inset-0 bg-dots opacity-30" />
-        <span className="absolute top-2.5 left-4 font-mono text-[10.5px] font-semibold tracking-[0.14em] text-ink-950/80 uppercase">
+        <span className="absolute top-2.5 left-4 font-mono text-[12px] font-semibold tracking-[0.14em] text-ink-950/80 uppercase">
           {job.workMode} · {formatRelative(job.postedAt)}
         </span>
       </div>
@@ -72,7 +72,7 @@ export function OpportunityCard({
         >
           {company.name}
         </Link>
-        <h3 className="mt-0.5 font-display text-[19px] leading-snug font-bold tracking-tight text-ink-950">
+        <h3 className="mt-0.5 font-display text-[20px] leading-snug font-bold tracking-tight text-ink-950">
           <Link to={`/jobs/${job.id}`} className="after:absolute after:inset-0 after:rounded-2xl focus:outline-none">
             {job.title}
           </Link>
@@ -92,10 +92,10 @@ export function OpportunityCard({
             target="_blank"
             rel="noopener noreferrer"
             title="Official career page this listing is monitored from"
-            className="inline-flex min-w-0 items-center gap-1 font-mono text-[11px] text-ink-500 hover:text-ink-950"
+            className="inline-flex min-w-0 items-center gap-1 font-mono text-[12px] text-ink-500 hover:text-ink-950"
           >
             {job.verification === "demo" ? (
-              <span className="shrink-0 rounded border border-ink-300 px-1 text-[9.5px] font-semibold">DEMO</span>
+              <span className="shrink-0 rounded border border-ink-300 px-1 text-[12px] font-semibold">DEMO</span>
             ) : (
               <span className="size-1.5 shrink-0 rounded-full bg-signal-500 animate-pulse-dot" />
             )}
@@ -122,8 +122,8 @@ function ScoreStamp({ score }: { score: number }) {
       title="Match score against your profile"
     >
       <div className="text-center leading-none">
-        <span className="font-display text-[17px] font-extrabold text-ink-950">{score}</span>
-        <span className="block font-mono text-[7.5px] font-bold tracking-widest text-ink-950/70">MATCH</span>
+        <span className="font-display text-[18px] font-extrabold text-ink-950">{score}</span>
+        <span className="block font-mono text-[12px] font-bold tracking-widest text-ink-950/70">MATCH</span>
       </div>
     </div>
   );

@@ -86,17 +86,17 @@ function ProfileHistory() {
   return (
     <div>
       <div className="flex items-center justify-between">
-        <p className="font-mono text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">Profile changes</p>
+        <p className="font-mono text-[12px] font-semibold tracking-wider text-ink-500 uppercase">Profile changes</p>
         <button onClick={() => setOpen((o) => !o)} className="text-[12px] font-medium text-ink-500 underline hover:text-ink-900">
           {open ? "Hide" : `Show ${items.length}`}
         </button>
       </div>
       {open && (
         <>
-          <ul className="mt-1 divide-y divide-ink-100 text-[12.5px]">
+          <ul className="mt-1 divide-y divide-ink-100 text-[13px]">
             {items.map((h) => (
               <li key={h.at} className="py-2">
-                <span className="text-[11.5px] text-ink-400">{formatDate(h.at)}</span>
+                <span className="text-[12px] text-ink-400">{formatDate(h.at)}</span>
                 {h.changes.map((c) => (
                   <p key={c.field} className="text-ink-700">
                     <span className="text-ink-900">{c.field}:</span>{" "}
@@ -108,7 +108,7 @@ function ProfileHistory() {
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-[11.5px] text-ink-400">
+          <p className="mt-1 text-[12px] text-ink-400">
             Kept for two years.{" "}
             <button onClick={clear} className="font-medium underline hover:text-red-600">
               Clear history
@@ -165,7 +165,7 @@ export function MemoryCard() {
         <div className="flex flex-col gap-3 rounded-xl border border-ink-100 bg-ink-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-[14px] font-medium text-ink-900">Learn from what I do</p>
-            <p className="text-[12.5px] text-ink-500">
+            <p className="text-[13px] text-ink-500">
               Jobs you save, apply to, hide (and why) or keep skipping shape your matches. Stays in MATRIX; off until you
               turn it on. Turning it off stops learning; delete what was learned below.
             </p>
@@ -196,13 +196,13 @@ export function MemoryCard() {
           if (items.length === 0) return null;
           return (
             <div key={kind}>
-              <p className="mb-1 font-mono text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">{title}</p>
+              <p className="mb-1 font-mono text-[12px] font-semibold tracking-wider text-ink-500 uppercase">{title}</p>
               <ul className="divide-y divide-ink-100 text-[13px]">
                 {items.map((f) => (
                   <li key={f.id} className="flex items-start justify-between gap-4 py-2">
                     <span className="min-w-0">
                       <span className="text-ink-900">{label(f)}:</span> <span className="text-ink-700">{showFact(f)}</span>
-                      <span className="block text-[11.5px] text-ink-400">
+                      <span className="block text-[12px] text-ink-400">
                         {SOURCES[f.source] ?? f.source} · since {formatDate(f.validFrom)}
                       </span>
                     </span>

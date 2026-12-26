@@ -19,7 +19,7 @@ export function PaperBackdrop({ fixed, className }: { fixed?: boolean; className
 /** Spaced coral mono eyebrow, as above the landing headline. */
 export function Kicker({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p className={cn("font-mono text-[10.5px] font-semibold tracking-[0.42em] text-coral-500 uppercase sm:text-[11px]", className)}>
+    <p className={cn("font-mono text-[12px] font-semibold tracking-[0.2em] text-coral-700 uppercase", className)}>
       {children}
     </p>
   );

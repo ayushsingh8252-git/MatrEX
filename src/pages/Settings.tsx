@@ -63,18 +63,15 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Notifications, approvals and your account." />
+      <PageHeader title="Settings" description="Matches, alerts, AI help and your account." />
       <div className="grid max-w-3xl gap-6">
         <Card>
-          <CardHeader title="Notifications" description="Job alerts appear in the bell at the top of MATRIX, and in Telegram if you connect it below. Email delivery isn't live yet." action={<Bell className="size-4 text-ink-400" />} />
+          <CardHeader title="Matches & alerts" description="Alerts appear under the bell at the top of MATRIX." action={<Bell className="size-4 text-ink-400" />} />
           <div className="divide-y divide-ink-100 px-5 pt-2 pb-2">
-            <Row title="New matching jobs" body="Alert me in MATRIX when a newly discovered role scores above my match threshold.">
-              <Switch label="New matching jobs" checked={settings.emailAlerts} onChange={(v) => updateSettings({ emailAlerts: v })} />
-            </Row>
-            <Row title="Weekly digest" body="A Monday email summary of new openings — saved for when email delivery goes live.">
-              <Switch label="Weekly digest" checked={settings.weeklyDigest} onChange={(v) => updateSettings({ weeklyDigest: v })} />
-            </Row>
-            <Row title="Match threshold" body={`Only alert for roles scoring ${settings.minMatchForAlerts}% or higher.`}>
+            <Row
+              title="Good match line"
+              body={`Roles scoring ${settings.minMatchForAlerts}% or more count as good matches on your overview, in Discover jobs and in alerts.`}
+            >
               <div className="flex items-center gap-3">
                 <input
                   type="range"
@@ -84,10 +81,13 @@ export default function Settings() {
                   value={settings.minMatchForAlerts}
                   onChange={(e) => updateSettings({ minMatchForAlerts: Number(e.target.value) })}
                   className="w-36 accent-[var(--color-signal-600)]"
-                  aria-label="Match threshold"
+                  aria-label="Good match line"
                 />
                 <span className="w-10 text-right text-[13px] font-semibold text-ink-900 tabular-nums">{settings.minMatchForAlerts}%</span>
               </div>
+            </Row>
+            <Row title="Alert me about new good matches" body="A note under the bell when a newly found role crosses your line.">
+              <Switch label="Alert me about new good matches" checked={settings.emailAlerts} onChange={(v) => updateSettings({ emailAlerts: v })} />
             </Row>
           </div>
         </Card>
@@ -102,17 +102,23 @@ export default function Settings() {
           <CardHeader title="Approvals" description="How MATRIX acts on your behalf." action={<ShieldCheck className="size-4 text-ink-400" />} />
           <div className="px-5 pt-2 pb-5">
             <Row title="Require my approval before any submission or outreach" body="Always on. Agents can prepare, but only you can approve.">
-              <span className="inline-flex items-center gap-2 text-[12.5px] text-ink-500">
+              <span className="inline-flex items-center gap-2 text-[13px] text-ink-500">
                 <Lock className="size-3.5" />
                 <Switch label="Require approval" checked disabled onChange={() => undefined} />
               </span>
             </Row>
             <Row
               title="AI help"
-              body="The configured text AI provider (Groq, or Anthropic on deployments configured for it) writes application email openings, matches unusual form labels to your saved answers, answers your questions in Ask MATRIX, and can extract profile details when you upload a resume. For these tasks, MATRIX sends it relevant profile facts and job details, but not your phone number, email address or resume file. During resume upload it also gets the resume text with contact details and links removed. When you ask it to reword or review your resume, it gets those resume lines too. When MATRIX's browser fills a form for you, Google Gemini reads screenshots of the page to find the Apply button, check the filled form and read the page after Submit; the filled form's screenshot shows the answers on it, including your contact details. These providers process data outside India. Off until you turn it on; you can turn it off at any time."
+              body="Writes email openings and answers your questions. Off until you turn it on."
             >
               <Switch label="AI help" checked={settings.aiDrafts} onChange={(v) => updateSettings({ aiDrafts: v })} />
             </Row>
+            <details className="group mt-1 rounded-lg bg-ink-50 px-3.5 py-2.5 text-[13px] text-ink-600">
+              <summary className="cursor-pointer font-medium text-ink-800">What the AI sees</summary>
+              <p className="mt-2 leading-relaxed">
+                The configured text AI provider (Groq, or Anthropic on deployments configured for it) writes application email openings, matches unusual form labels to your saved answers, answers your questions in Ask MATRIX, and can extract profile details when you upload a resume. For these tasks, MATRIX sends it relevant profile facts and job details, but not your phone number, email address or resume file. During resume upload it also gets the resume text with contact details and links removed. When you ask it to reword or review your resume, it gets those resume lines too. When MATRIX's browser fills a form for you, Google Gemini reads screenshots of the page to find the Apply button, check the filled form and read the page after Submit; the filled form's screenshot shows the answers on it, including your contact details. These providers process data outside India. Off until you turn it on; you can turn it off at any time.
+              </p>
+            </details>
           </div>
         </Card>
 
@@ -143,7 +149,7 @@ export default function Settings() {
                 {endingAll ? "Signing out…" : "Sign out of all devices"}
               </Button>
             </div>
-            <p className="text-[12.5px] text-ink-500">
+            <p className="text-[13px] text-ink-500">
               What MATRIX keeps, who sees it and for how long: <Link to="/privacy" className="underline">privacy</Link>.
             </p>
             <Notice tone="ink">
@@ -190,7 +196,7 @@ function Row({ title, body, children }: { title: string; body: string; children:
     <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <p className="text-[14px] font-medium text-ink-900">{title}</p>
-        <p className="text-[12.5px] text-ink-500">{body}</p>
+        <p className="text-[13px] text-ink-500">{body}</p>
       </div>
       {children}
     </div>

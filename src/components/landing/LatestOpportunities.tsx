@@ -39,7 +39,7 @@ export function LatestOpportunities({ catalog }: { catalog?: Catalog }) {
         ) : (
           <Notice className="mt-8" icon={<Info className="size-4" />}>
             <strong className="font-semibold">Preview data.</strong> Listings in this preview are simulated and labelled{" "}
-            <span className="font-mono text-[11px] font-semibold">DEMO DATA</span>. Company names, websites and
+            <span className="font-mono text-[12px] font-semibold">DEMO DATA</span>. Company names, websites and
             career-page links are real and verified; the openings themselves are not live vacancies.
           </Notice>
         )}

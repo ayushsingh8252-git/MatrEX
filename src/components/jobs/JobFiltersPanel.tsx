@@ -38,7 +38,7 @@ export function JobFiltersPanel({ filters: f, onChange, companies, skills, locat
             </Chip>
           ))}
         </div>
-        <p className="mt-3 mb-1.5 text-[11.5px] text-ink-500">Work mode</p>
+        <p className="mt-3 mb-1.5 text-[12px] text-ink-500">Work mode</p>
         <div className="flex flex-wrap gap-1.5">
           {WORK_MODES.map((m: WorkMode) => (
             <Chip key={m} active={f.workModes.includes(m)} onClick={() => onChange({ workModes: toggle(f.workModes, m) })}>
@@ -87,7 +87,7 @@ export function JobFiltersPanel({ filters: f, onChange, companies, skills, locat
           ))}
         </div>
         {skills.length > 10 && (
-          <button onClick={() => setShowAllSkills((v) => !v)} className="mt-2 text-[12.5px] font-medium text-ink-600 hover:text-ink-950">
+          <button onClick={() => setShowAllSkills((v) => !v)} className="mt-2 text-[13px] font-medium text-ink-600 hover:text-ink-950">
             {showAllSkills ? "Show fewer" : `Show ${skills.length - 10} more`}
           </button>
         )}
@@ -147,11 +147,11 @@ function Group({
 }) {
   return (
     <div className={cn(className)}>
-      <label htmlFor={htmlFor} className="mb-2 block font-mono text-[10.5px] font-medium tracking-[0.14em] text-ink-500 uppercase">
+      <label htmlFor={htmlFor} className="mb-2 block font-mono text-[12px] font-medium tracking-[0.14em] text-ink-500 uppercase">
         {label}
       </label>
       {children}
-      {hint && <p className="mt-1.5 text-[11.5px] text-ink-500">{hint}</p>}
+      {hint && <p className="mt-1.5 text-[12px] text-ink-500">{hint}</p>}
     </div>
   );
 }

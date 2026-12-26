@@ -20,7 +20,7 @@ export function ResumeChangeBox({ applicationId, tailored, onChange }: { applica
   const proposal: ResumeProposal | null = tailored.proposal ?? null;
 
   if (!settings.aiDrafts) {
-    return <p className="text-[11.5px] text-ink-400">Turn on AI help in Settings to change this resume by typing what you want.</p>;
+    return <p className="text-[12px] text-ink-400">Turn on AI help in Settings to change this resume by typing what you want.</p>;
   }
 
   const fail = (e: unknown) => notify({ tone: "warning", title: "Couldn't change the resume", description: e instanceof ApiError ? e.message : undefined });
@@ -68,7 +68,7 @@ export function ResumeChangeBox({ applicationId, tailored, onChange }: { applica
               maxLength={300}
               placeholder="e.g. focus on backend work and make it shorter"
               aria-label="What to change"
-              className="min-w-0 flex-1 rounded-lg border border-ink-200 px-2.5 py-1.5 text-[12.5px] text-ink-800 focus:border-ink-400 focus:outline-none"
+              className="min-w-0 flex-1 rounded-lg border border-ink-200 px-2.5 py-1.5 text-[13px] text-ink-800 focus:border-ink-400 focus:outline-none"
             />
             <Button size="sm" variant="secondary" disabled={busy || !text.trim()} onClick={propose}>
               {busy ? "Working…" : "Preview"}
@@ -76,12 +76,12 @@ export function ResumeChangeBox({ applicationId, tailored, onChange }: { applica
           </div>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {IDEAS.map((i) => (
-              <button key={i} onClick={() => setText(i)} className="rounded-full border border-ink-200 px-2 py-0.5 text-[11px] text-ink-500 hover:border-ink-400 hover:text-ink-900">
+              <button key={i} onClick={() => setText(i)} className="rounded-full border border-ink-200 px-2 py-0.5 text-[12px] text-ink-500 hover:border-ink-400 hover:text-ink-900">
                 {i}
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[11px] text-ink-400">The AI can only reword, remove or reorder your own lines. It never adds skills, numbers or jobs.</p>
+          <p className="mt-1.5 text-[12px] text-ink-400">The AI can only reword, remove or reorder your own lines. It never adds skills, numbers or jobs.</p>
         </>
       ) : (
         <div className="mt-1.5 space-y-1.5 text-[12px]">
@@ -105,7 +105,7 @@ export function ResumeChangeBox({ applicationId, tailored, onChange }: { applica
             ))}
           </ul>
           {proposal.refused.length > 0 && (
-            <div className="rounded bg-amber-50 px-2 py-1 text-[11.5px] text-amber-800">
+            <div className="rounded bg-amber-50 px-2 py-1 text-[12px] text-amber-800">
               Not done: {proposal.refused.join(" ")}
             </div>
           )}

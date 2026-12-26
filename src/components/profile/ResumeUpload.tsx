@@ -67,7 +67,7 @@ export function ResumeUpload({
             <FileText className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13.5px] font-medium text-ink-900">{resume.name}</p>
+            <p className="truncate text-[14px] font-medium text-ink-900">{resume.name}</p>
             <p className="text-[12px] text-ink-500">
               {resume.sizeKb} KB · added {formatDate(resume.uploadedAt)}
             </p>
@@ -109,8 +109,8 @@ export function ResumeUpload({
           <p className="mt-1 text-[12px] text-ink-500">PDF, DOC or DOCX · up to {MAX_MB} MB</p>
         </button>
       )}
-      {error && <p className="mt-2 text-[12.5px] text-red-600">{error}</p>}
-      <p className="mt-2 text-[11.5px] text-ink-500">
+      {error && <p className="mt-2 text-[13px] text-red-600">{error}</p>}
+      <p className="mt-2 text-[12px] text-ink-500">
         Stored privately on your MATRIX account. MATRIX fills blank profile fields only when resume evidence is clear; review your profile after upload.
       </p>
     </div>

@@ -12,7 +12,7 @@ import { CoverLetterSection } from "./CoverLetterSection";
  * sent to the employer.
  */
 export function ApplicationPackPanel({ pack, error }: { pack?: ApplicationPack; error?: string }) {
-  if (error) return <p className="p-5 text-[12.5px] text-red-600">{error}</p>;
+  if (error) return <p className="p-5 text-[13px] text-red-600">{error}</p>;
   if (!pack) {
     return (
       <div className="space-y-2 p-5">
@@ -25,17 +25,17 @@ export function ApplicationPackPanel({ pack, error }: { pack?: ApplicationPack; 
     <div className="border-b border-ink-100 p-5">
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-[13px] font-semibold text-ink-950">Application package</h3>
-        <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-medium text-ink-600">
+        <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[12px] font-medium text-ink-600">
           {pack.channel === "email" ? "Applies by email" : `Applies on ${pack.ats}`}
         </span>
       </div>
 
       {pack.ready ? (
-        <p className="mt-2 flex items-center gap-1.5 text-[12.5px] text-signal-700">
+        <p className="mt-2 flex items-center gap-1.5 text-[13px] text-signal-700">
           <CheckCircle2 className="size-4" /> Everything the form usually asks for is ready.
         </p>
       ) : (
-        <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-[12.5px] text-amber-900">
+        <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-[13px] text-amber-900">
           <p className="flex items-center gap-1.5 font-medium">
             <CircleAlert className="size-4" /> Still needed: {pack.missing.join(", ")}
           </p>
@@ -46,7 +46,7 @@ export function ApplicationPackPanel({ pack, error }: { pack?: ApplicationPack; 
         </div>
       )}
 
-      <dl className="mt-3 divide-y divide-ink-100 rounded-lg border border-ink-200/80 text-[12.5px]">
+      <dl className="mt-3 divide-y divide-ink-100 rounded-lg border border-ink-200/80 text-[13px]">
         <div className="flex items-center justify-between gap-3 px-3 py-2">
           <dt className="flex items-center gap-1.5 text-ink-500">
             <FileText className="size-3.5" /> Resume

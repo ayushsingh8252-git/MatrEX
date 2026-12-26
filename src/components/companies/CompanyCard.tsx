@@ -13,13 +13,13 @@ export function CompanyCard({ company, openRoles, live = false }: { company: Com
         <CompanyLogo company={company} size="lg" />
         <ArrowUpRight className="size-4 text-ink-300 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink-900" />
       </div>
-      <h3 className="mt-4 text-[16px] font-semibold tracking-tight text-ink-950">
+      <h2 className="mt-4 text-[16px] font-semibold tracking-tight text-ink-950">
         <Link to={`/companies/${company.id}`} className="after:absolute after:inset-0 focus:outline-none">
           {company.name}
         </Link>
-      </h3>
-      <p className="mt-0.5 text-[12.5px] text-ink-500">{hostname(company.website)}</p>
-      <p className="mt-3 line-clamp-3 text-[13.5px] leading-relaxed text-ink-600">{company.description}</p>
+      </h2>
+      <p className="mt-0.5 text-[13px] text-ink-500">{hostname(company.website)}</p>
+      <p className="mt-3 line-clamp-3 text-[14px] leading-relaxed text-ink-600">{company.description}</p>
 
       <div className="mt-4 flex flex-wrap gap-1.5">
         <Badge tone="outline">{company.industry}</Badge>
@@ -29,7 +29,7 @@ export function CompanyCard({ company, openRoles, live = false }: { company: Com
         </Badge>
       </div>
 
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-ink-100 pt-3.5 text-[12.5px] [&:not(:first-child)]:mt-4">
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-ink-100 pt-3.5 text-[13px] [&:not(:first-child)]:mt-4">
         {verified ? (
           <span className="inline-flex items-center gap-1 text-signal-700">
             <BadgeCheck className="size-3.5" /> Career page verified

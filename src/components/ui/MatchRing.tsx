@@ -29,7 +29,7 @@ export function MatchRing({ score, size = 44, className, label = "match" }: { sc
       <span
         className={cn(
           "absolute inset-0 grid place-items-center font-semibold tabular-nums text-ink-950",
-          size > 50 ? "text-base" : "text-[11px]",
+          size > 50 ? "text-base" : "text-[12px]",
         )}
       >
         {score}
@@ -44,7 +44,7 @@ export function MatchPill({ score }: { score: number }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-semibold tabular-nums",
+        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-semibold tabular-nums",
         tone === "high" && "bg-signal-50 text-signal-700",
         tone === "mid" && "bg-amber-50 text-amber-700",
         tone === "low" && "bg-ink-100 text-ink-600",

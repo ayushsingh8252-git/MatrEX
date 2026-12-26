@@ -8,7 +8,7 @@ export function CompanyMarquee({ companies }: { companies: Company[] }) {
   const duration = `${Math.max(60, companies.length * 5)}s`;
   return (
     <section className="relative border-y border-ink-200/70 bg-white/60 py-7" aria-label="Companies in the directory">
-      <p className="text-center font-mono text-[11px] tracking-[0.16em] text-ink-400 uppercase">
+      <p className="text-center font-mono text-[12px] tracking-[0.16em] text-ink-400 uppercase">
         Indexing official career pages of Gujarat technology employers
       </p>
       <div className="mt-5 overflow-hidden mask-fade-x">

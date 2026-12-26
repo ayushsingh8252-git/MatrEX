@@ -22,7 +22,9 @@ export function InsightsCard() {
   const unlock = data.skillGap.reduce((n, g) => Math.max(n, g.unlocks), 0);
   const headline =
     data.skillGap.length > 0
-      ? `${data.skillGap.length} skill${data.skillGap.length === 1 ? "" : "s"} could unlock up to ${unlock} more strong match${unlock === 1 ? "" : "es"}`
+      ? unlock === 1
+        ? "One new skill could add a strong match"
+        : `${data.skillGap.length} skill${data.skillGap.length === 1 ? "" : "s"} could add up to ${unlock} strong matches`
       : data.salary?.salary
         ? `Typical pay for ${roleKindLabel(data.salary.roleKind)} roles: ${payRange(data.salary.salary)}`
         : data.trends.length > 0
@@ -44,17 +46,17 @@ export function InsightsCard() {
           <Lightbulb className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 text-[11.5px] font-medium tracking-wide text-ink-500 uppercase">
+          <span className="flex items-center gap-2 text-[12px] font-medium tracking-wide text-ink-500 uppercase">
             Insights <NewBadge feature="insights" />
           </span>
-          <span className="block truncate text-[13.5px] text-ink-900">{headline}</span>
+          <span className="block text-[14px] leading-snug text-ink-900">{headline}</span>
         </span>
         <ChevronDown className={cn("size-4 text-ink-400 transition", open && "rotate-180")} />
       </button>
       {open && (
         <div className="grid gap-5 border-t border-ink-100 px-4 py-4 text-[13px] md:grid-cols-3">
           <div>
-            <p className="mb-1.5 font-mono text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">Skills to add</p>
+            <p className="mb-1.5 font-mono text-[12px] font-semibold tracking-wider text-ink-500 uppercase">Skills to add</p>
             {data.skillGap.length === 0 ? (
               <p className="text-ink-500">No single skill would turn a near-match into a strong one right now.</p>
             ) : (
@@ -81,19 +83,19 @@ export function InsightsCard() {
             </Link>
           </div>
           <div>
-            <p className="mb-1.5 font-mono text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">Typical pay</p>
+            <p className="mb-1.5 font-mono text-[12px] font-semibold tracking-wider text-ink-500 uppercase">Typical pay</p>
             {data.salary?.salary ? (
               <p className="text-ink-700">
                 {roleKindLabel(data.salary.roleKind)} roles{data.salary.city ? ` in ${data.salary.city}` : ""}:{" "}
                 <span className="font-medium text-ink-900">{payRange(data.salary.salary)}</span>, median {data.salary.salary.median} LPA
-                <span className="block text-[11.5px] text-ink-400">from {data.salary.salary.listings} listings that state pay</span>
+                <span className="block text-[12px] text-ink-400">from {data.salary.salary.listings} listings that state pay</span>
               </p>
             ) : (
               <p className="text-ink-500">Not enough listings with pay for your kind of role yet (we need at least {data.minSample}).</p>
             )}
           </div>
           <div>
-            <p className="mb-1.5 font-mono text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">Where the openings are</p>
+            <p className="mb-1.5 font-mono text-[12px] font-semibold tracking-wider text-ink-500 uppercase">Where the openings are</p>
             {data.trends.length === 0 ? (
               <p className="text-ink-500">Not enough listings yet.</p>
             ) : (
@@ -107,7 +109,7 @@ export function InsightsCard() {
               </ul>
             )}
           </div>
-          {data.sample && <p className="text-[11.5px] text-amber-700 md:col-span-3">These figures come from sample listings, not real vacancies.</p>}
+          {data.sample && <p className="text-[12px] text-amber-700 md:col-span-3">These figures come from sample listings, not real vacancies.</p>}
         </div>
       )}
     </div>

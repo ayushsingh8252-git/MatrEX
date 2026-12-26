@@ -64,10 +64,10 @@ export function CoverLetterSection({ applicationId, channel }: { applicationId: 
   return (
     <div className="mt-3 rounded-lg border border-ink-200/80 px-3 py-2.5">
       <div className="flex items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-[12.5px] font-semibold text-ink-900">
+        <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-900">
           <Mail className="size-3.5 text-ink-500" /> Cover letter <NewBadge feature="cover-letter" />
           {letter?.ai && (
-            <span className="inline-flex items-center gap-0.5 rounded bg-sky-50 px-1 text-[10.5px] font-medium text-sky-700">
+            <span className="inline-flex items-center gap-0.5 rounded bg-sky-50 px-1 text-[12px] font-medium text-sky-700">
               <Sparkles className="size-2.5" /> {letter.edited ? "AI, edited by you" : "Written by AI"}
             </span>
           )}
@@ -102,7 +102,7 @@ export function CoverLetterSection({ applicationId, channel }: { applicationId: 
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={10}
-                className="w-full resize-y rounded-lg border border-ink-200 px-3 py-2 text-[12.5px] leading-relaxed text-ink-800 focus:border-ink-400 focus:outline-none"
+                className="w-full resize-y rounded-lg border border-ink-200 px-3 py-2 text-[13px] leading-relaxed text-ink-800 focus:border-ink-400 focus:outline-none"
                 aria-label="Cover letter"
               />
               <div className="flex flex-wrap items-center gap-2">
@@ -111,7 +111,7 @@ export function CoverLetterSection({ applicationId, channel }: { applicationId: 
                 </Button>
                 <a
                   href={api.coverLetterFileUrl(applicationId)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 text-[12.5px] font-medium text-ink-800 hover:bg-ink-50"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 text-[13px] font-medium text-ink-800 hover:bg-ink-50"
                 >
                   <Download className="size-3.5" /> .docx
                 </a>

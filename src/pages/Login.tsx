@@ -117,7 +117,7 @@ export default function Login() {
   if (authStatus === "authenticated" && !busy) return <Navigate to={next ?? "/dashboard"} replace />;
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1fr_1.05fr]">
+    <main className="grid min-h-dvh lg:grid-cols-[1fr_1.05fr]">
       <div className="relative isolate flex flex-col overflow-hidden px-6 py-8 sm:px-12">
         <PaperBackdrop />
         <div className="pointer-events-none absolute top-24 right-[8%] hidden animate-float sm:block" style={{ ["--rot" as string]: "8deg" }} aria-hidden>
@@ -183,7 +183,7 @@ export default function Login() {
                 {mode === "signup" ? "Sign up with Google" : "Continue with Google"}
               </a>
               {passwordForm && (
-              <div className="mt-6 flex items-center gap-3 text-[11px] font-medium tracking-[0.18em] text-ink-400 uppercase">
+              <div className="mt-6 flex items-center gap-3 text-[12px] font-medium tracking-[0.18em] text-ink-400 uppercase">
                 <span className="h-px flex-1 bg-ink-200" />
                 or with email
                 <span className="h-px flex-1 bg-ink-200" />
@@ -243,7 +243,7 @@ export default function Login() {
           </form>
           )}
 
-          <p className="mt-5 flex items-start gap-2 text-[12.5px] leading-relaxed text-ink-500">
+          <p className="mt-5 flex items-start gap-2 text-[13px] leading-relaxed text-ink-500">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-signal-600" />
             {passwordForm
               ? "Passwords are hashed with Argon2 and never stored in plain text."
@@ -265,7 +265,7 @@ export default function Login() {
         <div className="relative flex h-full flex-col justify-between p-12">
           <LogoMark dark className="size-9" />
           <div>
-            <p className="font-mono text-[11px] font-semibold tracking-[0.42em] text-coral-400 uppercase">Your next job</p>
+            <p className="font-mono text-[12px] font-semibold tracking-[0.42em] text-coral-400 uppercase">Your next job</p>
             <p className="mt-4 max-w-md font-serif text-[3.4rem] leading-[1.02] tracking-[-0.02em] text-white">
               Already in <span className="font-display font-extrabold tracking-[-0.03em] text-sun-400 [text-shadow:3px_3px_0_rgb(110_60_30/0.9)]">MOTION.</span>
             </p>
@@ -285,16 +285,16 @@ export default function Login() {
             )}
             <ul className="mt-8 space-y-3">
               {["Openings from official company career pages", "Transparent match scores for every role", "Nothing submitted without your approval"].map((t) => (
-                <li key={t} className="flex items-center gap-2.5 text-[14.5px] text-ink-200">
+                <li key={t} className="flex items-center gap-2.5 text-[15px] text-ink-200">
                   <BadgeCheck className="size-4 text-signal-400" /> {t}
                 </li>
               ))}
             </ul>
           </div>
-          <p className="font-mono text-[11px] tracking-[0.14em] text-ink-500 uppercase">Ahmedabad · Vadodara · Surat · Gujarat</p>
+          <p className="font-mono text-[12px] tracking-[0.14em] text-ink-500 uppercase">Ahmedabad · Vadodara · Surat · Gujarat</p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

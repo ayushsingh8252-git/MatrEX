@@ -83,7 +83,7 @@ export default function Profile() {
     <>
       <PageHeader
         title="Resume & profile"
-        description="Your profile powers match scores and the applications MATRIX prepares for you. Keep it accurate — MATRIX never invents experience."
+        description="What MATRIX uses to score jobs and fill in applications. It never invents experience."
         actions={
           editing ? (
             <>
@@ -100,6 +100,10 @@ export default function Profile() {
         candidate={candidate}
         aiEnabled={settings.aiDrafts}
         disabled={editing || saving}
+        onEdit={() => {
+          startEdit();
+          document.getElementById("profile-fields")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
         onUpload={async (file) => {
           const ok = await uploadResume(file);
           if (ok) notify({ tone: "success", title: "Resume uploaded", description: "Review detected details below and correct anything that needs your confirmation." });
@@ -143,6 +147,7 @@ export default function Profile() {
             </div>
           </Card>
 
+          <div id="profile-fields" className="scroll-mt-24" />
           <Section title="Personal details" description="How employers and MATRIX can reach you.">
             {editing ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -316,7 +321,7 @@ export default function Profile() {
               <MatchRing score={completion.percent} size={60} />
               <div>
                 <p className="text-[15px] font-semibold text-ink-950">Profile completion</p>
-                <p className="text-[12.5px] text-ink-500">
+                <p className="text-[13px] text-ink-500">
                   {completion.missing.length ? `${completion.missing.length} items left` : "All set"}
                 </p>
               </div>
@@ -349,10 +354,12 @@ function ResumeWorkspace({
   onRemove,
   onAsk,
   onAddSkills,
+  onEdit,
 }: {
   candidate: Candidate;
   aiEnabled: boolean;
   disabled: boolean;
+  onEdit: () => void;
   onUpload: (file: File) => Promise<boolean>;
   onRemove: () => Promise<boolean>;
   onAsk: (question: string) => void;
@@ -372,7 +379,7 @@ function ResumeWorkspace({
     <Card className="mb-6 overflow-hidden">
       <CardHeader
         title="Start with your resume"
-        description="Upload your resume. MATRIX extracts skills locally; with AI Help on, it can fill clear role, company, experience, education and headline details into blank profile fields."
+        description="MATRIX reads your skills from it. With AI help on, it also fills in blank role, company, experience, education and headline fields."
       />
       <div className="space-y-5 p-5 pt-4">
         <ResumeUpload resume={resume} onUpload={onUpload} onRemove={onRemove} />
@@ -386,7 +393,7 @@ function ResumeWorkspace({
                   <p className="mt-0.5 text-[12px] text-ink-500">Existing details are kept. Check anything MATRIX could not read.</p>
                 </div>
                 <span className={cn(
-                  "rounded-full px-2.5 py-1 text-[11.5px] font-medium",
+                  "rounded-full px-2.5 py-1 text-[12px] font-medium",
                   resume.parseStatus === "parsed" ? "bg-signal-50 text-signal-700" : "bg-amber-50 text-amber-800",
                 )}>
                   {resume.parseStatus === "parsed" ? "Resume read" : resume.parseStatus === "unsupported" ? "Format needs review" : "Could not read resume"}
@@ -394,14 +401,14 @@ function ResumeWorkspace({
               </div>
               {resume.parseStatus === "parsed" ? (
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <SummaryItem label="Headline" value={candidate.headline || "Not found — add in profile"} />
-                  <SummaryItem label="Role" value={candidate.currentRole || "Not found — add in profile"} />
-                  <SummaryItem label="Company" value={candidate.currentCompany || "Not found — add in profile"} />
-                  <SummaryItem label="Experience" value={candidate.totalExperienceYears ? `${candidate.totalExperienceYears} years` : "Not found — add in profile"} />
-                  <SummaryItem label="Education" value={candidate.education.length ? candidate.education.map((e) => [e.degree, e.institution, e.year].filter(Boolean).join(" · ")).join("; ") : "Not found — add in profile"} />
-                  <SummaryItem label="Phone" value={candidate.phone || "Not found — add in profile"} />
+                  <SummaryItem label="Headline" value={candidate.headline} onAdd={disabled ? undefined : onEdit} />
+                  <SummaryItem label="Role" value={candidate.currentRole} onAdd={disabled ? undefined : onEdit} />
+                  <SummaryItem label="Company" value={candidate.currentCompany} onAdd={disabled ? undefined : onEdit} missing="None yet" />
+                  <SummaryItem label="Experience" value={candidate.totalExperienceYears ? `${candidate.totalExperienceYears} years` : ""} onAdd={disabled ? undefined : onEdit} missing="None yet" />
+                  <SummaryItem label="Education" value={candidate.education.map((e) => [e.degree, e.institution, e.year].filter(Boolean).join(" · ")).join("; ")} onAdd={disabled ? undefined : onEdit} />
+                  <SummaryItem label="Phone" value={candidate.phone} onAdd={disabled ? undefined : onEdit} />
                   <div className="sm:col-span-2 lg:col-span-3">
-                    <SummaryItem label="Skills on your profile" value={candidate.skills.length ? candidate.skills.join(" · ") : "None yet — choose from the skills found below"} />
+                    <SummaryItem label="Skills on your profile" value={candidate.skills.join(" · ")} missing="None yet. Pick from the skills found below." />
                   </div>
                 </div>
               ) : (
@@ -413,28 +420,28 @@ function ResumeWorkspace({
               )}
               {resume.parseStatus === "parsed" && !aiEnabled && (
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink-200 bg-white p-3">
-                  <p className="text-[12.5px] leading-relaxed text-ink-600">
-                    AI autofill is off. Skills and phone are read locally; turn on AI Help to add role, company, experience, education and headline details to blank fields when the resume supports them with at least 80% confidence.
+                  <p className="text-[13px] leading-relaxed text-ink-600">
+                    AI help is off, so only skills and phone were read. Turn it on to fill in role, company, experience, education and headline too.
                   </p>
                   <ButtonLink to="/settings" variant="secondary" size="sm">AI settings</ButtonLink>
                 </div>
               )}
               {resume.parseStatus === "parsed" && (
-                <p className="mt-3 text-[11.5px] text-ink-500">Salary, job preferences, and location are not guessed from your resume. Set those yourself in the profile below.</p>
+                <p className="mt-3 text-[12px] text-ink-500">Salary, job preferences and location aren't guessed. Set them below.</p>
               )}
             </div>
 
             {resume.parseStatus === "parsed" && (
               <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
                 <div className="rounded-xl border border-ink-200 p-4">
-                  <h3 className="text-[13.5px] font-semibold text-ink-950">Skills found in the resume</h3>
+                  <h3 className="text-[14px] font-semibold text-ink-950">Skills found in the resume</h3>
                   <p className="mt-0.5 text-[12px] text-ink-500">Add any detected skills you want included in your profile.</p>
                   <div className="mt-3">
                     <ResumeSkills candidate={candidate} onAdd={onAddSkills} disabled={disabled} />
                   </div>
                 </div>
                 <form onSubmit={submitQuestion} className="rounded-xl border border-ink-200 bg-signal-50/40 p-4">
-                  <label htmlFor="resume-follow-up" className="text-[13.5px] font-semibold text-ink-950">Ask a follow-up</label>
+                  <label htmlFor="resume-follow-up" className="text-[14px] font-semibold text-ink-950">Ask a follow-up</label>
                   <p className="mt-0.5 text-[12px] text-ink-500">Ask MATRIX about your profile or what needs your confirmation.</p>
                   <div className="mt-3 flex gap-2">
                     <input
@@ -447,13 +454,13 @@ function ResumeWorkspace({
                     />
                     <Button type="submit" disabled={!question.trim()} rightIcon={<ArrowUpRight className="size-3.5" />}>Ask MATRIX</Button>
                   </div>
-                  <p className="mt-2 flex items-center gap-1 text-[11px] text-ink-400"><Sparkles className="size-3" /> Continues in Ask MATRIX with your profile context.</p>
+                  <p className="mt-2 flex items-center gap-1 text-[12px] text-ink-400"><Sparkles className="size-3" /> Continues in Ask MATRIX with your profile context.</p>
                 </form>
               </div>
             )}
 
             <div className="border-t border-ink-100 pt-3">
-              <button type="button" onClick={() => setShowStudio((open) => !open)} aria-expanded={showStudio} className="text-[12.5px] font-medium text-ink-600 underline hover:text-ink-950">
+              <button type="button" onClick={() => setShowStudio((open) => !open)} aria-expanded={showStudio} className="text-[13px] font-medium text-ink-600 underline hover:text-ink-950">
                 {showStudio ? "Hide resume tools" : "Open resume editing and ATS tools"}
               </button>
             </div>
@@ -465,11 +472,23 @@ function ResumeWorkspace({
   );
 }
 
-function SummaryItem({ label, value }: { label: string; value: string }) {
+/** One detail read from the resume; a blank one says so plainly and offers to fill it in. */
+function SummaryItem({ label, value, missing = "Not in your resume", onAdd }: { label: string; value?: string; missing?: string; onAdd?: () => void }) {
   return (
     <div className="min-w-0 rounded-lg bg-white px-3 py-2.5">
-      <p className="text-[10.5px] font-semibold uppercase tracking-wide text-ink-400">{label}</p>
-      <p className="mt-1 break-words text-[12.5px] leading-snug text-ink-800">{value}</p>
+      <p className="text-[12px] font-semibold tracking-wide text-ink-500 uppercase">{label}</p>
+      {value ? (
+        <p className="mt-1 text-[13px] leading-snug break-words text-ink-800">{value}</p>
+      ) : (
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-[13px] leading-snug text-ink-500">
+          {missing}
+          {onAdd && (
+            <button type="button" onClick={onAdd} className="-mx-1 -my-1.5 px-1 py-1.5 font-medium text-ink-900 underline underline-offset-2 hover:text-ink-700">
+              Add
+            </button>
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -515,7 +534,7 @@ function ResumeSkills({
                 key={s}
                 disabled={busy || disabled}
                 onClick={() => add([s])}
-                className="inline-flex items-center gap-1 rounded-md border border-dashed border-ink-300 bg-white px-2 py-1 text-[12.5px] text-ink-700 transition hover:border-signal-400 hover:bg-signal-50 hover:text-signal-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-md border border-dashed border-ink-300 bg-white px-2 py-1 text-[13px] text-ink-700 transition hover:border-signal-400 hover:bg-signal-50 hover:text-signal-800 disabled:opacity-50"
                 aria-label={`Add ${s} to your skills`}
               >
                 <Plus className="size-3" /> {s}
@@ -531,7 +550,7 @@ function ResumeSkills({
           <Check className="size-3.5" /> All {found.length} skills found in your resume are in your profile.
         </p>
       )}
-      <p className="mt-3 text-[11.5px] text-ink-500">MATRIX stores extracted profile details and skill names, not the resume text used to read them.</p>
+      <p className="mt-3 text-[12px] text-ink-500">MATRIX stores extracted profile details and skill names, not the resume text used to read them.</p>
     </div>
   );
 }

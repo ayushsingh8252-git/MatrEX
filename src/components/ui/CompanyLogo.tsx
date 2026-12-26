@@ -2,7 +2,7 @@ import type { Company } from "@/types";
 import { cn } from "@/lib/cn";
 
 const sizes = {
-  sm: "size-8 text-[10px] rounded-md",
+  sm: "size-8 text-[12px] rounded-md",
   md: "size-10 text-[12px] rounded-lg",
   lg: "size-14 text-base rounded-xl",
   xl: "size-20 text-xl rounded-2xl",

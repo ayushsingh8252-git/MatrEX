@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Bookmark, BookmarkCheck, Bot, Briefcase, Clock, Eye, EyeOff, ExternalLink, IndianRupee, MapPin } from "lucide-react";
+import { Bookmark, BookmarkCheck, Briefcase, Clock, Eye, EyeOff, ExternalLink, IndianRupee, MapPin } from "lucide-react";
 import type { Company, Job, MatchBreakdown } from "@/types";
 import { cn } from "@/lib/cn";
 import { formatExperience, formatSalary, hostname } from "@/lib/format";
@@ -27,9 +27,12 @@ interface Props {
   match?: MatchBreakdown;
   variant?: "full" | "compact";
   className?: string;
+  /** h2 where the cards sit straight under the page title; h3 under a section heading */
+  headingLevel?: 2 | 3;
 }
 
-export function JobCard({ job, company, match, variant = "full", className }: Props) {
+export function JobCard({ job, company, match, variant = "full", className, headingLevel = 3 }: Props) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const { savedJobIds, toggleSaved, hiddenJobIds, toggleHidden, applicationForJob } = useAppState();
   const agent = useStartAgent();
   const navigate = useNavigate();
@@ -53,34 +56,37 @@ export function JobCard({ job, company, match, variant = "full", className }: Pr
           <div className="flex min-w-0 items-center gap-2">
             <Link
               to={`/companies/${company.id}`}
-              className="relative z-10 truncate text-[13px] font-medium text-ink-500 hover:text-ink-900"
+              className="relative z-10 -my-1 truncate py-1 text-[13px] font-medium text-ink-500 hover:text-ink-900"
             >
               {company.name}
             </Link>
             {isNew && !closed && <Badge tone="signal" dot className="shrink-0">New</Badge>}
+            {match?.experienceFit === "under" && job.experience && job.experience.min > 0 && !closed && (
+              <Badge tone="amber" className="shrink-0">Needs {job.experience.min}+ yrs</Badge>
+            )}
             {closed && <Badge tone="neutral" className="shrink-0">Closed</Badge>}
           </div>
-          <h3 className="mt-0.5 text-[16px] leading-snug font-semibold tracking-tight text-ink-950">
+          <Heading className="mt-0.5 text-[16px] leading-snug font-semibold tracking-tight text-ink-950">
             <Link to={`/jobs/${job.id}`} className="after:absolute after:inset-0 focus:outline-none">
               {job.title}
             </Link>
-          </h3>
+          </Heading>
         </div>
         {match && <MatchRing score={match.score} className="relative z-10" />}
       </div>
 
-      <dl className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-ink-600">
+      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-ink-600">
         <Meta icon={<MapPin className="size-3.5" />}>
           {job.location} · {job.workMode}
         </Meta>
         <Meta icon={<Briefcase className="size-3.5" />}>{formatExperience(job.experience)}</Meta>
         <Meta icon={<IndianRupee className="size-3.5" />}>{formatSalary(job.salary)}</Meta>
         <Meta icon={<Clock className="size-3.5" />}>{formatRelative(job.postedAt)}</Meta>
-      </dl>
+      </div>
 
       {variant === "full" && (
         <>
-          <p className="mt-3 line-clamp-2 text-[13.5px] leading-relaxed text-ink-500">{job.summary}</p>
+          <p className="mt-3 line-clamp-2 text-[14px] leading-relaxed text-ink-500">{job.summary}</p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {job.skills.slice(0, 5).map((s) => {
               const hit = match?.matchedSkills.includes(s);
@@ -108,7 +114,7 @@ export function JobCard({ job, company, match, variant = "full", className }: Pr
             href={job.sourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-w-0 items-center gap-1 text-[12px] text-ink-500 hover:text-ink-900"
+            className="-my-1.5 inline-flex min-w-0 items-center gap-1 py-1.5 text-[12px] text-ink-500 hover:text-ink-900"
             title="Official career page this listing is monitored from"
           >
             <span className="truncate">{hostname(job.sourceUrl)}</span>
@@ -127,12 +133,9 @@ export function JobCard({ job, company, match, variant = "full", className }: Pr
             size="sm"
             aria-label={saved ? "Remove from saved" : "Save job"}
             onClick={() => toggleSaved(job.id)}
-            className={cn("px-2", saved && "text-signal-700")}
+            className={cn("min-w-11 px-2 sm:min-w-0", saved && "text-signal-700")}
           >
             {saved ? <BookmarkCheck className="size-4" /> : <Bookmark className="size-4" />}
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => navigate(`/jobs/${job.id}`)}>
-            Details
           </Button>
           {existing && !(["Prepared", "Awaiting Approval"] as string[]).includes(existing.status) ? (
             <Button variant="secondary" size="sm" onClick={() => navigate(`/applications?focus=${existing.id}`)}>
@@ -140,13 +143,14 @@ export function JobCard({ job, company, match, variant = "full", className }: Pr
             </Button>
           ) : (
             <Button
-              variant="signal"
+              variant="secondary"
               size="sm"
               disabled={closed || agent.starting}
               onClick={() => agent.start(job.id)}
-              leftIcon={<Bot className="size-3.5" />}
+              aria-label={existing ? `Continue your application for ${job.title}` : `Apply to ${job.title} with MATRIX`}
+              title="MATRIX prepares the application. Nothing is sent until you approve it."
             >
-              {existing ? "Continue" : "Apply with MATRIX"}
+              {existing ? "Continue" : "Apply"}
             </Button>
           )}
         </div>
@@ -218,13 +222,13 @@ function HideButton({ hidden, onHide, onShow }: { hidden: boolean; onHide: (r?: 
         aria-expanded={hidden ? undefined : open}
         title={hidden ? "Show this job again" : "Not interested: hide it and rank similar roles lower"}
         onClick={() => (hidden ? onShow() : setOpen((o) => !o))}
-        className={cn("px-2", hidden && "text-ink-900")}
+        className={cn("min-w-11 px-2 sm:min-w-0", hidden && "text-ink-900")}
       >
         {hidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
       </Button>
       {open && (
         <div className="absolute right-0 bottom-full z-20 mb-2 w-56 rounded-xl border border-ink-200 bg-white p-2 shadow-float animate-fade-up">
-          <p className="px-1.5 pb-1.5 text-[11.5px] font-medium text-ink-500">Why? (optional)</p>
+          <p className="px-1.5 pb-1.5 text-[12px] font-medium text-ink-500">Why? (optional)</p>
           <div className="flex flex-wrap gap-1.5 px-1">
             {REASONS.map((r) => (
               <button

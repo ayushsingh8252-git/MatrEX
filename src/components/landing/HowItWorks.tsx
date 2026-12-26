@@ -80,10 +80,10 @@ export function HowItWorks() {
                   <span className="grid size-8 place-items-center rounded-lg bg-ink-950 text-signal-400">
                     <Icon className="size-4" />
                   </span>
-                  <span className="font-mono text-[12px] text-ink-300">{n}</span>
+                  <span className="font-mono text-[12px] text-ink-500">{n}</span>
                 </div>
                 <h3 className="mt-4 text-[16px] font-semibold tracking-tight text-ink-950">{title}</h3>
-                <p className="mt-2 text-[13.5px] leading-relaxed text-ink-500">{body}</p>
+                <p className="mt-2 text-[14px] leading-relaxed text-ink-500">{body}</p>
               </div>
             </article>
           ))}
@@ -101,8 +101,8 @@ function DiscoverVisual() {
       {["careers", "jobs", "join-us"].map((p, i) => (
         <div key={p} className="flex items-center gap-2 rounded-md border border-ink-200 bg-white px-2.5 py-1.5 shadow-card">
           <span className={cn("size-1.5 rounded-full", i === 0 ? "bg-signal-500 animate-pulse-dot" : "bg-ink-300")} />
-          <span className="font-mono text-[10px] text-ink-500">/{p}</span>
-          {i === 0 && <span className="ml-auto rounded bg-signal-50 px-1 text-[9px] font-semibold text-signal-700">+2 NEW</span>}
+          <span className="font-mono text-[12px] text-ink-500">/{p}</span>
+          {i === 0 && <span className="ml-auto rounded bg-signal-50 px-1 text-[12px] font-semibold text-signal-700">+2 NEW</span>}
         </div>
       ))}
     </div>
@@ -113,23 +113,23 @@ function TelegramVisual() {
   return (
     <div className="w-full max-w-[225px] overflow-hidden rounded-xl border-2 border-ink-950 bg-[#dfe8ef] shadow-[3px_3px_0_rgb(10_13_18)]">
       <div className="flex items-center gap-1.5 bg-[#517da2] px-2.5 py-1.5">
-        <span className="grid size-4 place-items-center rounded-full bg-signal-400 text-[8px] font-black text-ink-950">M</span>
-        <span className="text-[9.5px] font-semibold text-white">MATRIX</span>
-        <span className="text-[8px] text-white/70">bot</span>
+        <span className="grid size-4 place-items-center rounded-full bg-signal-400 text-[12px] font-black text-ink-950">M</span>
+        <span className="text-[12px] font-semibold text-white">MATRIX</span>
+        <span className="text-[12px] text-white/70">bot</span>
         <span className="ml-auto size-1.5 rounded-full bg-signal-300 animate-pulse-dot" />
       </div>
       <div className="p-2">
-        <div className="rounded-lg rounded-tl-none bg-white px-2 py-1.5 text-[9px] leading-snug text-ink-800 shadow-card">
+        <div className="rounded-lg rounded-tl-none bg-white px-2 py-1.5 text-[12px] leading-snug text-ink-800 shadow-card">
           <b>New match · 91%</b>
           <br />
           Backend Engineer, posted 2h ago on the company's careers page
-          <span className="mt-0.5 block text-right text-[7.5px] text-ink-400">9:41</span>
+          <span className="mt-0.5 block text-right text-[12px] text-ink-400">9:41</span>
         </div>
         <div className="mt-1 grid grid-cols-2 gap-1">
-          <span className="rounded-md bg-[#517da2]/75 py-1 text-center text-[9px] font-semibold text-white ring-2 ring-signal-400 transition group-hover:bg-[#517da2]">
+          <span className="rounded-md bg-[#517da2]/75 py-1 text-center text-[12px] font-semibold text-white ring-2 ring-signal-400 transition group-hover:bg-[#517da2]">
             ✅ Apply
           </span>
-          <span className="rounded-md bg-[#517da2]/75 py-1 text-center text-[9px] font-semibold text-white">Skip</span>
+          <span className="rounded-md bg-[#517da2]/75 py-1 text-center text-[12px] font-semibold text-white">Skip</span>
         </div>
       </div>
     </div>
@@ -148,19 +148,19 @@ function FormFillVisual() {
         <span className="size-1.5 rounded-full bg-coral-400" />
         <span className="size-1.5 rounded-full bg-sun-400" />
         <span className="size-1.5 rounded-full bg-signal-400" />
-        <span className="ml-1.5 truncate rounded bg-white px-1.5 font-mono text-[8px] text-ink-500">careers.company.com/apply</span>
+        <span className="ml-1.5 truncate rounded bg-white px-1.5 font-mono text-[12px] text-ink-500">careers.company.com/apply</span>
       </div>
       <div className="space-y-1.5 p-2.5">
         {fields.map(([label, w]) => (
           <div key={label} className="flex items-center gap-1.5">
-            <span className="w-11 text-[8.5px] text-ink-500">{label}</span>
+            <span className="w-11 text-[12px] text-ink-500">{label}</span>
             <div className="flex h-3.5 flex-1 items-center rounded border border-ink-200 px-1">
               <div className="h-1 rounded-full bg-ink-300" style={{ width: w }} />
             </div>
             <Check className="size-2.5 text-signal-600" strokeWidth={3} />
           </div>
         ))}
-        <div className="mt-1 rounded bg-ink-950 py-1 text-center text-[8.5px] font-semibold text-signal-300">Review &amp; submit</div>
+        <div className="mt-1 rounded bg-ink-950 py-1 text-center text-[12px] font-semibold text-signal-300">Review &amp; submit</div>
       </div>
       <MousePointerClick className="absolute right-3 bottom-2 size-4 fill-white text-ink-950 transition duration-500 group-hover:-translate-x-6 group-hover:-translate-y-1" />
     </div>
@@ -175,16 +175,16 @@ function TrackVisual() {
       {steps.map((s, i) => (
         <div key={s} className="flex flex-1 items-center">
           <div className="flex flex-col items-center gap-1.5">
-            <span className={cn("grid size-5 place-items-center rounded-full text-[9px] font-bold", i < 2 ? "bg-ink-950 text-white" : "bg-signal-400 text-ink-950 ring-4 ring-signal-100")}>
+            <span className={cn("grid size-5 place-items-center rounded-full text-[12px] font-bold", i < 2 ? "bg-ink-950 text-white" : "bg-signal-400 text-ink-950 ring-4 ring-signal-100")}>
               {i + 1}
             </span>
-            <span className="text-[9.5px] text-ink-500">{s}</span>
+            <span className="text-[12px] text-ink-500">{s}</span>
           </div>
           {i < steps.length - 1 && <div className="mx-1 mb-4 h-px flex-1 bg-ink-300" />}
         </div>
       ))}
     </div>
-      <div className="mt-2.5 ml-auto w-fit rounded-lg rounded-br-none border border-ink-200 bg-signal-50 px-2 py-1 text-[9px] text-ink-800 shadow-card">
+      <div className="mt-2.5 ml-auto w-fit rounded-lg rounded-br-none border border-ink-200 bg-signal-50 px-2 py-1 text-[12px] text-ink-800 shadow-card">
         Moved to Interview
       </div>
     </div>

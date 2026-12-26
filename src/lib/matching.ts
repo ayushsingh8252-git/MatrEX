@@ -149,6 +149,21 @@ export function concepts(text: string): Set<string> {
   return out;
 }
 
+/** Known kinds of role a phrase names (no leftover words). */
+const roleKinds = (text: string) => new Set([...concepts(text)].filter((c) => ROLE_CONCEPTS.some(([k]) => k === c)));
+
+const STUDY_WORDS = [
+  "student", "students", "fresher", "freshers", "pursuing", "undergraduate", "undergrad", "btech", "mtech", "b tech", "m tech",
+  "be", "b e", "me", "bsc", "b sc", "msc", "m sc", "bca", "mca", "bcom", "b com", "bba", "bachelor", "bachelors", "diploma",
+  "degree", "semester", "final year", "college", "university",
+];
+
+/** A role phrase that is a study status, not a job ("Final-year B.Tech", "MCA student"), as on the server. */
+export function isStudyStatus(phrase: string): boolean {
+  const t = ` ${phrase.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ")} `;
+  return STUDY_WORDS.some((w) => t.includes(` ${w} `));
+}
+
 const related = (a: Set<string>, b: Set<string>) =>
   RELATED_ROLES.some(([x, y]) => (a.has(x) && b.has(y)) || (a.has(y) && b.has(x)));
 
@@ -175,8 +190,10 @@ export function matchJob(candidate: Candidate, job: Job): MatchBreakdown {
   const similarW = missingSkills.reduce((a, s) => a + (hasSimilar(mine, norm(s)) ? 0.5 * weight(norm(s)) : 0), 0);
   const skillFit = job.skills.length ? (matchedW + similarW) / (totalW + SKILL_SMOOTHING) : null;
 
-  const phrases = [...candidate.preferredRoles, candidate.currentRole].map((r) => r.trim().toLowerCase()).filter(Boolean);
-  const roles = new Set(phrases.flatMap((r) => [...concepts(r)]));
+  // a study status ("Final-year B.Tech") isn't a role; only the kinds of role it names count
+  const all = [...candidate.preferredRoles, candidate.currentRole].map((r) => r.trim().toLowerCase()).filter(Boolean);
+  const phrases = all.filter((r) => !isStudyStatus(r));
+  const roles = new Set([...phrases.flatMap((r) => [...concepts(r)]), ...all.filter(isStudyStatus).flatMap((r) => [...roleKinds(r)])]);
   const title = job.title.toLowerCase();
   let roleFit: number | null = null;
   if (roles.size) {
@@ -203,10 +220,12 @@ export function matchJob(candidate: Candidate, job: Job): MatchBreakdown {
   if (!exp && Math.abs(gap) === 1) expPts = 0.5;
 
   const prefs = [...candidate.preferredLocations, candidate.currentLocation].map((l) => l.trim().toLowerCase()).filter(Boolean);
+  // only places the candidate chose mark other cities down; where they live alone doesn't
+  const stated = candidate.preferredLocations.some((l) => l.trim());
   const loc = job.location.toLowerCase();
   const locationFit = job.workMode === "Remote" || prefs.some((p) => loc.includes(p));
   const unknownPlace = !loc.trim() || loc.includes("not stated");
-  const [locPts, locFactor] = locationFit ? [1, 1] : !prefs.length || unknownPlace ? [0.6, 1] : [0, 0.55];
+  const [locPts, locFactor] = locationFit ? [1, 1] : !prefs.length || unknownPlace || !stated ? [0.6, 1] : [0, 0.55];
   const seniorityFactor = Math.abs(gap) >= 2 ? 0.6 : 1;
 
   // pay: only when both the job and the candidate state it (as on the server)
@@ -238,7 +257,8 @@ export function profileCompletion(c: Candidate): { percent: number; missing: str
     ["Phone", c.phone.replace(/\D/g, "").length >= 10],
     ["Current location", !!c.currentLocation.trim()],
     ["Preferred locations", c.preferredLocations.length > 0],
-    ["Experience", c.totalExperienceYears > 0],
+    // a student or fresher has 0 years, and that is complete
+    ["Experience", c.totalExperienceYears > 0 || isStudyStatus(c.currentRole) || c.education.length > 0],
     ["Current role", !!c.currentRole.trim()],
     ["Expected salary", c.expectedSalaryLpa !== null && c.expectedSalaryLpa > 0],
     ["At least 5 skills", c.skills.length >= 5],

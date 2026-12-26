@@ -70,9 +70,12 @@ export default function JobDetail() {
     .filter((j) => j.id !== job.id && j.status === "open" && (j.category === job.category || j.companyId === job.companyId))
     .sort((a, b) => (catalog.matches.get(b.id)?.score ?? 0) - (catalog.matches.get(a.id)?.score ?? 0))
     .slice(0, 2);
+  // what the phone's sticky bar offers: the next step on this job, if there is one
+  const canApply = job.status !== "closed" && (!app || app.status === "Prepared" || app.status === "Awaiting Approval");
 
   return (
-    <div className="animate-fade-up">
+    <>
+    <div className={cn("animate-fade-up", canApply && "max-lg:pb-20")}>
       <button onClick={() => navigate(-1)} className="mb-5 inline-flex items-center gap-1.5 text-[13px] text-ink-500 hover:text-ink-900">
         <ArrowLeft className="size-4" /> Back
       </button>
@@ -93,7 +96,7 @@ export default function JobDetail() {
                     {job.status === "closed" && <Badge>Closed</Badge>}
                   </div>
                   <h1 className="mt-1.5 font-serif text-[2rem] leading-[1.05] font-normal tracking-[-0.02em] text-balance text-ink-950 sm:text-[2.5rem]">{job.title}</h1>
-                  <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13.5px] text-ink-600">
+                  <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[14px] text-ink-600">
                     <span className="inline-flex items-center gap-1.5"><MapPin className="size-4 text-ink-400" />{job.location}</span>
                     <span className="inline-flex items-center gap-1.5"><Building2 className="size-4 text-ink-400" />{job.workMode} · {job.type}</span>
                     <span className="inline-flex items-center gap-1.5"><Briefcase className="size-4 text-ink-400" />{formatExperience(job.experience)}</span>
@@ -130,7 +133,7 @@ export default function JobDetail() {
 
               <section>
                 <h2 className="text-[15px] font-semibold text-ink-950">About the role</h2>
-                <p className="mt-2 text-[14.5px] leading-relaxed text-ink-600">{job.summary}</p>
+                <p className="mt-2 text-[15px] leading-relaxed text-ink-600">{job.summary}</p>
               </section>
 
               {job.responsibilities.length > 0 && (
@@ -140,7 +143,7 @@ export default function JobDetail() {
                   </h2>
                   <ul className="mt-3 space-y-2">
                     {job.responsibilities.map((r) => (
-                      <li key={r} className="flex gap-2.5 text-[14.5px] text-ink-600">
+                      <li key={r} className="flex gap-2.5 text-[15px] text-ink-600">
                         <span className="mt-2 size-1.5 shrink-0 rounded-full bg-ink-300" />
                         {r}
                       </li>
@@ -197,7 +200,7 @@ export default function JobDetail() {
                 <p className="flex items-center gap-2 text-[15px] font-semibold text-ink-950">
                   Profile match <NewBadge feature="smarter-matches" />
                 </p>
-                <p className="text-[12.5px] text-ink-500">Based on your skills, experience and preferences</p>
+                <p className="text-[13px] text-ink-500">Based on your skills, experience and preferences</p>
               </div>
             </div>
             <dl className="mt-4 space-y-2 border-t border-ink-100 pt-4 text-[13px]">
@@ -228,7 +231,7 @@ export default function JobDetail() {
               </p>
             )}
             {match.missingSkills.length > 0 && (
-              <p className="mt-3 text-[12.5px] text-ink-500">
+              <p className="mt-3 text-[13px] text-ink-500">
                 Gaps: <span className="text-ink-700">{match.missingSkills.join(", ")}</span>
               </p>
             )}
@@ -254,7 +257,6 @@ export default function JobDetail() {
                   <Button className="w-full" size="lg" variant="signal" disabled={job.status === "closed" || agent.starting} onClick={() => agent.start(job.id)} leftIcon={<Bot className="size-4" />}>
                     {agent.starting ? "Starting…" : "Apply with MATRIX"}
                   </Button>
-                  <p className="text-center text-[11.5px] text-ink-500">MATRIX prepares this application for you to review before anything is submitted.</p>
                   <Button className="w-full" variant="ghost" size="sm" disabled={job.status === "closed"} onClick={() => prepare(job)} leftIcon={<Sparkles className="size-3.5" />}>
                     Only add to my tracker
                   </Button>
@@ -269,8 +271,8 @@ export default function JobDetail() {
                 </ButtonAnchor>
               </div>
             </div>
-            <p className="mt-3 text-[11.5px] leading-relaxed text-ink-500">
-              Watch the agent prepare your application live. Nothing is sent until you approve.
+            <p className="mt-3 text-[12px] leading-relaxed text-ink-500">
+              MATRIX fills in the application while you watch. Nothing is sent until you approve it.
             </p>
           </Card>
 
@@ -316,6 +318,20 @@ export default function JobDetail() {
         </aside>
       </div>
     </div>
+
+      {/* outside the animated wrapper, so it is fixed to the screen and not to the page */}
+      {canApply && (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-ink-200 bg-white/95 px-4 py-3 backdrop-blur-xl lg:hidden">
+          <div className="mx-auto flex max-w-lg items-center gap-3">
+            <MatchRing score={match.score} size={40} />
+            <p className="min-w-0 flex-1 text-[12px] leading-snug text-ink-500">Nothing is sent until you approve it.</p>
+            <Button variant="signal" disabled={agent.starting} onClick={() => agent.start(job.id)} leftIcon={<Bot className="size-4" />}>
+              {agent.starting ? "Starting…" : app ? "Continue" : "Apply"}
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

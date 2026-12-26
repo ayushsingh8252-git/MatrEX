@@ -16,7 +16,8 @@
   --color-ink-100: #eceef1;
   --color-ink-200: #dcdfe4;
   --color-ink-300: #b4b9c2;
-  --color-ink-400: #858c99;
+  /* 400 is the lightest grey used for text: 5.1:1 on white (WCAG AA) */
+  --color-ink-400: #676e7c;
   --color-ink-500: #5b6372;
   --color-ink-600: #3a4150;
   --color-ink-700: #262c38;
@@ -30,7 +31,8 @@
   --color-signal-300: #6ce9a6;
   --color-signal-400: #32d583;
   --color-signal-500: #12b76a;
-  --color-signal-600: #039855;
+  /* 600 is used for green text: 4.9:1 on paper */
+  --color-signal-600: #037f4b;
   --color-signal-700: #027a48;
   --color-signal-800: #05603a;
   --color-signal-900: #054f31;
@@ -44,6 +46,7 @@
   --color-coral-400: #ff7a5c;
   --color-coral-500: #f0563f;
   --color-coral-600: #d63d27;
+  --color-coral-700: #c4320a;
   --color-sun-200: #fdf0b0;
   --color-sun-300: #fbe27a;
   --color-sun-400: #f2cf3c;
@@ -65,7 +68,8 @@
   }
   @keyframes fade-up {
     from { opacity: 0; transform: translateY(12px); }
-    to { opacity: 1; transform: translateY(0); }
+    /* "none", not translateY(0): a transform left in place would pin fixed-position children to this element */
+    to { opacity: 1; transform: none; }
   }
   @keyframes scan {
     0% { transform: translateY(-100%); opacity: 0; }
@@ -83,7 +87,7 @@
   }
 
   /* --- landing: entrance + doodle motion --- */
-  --animate-hero-in: hero-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-hero-in: hero-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-float: float 6s ease-in-out infinite;
   --animate-float-slow: float 9s ease-in-out infinite;
   --animate-tumble: tumble 7s ease-in-out infinite;
@@ -299,6 +303,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
+    /* a delayed entrance would otherwise keep text hidden even with motion turned off */
+    animation-delay: 0ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Sparkles } from "lucide-react";
+import { Megaphone } from "lucide-react";
 import { markFeatureSeen, useFreshReleases } from "@/hooks/useFeatureSeen";
 import { formatRelative } from "@/lib/date";
 import { cn } from "@/lib/cn";
@@ -37,7 +37,7 @@ export function WhatsNew() {
         aria-label={`What's new${unseen.length ? ` (${unseen.length} new)` : ""}`}
         aria-expanded={open}
       >
-        <Sparkles className="size-[18px]" />
+        <Megaphone className="size-[18px]" />
         {unseen.length > 0 && <span className="absolute top-2 right-2 size-2 rounded-full bg-signal-500 ring-2 ring-white" />}
       </button>
       {open && (
@@ -58,9 +58,9 @@ export function WhatsNew() {
                   >
                     <span className="flex items-center justify-between gap-3">
                       <span className="text-[13px] font-medium text-ink-900">{r.title}</span>
-                      <span className="shrink-0 text-[11px] text-ink-400">{formatRelative(r.date)}</span>
+                      <span className="shrink-0 text-[12px] text-ink-400">{formatRelative(r.date)}</span>
                     </span>
-                    <span className="mt-0.5 block text-[12.5px] text-ink-500">{r.body}</span>
+                    <span className="mt-0.5 block text-[13px] text-ink-500">{r.body}</span>
                   </Link>
                 </li>
               );

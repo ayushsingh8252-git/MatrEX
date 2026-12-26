@@ -18,6 +18,7 @@ export function ApplicationAnswersCard() {
   const [loadError, setLoadError] = useState<string>();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string>();
+  const [savedKey, setSavedKey] = useState<string>();
   const [newQuestion, setNewQuestion] = useState("");
   const [newAnswer, setNewAnswer] = useState("");
   const [addErrors, setAddErrors] = useState<Record<string, string>>({});
@@ -36,12 +37,13 @@ export function ApplicationAnswersCard() {
   const fail = (e: unknown, fallback: string) =>
     notify({ tone: "warning", title: fallback, description: e instanceof ApiError ? e.message : undefined });
 
+  // answers save when you leave the field (or press Enter), with a quiet "Saved" beside it
   const save = async (key: string, answer: string) => {
     setSaving(key);
     try {
       setBank(await api.setAnswer(key, answer));
       setDrafts(({ [key]: _gone, ...rest }) => rest);
-      notify({ tone: "success", title: "Answer saved" });
+      setSavedKey(key);
     } catch (e) {
       fail(e, "Could not save the answer");
     } finally {
@@ -79,7 +81,7 @@ export function ApplicationAnswersCard() {
     <Card>
       <CardHeader
         title="Application answers"
-        description="The questions job forms keep asking. MATRIX uses these to prepare your application package."
+        description="The questions job forms keep asking. Each answer saves when you leave the field."
         action={<ClipboardList className="size-4 text-ink-400" />}
       />
       <div className="space-y-5 px-5 pt-4 pb-5">
@@ -95,7 +97,7 @@ export function ApplicationAnswersCard() {
                   <Field
                     key={s.key}
                     label={s.required ? s.question : `${s.question} (optional)`}
-                    hint={s.hint}
+                    hint={saving === s.key ? "Saving…" : savedKey === s.key && !dirty ? "Saved" : s.hint === "Optional." ? undefined : s.hint}
                     htmlFor={`ans-${s.key}`}
                   >
                     {s.key === "application_consent" ? (
@@ -106,18 +108,14 @@ export function ApplicationAnswersCard() {
                         <option value="No">No</option>
                       </Select>
                     ) : (
-                    <div className="flex gap-2">
                       <Input
                         id={`ans-${s.key}`}
                         value={value}
                         maxLength={1000}
                         onChange={(e) => setDrafts((d) => ({ ...d, [s.key]: e.target.value }))}
+                        onBlur={() => dirty && saving !== s.key && save(s.key, value)}
                         onKeyDown={(e) => e.key === "Enter" && dirty && save(s.key, value)}
                       />
-                      <Button size="sm" variant="secondary" disabled={!dirty || saving === s.key} onClick={() => save(s.key, value)}>
-                        Save
-                      </Button>
-                    </div>
                     )}
                   </Field>
                 );
@@ -125,8 +123,8 @@ export function ApplicationAnswersCard() {
             </div>
 
             <div className="border-t border-ink-100 pt-4">
-              <h4 className="text-[13px] font-semibold text-ink-950">Your own questions</h4>
-              <p className="mt-0.5 text-[12.5px] text-ink-500">
+              <h3 className="text-[14px] font-semibold text-ink-950">Your own questions</h3>
+              <p className="mt-0.5 text-[13px] text-ink-500">
                 Questions you have answered before, such as "Why do you want to work here?". Reuse them when a form asks.
               </p>
               {bank.custom.length > 0 && (
@@ -135,7 +133,7 @@ export function ApplicationAnswersCard() {
                     <li key={c.key} className="flex items-start gap-3 px-3.5 py-3">
                       <div className="min-w-0 flex-1">
                         <p className="text-[13px] font-medium text-ink-900">{c.question}</p>
-                        <p className="mt-0.5 text-[12.5px] whitespace-pre-line text-ink-600">{c.answer}</p>
+                        <p className="mt-0.5 text-[13px] whitespace-pre-line text-ink-600">{c.answer}</p>
                       </div>
                       <button
                         onClick={() => remove(c.key)}

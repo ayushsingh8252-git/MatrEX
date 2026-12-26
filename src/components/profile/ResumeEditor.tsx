@@ -57,7 +57,7 @@ export function ResumeEditor({
               maxLength={60}
               onChange={(e) => setSection(si, { title: e.target.value })}
               aria-label="Section title"
-              className="min-w-0 flex-1 bg-transparent text-[13.5px] font-semibold text-ink-950 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-ink-950 focus:outline-none"
             />
             <button className={iconButton} disabled={si === 0} onClick={() => onChange(swap(sections, si, si - 1))} aria-label={`Move ${s.title} up`}>
               <ArrowUp className="size-3.5" />
@@ -90,7 +90,7 @@ export function ResumeEditor({
                         onChange={(ev) => setEntry(si, ei, { link: ev.target.value })}
                         placeholder="Link: github.com/you/project or its live address"
                         aria-label={`Link for ${e.heading || "this project"}`}
-                        className="h-8 text-[12.5px]"
+                        className="h-8 text-[13px]"
                       />
                     )}
                   </div>
@@ -122,7 +122,7 @@ export function ResumeEditor({
                           <Trash2 className="size-3.5" />
                         </button>
                       </div>
-                      {shown && <p className="mt-0.5 pl-1 text-[11.5px] text-amber-800">{shown.reasons.join(" · ")}</p>}
+                      {shown && <p className="mt-0.5 pl-1 text-[12px] text-amber-800">{shown.reasons.join(" · ")}</p>}
                     </li>
                   );
                 })}
@@ -145,12 +145,12 @@ export function ResumeEditor({
 
       {addable.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 pt-3">
-          <span className="text-[12.5px] text-ink-500">Add a section:</span>
+          <span className="text-[13px] text-ink-500">Add a section:</span>
           {addable.map(([kind, title]) => (
             <button
               key={kind}
               onClick={() => onChange([...sections, { id: newId(), kind, title, entries: [emptyEntry()] }])}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] font-medium text-ink-600 hover:border-ink-300 hover:text-ink-900"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-ink-200 bg-white px-2.5 text-[13px] font-medium text-ink-600 hover:border-ink-300 hover:text-ink-900"
             >
               <Plus className="size-3" /> {title}
             </button>
